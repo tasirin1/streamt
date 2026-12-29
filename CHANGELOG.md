@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.5] - 2026-12-29
+
+### Added
+
+- Mode Dewasa penuh paritas website: label samar di ujung
+  Pengaturan tanpa simbol, gerbang umur modal buatan sendiri
+  sekali per sesi, tiga lapis server kompak (query adult=1,
+  cookie csweb-adult-mode=1, flag WS adult-mode). Katalog
+  gabungan provider dewasa XVD/NX/PNH/R34 thumbnail lebar
+  1 kolom direct-play di bawah poster film, pencarian dan
+  detail/sumber dewasa, poster/stream id proksi opaque saja.
+  Alternatif/riwayat dewasa tidak bocor ke mode biasa;
+  mematikan mode membersihkan kategori dewasa dan menghentikan
+  film dewasa yang jalan.
+
 ## [0.1.4] - 2026-12-29
 
 ### Fixed

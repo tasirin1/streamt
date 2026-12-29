@@ -286,7 +286,7 @@ object Logic {
             listOf(
                 item.provider, item.detailPath, item.id,
                 item.title.replace("\t", " ").replace("\n", " "),
-                item.poster, item.year,
+                item.poster, item.year, if (item.adult) "1" else "0",
             ).joinToString("\t")
         }
 
@@ -298,6 +298,7 @@ object Logic {
                 id = c[2], title = c[3], type = "movie",
                 poster = c.getOrElse(4) { "" }, year = c.getOrElse(5) { "" },
                 genre = "", rating = "", detailPath = c[1], provider = c[0],
+                adult = c.getOrElse(6) { "0" } == "1",
             )
         }
 
@@ -308,6 +309,31 @@ object Logic {
         (listOf(item) + existing.filter {
             it.detailPath != item.detailPath || it.provider != item.provider
         }).take(30)
+
+    // Mode Dewasa: provider dewasa khusus thumbnail lebar
+    // 1 kolom + direct-play, dikunci jenis provider (bukan flag
+    // mode/item), sama website. MovieBox tetap poster tegak.
+    val ADULT_PROVIDERS = listOf("xvideos", "xnxx", "pornhub", "rule34video")
+
+    fun isAdultProvider(provider: String): Boolean =
+        provider in ADULT_PROVIDERS
+
+    fun isAdultItem(item: CatalogItem): Boolean =
+        item.adult || isAdultProvider(item.provider)
+
+    /** Mode efektif hanya sesudah konfirmasi umur sesi ini. */
+    fun adultEffective(saved: Boolean, sessionConfirmed: Boolean): Boolean =
+        saved && sessionConfirmed
+
+    /** Riwayat dewasa tidak bocor ke mode biasa. */
+    fun historyForMode(
+        items: List<CatalogItem>, adultMode: Boolean,
+    ): List<CatalogItem> =
+        if (adultMode) items else items.filter { !isAdultItem(it) }
+
+    /** Kategori dewasa dibersihkan saat mode dimatikan. */
+    fun sectionAfterAdultOff(section: String): String =
+        if (section.startsWith("adult:") || section == "midnight") "" else section
 
     fun episodeLabel(episode: Episode): String =
         if (episode.se > 0) "S${episode.se} E${episode.ep}" else "Film"

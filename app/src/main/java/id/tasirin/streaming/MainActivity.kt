@@ -100,6 +100,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var danmakuLayer: FrameLayout? = null
     private val danmakuLaneFreeAt = LongArray(Logic.DANMAKU_LANES)
     private var danmakuOn = true
+    // Mode Dewasa: tersimpan diingat, efektif hanya sesudah
+    // konfirmasi umur sekali per sesi aplikasi.
+    private var adultSaved = false
+    private var adultSessionConfirmed = false
+    private val adultMode: Boolean
+        get() = Logic.adultEffective(adultSaved, adultSessionConfirmed)
+    private var nowAdult = false
     private var playerChatSheet: View? = null
     private var playerDetailBox: View? = null
     private var playerMenuBox: View? = null
@@ -128,6 +135,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
         myName = prefs.getString("name", "") ?: ""
         danmakuOn = prefs.getString("danmaku", "on") != "off"
+        adultSaved = prefs.getBoolean("adultSaved", false)
         roomCode = prefs.getString("room", "") ?: ""
         if (Logic.shouldRestoreSession(
                 prefs.getBoolean("inRoom", false), myName, roomCode,
@@ -413,6 +421,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     /** Modal konfirmasi buatan sendiri, bukan dialog bawaan. */
     private fun askConfirm(
         title: String, message: String, confirmLabel: String,
+        cancelLabel: String = "Batal",
         action: () -> Unit,
     ) {
         val dialog = android.app.Dialog(this)
@@ -430,7 +439,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
         }
-        val cancel = button("Batal")
+        val cancel = button(cancelLabel)
         cancel.setOnClickListener { dialog.dismiss() }
         val confirm = button(confirmLabel, accent = true)
         confirm.setOnClickListener {
@@ -478,10 +487,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         rootCol.addView(historyBox)
         val grid = RecyclerView(this)
-        grid.layoutManager = GridLayoutManager(this, if (isTv) 6 else 4)
+        val span = if (isTv) 6 else 4
+        val layoutManager = GridLayoutManager(this, span)
+        grid.layoutManager = layoutManager
         grid.clipToPadding = false
-        val adapter = CatalogAdapter { item -> openDetail(item) }
+        val adapter = CatalogAdapter { item ->
+            if (Logic.isAdultProvider(item.provider)) directPlay(item)
+            else openDetail(item)
+        }
         grid.adapter = adapter
+        layoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int): Int =
+                if (adapter.isWide(position)) span else 1
+        }
         rootCol.addView(
             grid,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
@@ -525,7 +543,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 .getOrDefault(emptyList())
             val mvw = runCatching { api.search("moviebox-web", query, pg) }
                 .getOrDefault(emptyList())
-            return listOf(mvb, mvw)
+            val adult = if (adultMode) {
+                Logic.ADULT_PROVIDERS.map { provider ->
+                    runCatching { api.search(provider, query, pg) }
+                        .getOrDefault(emptyList())
+                }
+            } else emptyList()
+            return listOf(mvb, mvw) + adult
         }
         fun loadMore() {
             if (loading || ended || query.isEmpty()) return
@@ -685,7 +709,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         col.addView(text("Riwayat", 24f, bold = true))
         val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
-        val items = Logic.decodeHistory(prefs.getString("history", "") ?: "")
+        val items = Logic.historyForMode(
+            Logic.decodeHistory(prefs.getString("history", "") ?: ""),
+            adultMode,
+        )
         if (items.isEmpty()) {
             col.addView(
                 text(
@@ -813,17 +840,34 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(16) },
         )
-        // Mode Dewasa samar di ujung Pengaturan ala website;
-        // provider dewasa tahap berikutnya.
-        val adultRow = text("Mode Dewasa", 13f, Color.rgb(90, 98, 112))
-            .apply {
-                setPadding(0, dp(20), 0, dp(4))
-                isFocusable = true
-                isClickable = true
-                setOnClickListener {
-                    toast("Mode Dewasa belum tersedia di aplikasi tahap ini.")
+        // Mode Dewasa samar di ujung Pengaturan ala website,
+        // tanpa simbol. Gerbang umur modal buatan sendiri
+        // sekali per sesi; tiga lapis server kompak lewat Api.
+        val adultRow = text(
+            "Mode Dewasa" + if (adultMode) " · aktif" else "",
+            13f, Color.rgb(90, 98, 112),
+        ).apply {
+            setPadding(0, dp(20), 0, dp(4))
+            isFocusable = true
+            isClickable = true
+            setOnClickListener {
+                if (adultMode) {
+                    setAdultMode(false)
+                    showSettings()
+                } else {
+                    askConfirm(
+                        "Mode Dewasa",
+                        "Konten dewasa hanya untuk yang sudah " +
+                            "berumur 18 tahun ke atas.",
+                        "Saya sudah berumur 18 tahun ke atas",
+                        cancelLabel = "Pakai mode biasa saja",
+                    ) {
+                        setAdultMode(true)
+                        showCatalog()
+                    }
                 }
             }
+        }
         col.addView(adultRow)
         val leaveBtn = button("Keluar room", accent = true)
         leaveBtn.setOnClickListener {
@@ -849,6 +893,32 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         show(rootCol)
         attachChatPanel()
         copyBtn.requestFocus()
+    }
+
+    /** Nyalakan/matikan Mode Dewasa: tiga lapis server kompak. */
+    private fun setAdultMode(on: Boolean) {
+        adultSaved = on
+        adultSessionConfirmed = on
+        getSharedPreferences("tasirin", MODE_PRIVATE).edit()
+            .putBoolean("adultSaved", on).apply()
+        api.sendAdultMode(on)
+        if (!on) {
+            // Bersihkan kategori dewasa + film dewasa yang jalan;
+            // riwayat dewasa disaring dari tampilan mode biasa.
+            currentSection = Logic.sectionAfterAdultOff(currentSection)
+            catalogQuery = ""
+            if (nowAdult && player != null) {
+                if (api.isHost) {
+                    api.sendSync(
+                        "stop",
+                        JSONObject().put("position", 0).put("playing", false),
+                    )
+                }
+                exitFullscreen()
+                releasePlayer()
+            }
+            nowAdult = false
+        }
     }
 
     // ---------- katalog ----------
@@ -916,12 +986,21 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
         val grid = RecyclerView(this)
         val span = if (isTv) 6 else 4
-        grid.layoutManager = GridLayoutManager(this, span)
+        val layoutManager = GridLayoutManager(this, span)
+        grid.layoutManager = layoutManager
         grid.setPadding(dp(8), dp(4), dp(8), dp(16))
         grid.clipToPadding = false
-        val adapter = CatalogAdapter { item -> openDetail(item) }
+        val adapter = CatalogAdapter { item ->
+            if (Logic.isAdultProvider(item.provider)) directPlay(item)
+            else openDetail(item)
+        }
         catalogAdapter = adapter
         grid.adapter = adapter
+        // Thumbnail dewasa lebar 1 kolom penuh di bawah poster.
+        layoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int): Int =
+                if (adapter.isWide(position)) span else 1
+        }
         col.addView(
             grid,
             LinearLayout.LayoutParams(
@@ -941,7 +1020,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     runCatching { api.home("moviebox-web", "", page) }
                         .getOrDefault(emptyList())
                 } else emptyList()
-                listOf(mvb, mvw)
+                // Provider dewasa thumbnail lebar di bawah poster
+                // film, hanya Mode Dewasa + kategori Semua.
+                val adult = if (adultMode && currentSection.isEmpty()) {
+                    Logic.ADULT_PROVIDERS.map { provider ->
+                        runCatching { api.home(provider, "", page) }
+                            .getOrDefault(emptyList())
+                    }
+                } else emptyList()
+                listOf(mvb, mvw) + adult
             } else {
                 val mvb = runCatching {
                     api.search("moviebox", catalogQuery, page)
@@ -1059,6 +1146,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
         fun currentItems(): List<CatalogItem> = items
 
+        fun isWide(position: Int): Boolean =
+            items.getOrNull(position)?.let {
+                Logic.isAdultProvider(it.provider)
+            } == true
+
         inner class Holder(val view: LinearLayout) : RecyclerView.ViewHolder(view) {
             val poster: ImageView = view.getChildAt(0) as ImageView
             val title: TextView = view.getChildAt(1) as TextView
@@ -1106,6 +1198,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 Logic.providerInitial(item.provider),
                 if (item.rating.isNotEmpty()) "★ ${item.rating}" else "",
             ).filter { it.isNotEmpty() }.joinToString(" · ")
+            // Thumbnail dewasa lebar 16:9, poster film tegak.
+            val wide = Logic.isAdultProvider(item.provider)
+            holder.poster.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(if (wide) 190 else if (isTv) 210 else 128),
+            )
             loadPoster(holder.poster, item.poster)
             holder.view.setOnClickListener { onClick(item) }
         }
@@ -1117,18 +1215,21 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             return
         }
         val url = api.absolute(poster)
-        val glideUrl = GlideUrl(
-            url,
-            LazyHeaders.Builder()
-                .addHeader("x-room-token", api.roomToken)
-                .build(),
-        )
+        val headers = LazyHeaders.Builder()
+            .addHeader("x-room-token", api.roomToken)
+        if (adultMode) headers.addHeader("Cookie", "csweb-adult-mode=1")
+        val glideUrl = GlideUrl(url, headers.build())
         Glide.with(view).load(glideUrl).centerCrop().into(view)
     }
 
     // ---------- detail + sumber ----------
 
     private fun openDetail(item: CatalogItem) {
+        // Alternatif/riwayat dewasa tidak dibuka di mode biasa.
+        if (Logic.isAdultItem(item) && !adultMode) {
+            toast("Judul ini hanya tampil di Mode Dewasa.")
+            return
+        }
         setStatus("Memuat detail…")
         io.execute {
             try {
@@ -1139,6 +1240,41 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 // diam-diam lalu ulangi detail, pengguna sudah di room.
                 main.post {
                     pendingAfterRejoin = { openDetail(item) }
+                    scheduleRejoin(immediate = true)
+                }
+            } catch (e: Exception) {
+                toast(Logic.friendlyError(e))
+            }
+        }
+    }
+
+    /** Thumbnail dewasa klik langsung putar ala website. */
+    private fun directPlay(item: CatalogItem) {
+        if (!adultMode) {
+            toast("Judul ini hanya tampil di Mode Dewasa.")
+            return
+        }
+        setStatus("Menyiapkan putar…")
+        io.execute {
+            try {
+                val detail = api.detail(item.provider, item.detailPath)
+                val ep = detail.episodes.firstOrNull() ?: Episode(0, 0, "Film")
+                val (sources, captions) = api.serverSources(
+                    item.provider, detail.item.id, detail.item.detailPath,
+                    ep.se, ep.ep,
+                )
+                val sorted = Logic.sortSources(sources)
+                main.post {
+                    val first = sorted.firstOrNull()
+                    if (first == null) {
+                        toast("Sumber kosong untuk judul ini.")
+                    } else {
+                        playSource(detail, ep, first, captions)
+                    }
+                }
+            } catch (e: Api.RoomGateException) {
+                main.post {
+                    pendingAfterRejoin = { directPlay(item) }
                     scheduleRejoin(immediate = true)
                 }
             } catch (e: Exception) {
@@ -1271,7 +1407,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         box.addView(loading)
         setStatus("Mencari sumber ${Logic.episodeLabel(ep)}…")
         io.execute {
-            val fromDevice = runCatching {
+            val fromDevice = if (Logic.isAdultProvider(detail.item.provider)) {
+                emptyList<PlaySource>() to emptyList()
+            } else runCatching {
                 mobile.sources(detail.item.id, detail.dubs, ep.se, ep.ep)
             }.getOrDefault(emptyList<PlaySource>() to emptyList())
             var sources = fromDevice.first
@@ -1327,6 +1465,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         detail: Api.Detail, ep: Episode, source: PlaySource, captions: List<Caption>,
     ) {
         recordHistory(detail.item)
+        nowAdult = Logic.isAdultItem(detail.item)
         nowDetailText = listOf(
             detail.item.title,
             listOf(detail.item.year, detail.country, detail.item.genre)
@@ -1373,7 +1512,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                                     .put("ext", source.ext)
                                     .put("captionUrl", caption?.url ?: "")
                                     .put("captionLang", caption?.lang ?: "")
-                                    .put("adult", false)
+                                    .put("adult", Logic.isAdultItem(detail.item))
                                     .put("provider", source.provider),
                             ),
                     )
@@ -1385,8 +1524,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     private fun buildPlayer(): ExoPlayer {
+        val headers = mutableMapOf("x-room-token" to api.roomToken)
+        if (adultMode) headers["Cookie"] = "csweb-adult-mode=1"
         val dataSourceFactory = OkHttpDataSource.Factory(api.http)
-            .setDefaultRequestProperties(mapOf("x-room-token" to api.roomToken))
+            .setDefaultRequestProperties(headers)
         val mediaSourceFactory = DefaultMediaSourceFactory(this)
             .setDataSourceFactory(dataSourceFactory)
         return ExoPlayer.Builder(this)
@@ -1988,6 +2129,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun applyRemoteState(state: JSONObject) {
         val url = state.optString("url")
         if (url.isEmpty()) return
+        val metaAdult = state.optJSONObject("meta")?.optBoolean("adult") == true
+        if (metaAdult && !adultMode) return
+        nowAdult = metaAdult
         val meta = state.optJSONObject("meta")
         val ext = meta?.optString("ext") ?: url.substringAfterLast(".", "")
         val title = state.optString("title", "Film room")

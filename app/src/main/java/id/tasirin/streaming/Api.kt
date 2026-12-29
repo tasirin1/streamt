@@ -34,6 +34,13 @@ class Api {
 
     @Volatile var roomToken: String = ""
 
+    /**
+     * Gerbang Mode Dewasa tiga lapis kompak: query adult=1,
+     * cookie csweb-adult-mode=1, flag WS adultMode. Diubah hanya
+     * sesudah konfirmasi umur di UI.
+     */
+    @Volatile var adultMode: Boolean = false
+
     /** Satu sumber kebenaran keadaan room untuk semua layar. */
     @Volatile var joined: Boolean = false
         private set
@@ -47,8 +54,13 @@ class Api {
     private fun request(path: String): Request.Builder {
         val b = Request.Builder().url(BASE + path)
         if (roomToken.isNotEmpty()) b.header("x-room-token", roomToken)
+        if (adultMode) b.header("Cookie", "csweb-adult-mode=1")
         return b
     }
+
+    private fun adultQuery(path: String): String =
+        if (!adultMode) path
+        else path + (if (path.contains("?")) "&adult=1" else "?adult=1")
 
     /** Gateway server bermasalah; ditampilkan sebagai pesan jaringan. */
     private class GatewayException(val status: Int) :
@@ -74,7 +86,7 @@ class Api {
         http.newCall(request(path).build()).execute().use { readJson(it) }
 
     fun sections(provider: String): List<Pair<String, String>> {
-        val arr = get("/api/provider/$provider/sections").optJSONArray("sections") ?: JSONArray()
+        val arr = get(adultQuery("/api/provider/$provider/sections")).optJSONArray("sections") ?: JSONArray()
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val key = o.optString("key")
@@ -109,12 +121,12 @@ class Api {
     ): List<CatalogItem> {
         val q = if (section.isEmpty()) "?page=$page"
         else "?section=${enc(section)}&page=$page"
-        return parseItems(get("/api/provider/$provider/home$q").optJSONArray("items"), provider)
+        return parseItems(get(adultQuery("/api/provider/$provider/home$q")).optJSONArray("items"), provider)
     }
 
     fun search(provider: String, query: String, page: Int = 1): List<CatalogItem> =
         parseItems(
-            get("/api/provider/$provider/search?q=${enc(query)}&page=$page")
+            get(adultQuery("/api/provider/$provider/search?q=${enc(query)}&page=$page"))
                 .optJSONArray("items"),
             provider,
         )
@@ -128,7 +140,7 @@ class Api {
     )
 
     fun detail(provider: String, detailPath: String): Detail {
-        val o = get("/api/provider/$provider/detail?detailPath=${enc(detailPath)}")
+        val o = get(adultQuery("/api/provider/$provider/detail?detailPath=${enc(detailPath)}"))
         val item = CatalogItem(
             id = o.optString("id"),
             title = o.optString("title"),
@@ -164,7 +176,7 @@ class Api {
         provider: String, id: String, detailPath: String, se: Int, ep: Int,
     ): Pair<List<PlaySource>, List<Caption>> {
         val o = get(
-            "/api/provider/$provider/sources?id=${enc(id)}&detailPath=${enc(detailPath)}&se=$se&ep=$ep",
+            adultQuery("/api/provider/$provider/sources?id=${enc(id)}&detailPath=${enc(detailPath)}&se=$se&ep=$ep"),
         )
         val arr = o.optJSONArray("sources") ?: JSONArray()
         val sources = (0 until arr.length()).mapNotNull { i ->
@@ -238,7 +250,7 @@ class Api {
                         .put("type", "join")
                         .put("name", name)
                         .put("room", room)
-                        .put("adultMode", false)
+                        .put("adultMode", adultMode)
                         .toString(),
                 )
             }
@@ -308,6 +320,15 @@ class Api {
                 }
             }
         })
+    }
+
+    /** Flag WS lapis ketiga: film dewasa dibuka/dimask server. */
+    fun sendAdultMode(on: Boolean) {
+        adultMode = on
+        ws?.send(
+            JSONObject().put("type", "adult-mode").put("adultMode", on)
+                .toString(),
+        )
     }
 
     fun sendChat(text: String) {

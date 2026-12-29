@@ -215,6 +215,39 @@ class LogicTest {
         assertEquals(Logic.NETWORK_ERROR, Logic.statusOnError(0, Logic.NETWORK_ERROR))
     }
 
+    @Test fun modeDewasaGateDanRiwayatTidakBocor() {
+        // Efektif hanya sesudah konfirmasi umur sesi ini.
+        assertFalse(Logic.adultEffective(saved = true, sessionConfirmed = false))
+        assertTrue(Logic.adultEffective(saved = true, sessionConfirmed = true))
+        assertFalse(Logic.adultEffective(saved = false, sessionConfirmed = true))
+        // Provider dewasa khusus thumbnail; MovieBox bukan.
+        assertTrue(Logic.isAdultProvider("xvideos"))
+        assertTrue(Logic.isAdultProvider("rule34video"))
+        assertFalse(Logic.isAdultProvider("moviebox"))
+        assertFalse(Logic.isAdultProvider("moviebox-web"))
+        fun item(t: String, provider: String, adult: Boolean = false) =
+            CatalogItem(t, t, "movie", "", "2024", "", "", "d$t", provider, adult)
+        val hist = listOf(
+            item("Film", "moviebox"),
+            item("Dewasa", "xvideos"),
+            item("Midnight", "moviebox", adult = true),
+        )
+        // Mode biasa: riwayat dewasa disaring keluar.
+        assertEquals(
+            listOf("Film"),
+            Logic.historyForMode(hist, adultMode = false).map { it.title },
+        )
+        assertEquals(3, Logic.historyForMode(hist, adultMode = true).size)
+        // Flag dewasa ikut tersimpan di riwayat lokal.
+        val round = Logic.decodeHistory(Logic.encodeHistory(hist))
+        assertTrue(round[1].adult)
+        assertTrue(round[2].adult)
+        assertFalse(round[0].adult)
+        // Kategori dewasa dibersihkan saat mode dimatikan.
+        assertEquals("", Logic.sectionAfterAdultOff("adult:9"))
+        assertEquals("trending", Logic.sectionAfterAdultOff("trending"))
+    }
+
     @Test fun subtitleIndonesiaPertama() {
         val caps = Logic.sortCaptions(
             listOf(Caption("English", "https://x/en.srt"), Caption("Bahasa Indonesia", "https://x/id.srt")),
