@@ -12,6 +12,11 @@
   fokus D-pad berbingkai merah. Konten katalog/pencarian
   diberi ruang bawah supaya kartu terakhir tidak tertutup bar.
   Ikon header cari/gear lingkaran sama persis 48x48dp.
+- Modal konfirmasi (gerbang Mode Dewasa, keluar room, hapus
+  riwayat) tombolnya bertumpuk lebar penuh seperti website:
+  utama merah di atas, sekunder di bawah. Sebelumnya
+  berdampingan sempit, label panjang terjepit teks vertikal.
+  Radius/padding modal sama website, fokus D-pad jelas.
 
 ## [0.1.5] - 2026-12-29
 

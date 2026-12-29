@@ -246,7 +246,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             minimumWidth = 0
             textSize = 15f
             setTextColor(if (accent) Color.WHITE else Logic.CHIP_TEXT_NORMAL)
-            setBackgroundResource(R.drawable.bg_chip)
+            setBackgroundResource(
+                if (accent) R.drawable.bg_button_accent
+                else R.drawable.bg_chip,
+            )
             minHeight = dp(44)
             setPadding(dp(14), dp(8), dp(14), dp(8))
         }
@@ -418,7 +421,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         showCatalog()
     }
 
-    /** Modal konfirmasi buatan sendiri, bukan dialog bawaan. */
+    /**
+     * Modal konfirmasi buatan sendiri ala website, bukan dialog
+     * bawaan: tombol BERTUMPUK lebar penuh (utama merah di atas,
+     * sekunder di bawah) — berdampingan membuat label panjang
+     * seperti gerbang umur terjepit sempit teks vertikal.
+     * Radius/padding sama website, fokus D-pad jelas.
+     */
     private fun askConfirm(
         title: String, message: String, confirmLabel: String,
         cancelLabel: String = "Batal",
@@ -427,29 +436,52 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val dialog = android.app.Dialog(this)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(26, 30, 38))
-            setPadding(dp(20), dp(20), dp(20), dp(20))
+            setBackgroundResource(R.drawable.bg_modal)
+            setPadding(dp(24), dp(24), dp(24), dp(24))
         }
-        col.addView(text(title, 18f, bold = true))
+        col.addView(text(title, 20f, bold = true))
         col.addView(
             text(message, 15f, Color.rgb(154, 163, 178))
-                .apply { setPadding(0, dp(8), 0, dp(16)) },
+                .apply { setPadding(0, dp(8), 0, dp(20)) },
         )
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-        }
-        val cancel = button(cancelLabel)
-        cancel.setOnClickListener { dialog.dismiss() }
-        val confirm = button(confirmLabel, accent = true)
+        fun modalButton(label: String, accent: Boolean): Button =
+            button(label, accent = accent).apply {
+                gravity = Gravity.CENTER
+                minHeight = dp(52)
+                minimumHeight = dp(52)
+                maxLines = 2
+            }
+        val confirm = modalButton(confirmLabel, accent = true)
         confirm.setOnClickListener {
             dialog.dismiss()
             action()
         }
-        row.addView(cancel, chipParams())
-        row.addView(confirm)
-        col.addView(row)
+        col.addView(
+            confirm,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        val cancel = modalButton(cancelLabel, accent = false)
+        cancel.setOnClickListener { dialog.dismiss() }
+        col.addView(
+            cancel,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(10) },
+        )
         dialog.setContentView(col)
+        dialog.window?.apply {
+            setBackgroundDrawable(
+                android.graphics.drawable.ColorDrawable(Color.TRANSPARENT),
+            )
+            setLayout(
+                resources.displayMetrics.widthPixels - dp(48),
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+        }
         dialog.show()
         cancel.requestFocus()
     }
