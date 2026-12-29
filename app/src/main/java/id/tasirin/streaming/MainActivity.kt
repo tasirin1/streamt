@@ -490,6 +490,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val span = if (isTv) 6 else 4
         val layoutManager = GridLayoutManager(this, span)
         grid.layoutManager = layoutManager
+        grid.setPadding(dp(8), dp(4), dp(8), dp(28))
         grid.clipToPadding = false
         val adapter = CatalogAdapter { item ->
             if (Logic.isAdultProvider(item.provider)) directPlay(item)
@@ -618,14 +619,21 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     // ---------- bar bawah + riwayat + pengaturan ----------
 
-    /** Tombol ikon buatan sendiri (vektor), ramah D-pad. */
+    /**
+     * Tombol ikon buatan sendiri (vektor garis), ramah D-pad.
+     * Lingkaran header cari/gear sama persis 48x48dp, ikon 24dp
+     * di tengah (padding 12dp semua sisi).
+     */
     private fun iconButton(iconRes: Int, label: String): Button =
         button("").apply {
             contentDescription = label
             setCompoundDrawablesWithIntrinsicBounds(iconRes, 0, 0, 0)
             minWidth = dp(48)
             minimumWidth = dp(48)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+            minHeight = dp(48)
+            minimumHeight = dp(48)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(12))
         }
 
     private fun leaveRoomManual() {
@@ -642,43 +650,73 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /**
      * Bar bawah ala website: Beranda/Cari/Chat/Riwayat/Anda.
-     * Di HP sentuh, di TV item bisa difokus D-pad.
+     * Lima kolom sama lebar, ikon garis 24dp satu gaya, label
+     * 11sp sejajar di bawah ikon; aktif putih tebal, tidak aktif
+     * abu. Garis atas tipis + latar gelap seperti website,
+     * tinggi tetap 64dp + padding aman bawah. Di TV item bisa
+     * difokus D-pad (bingkai merah bg_nav_item).
      */
     private fun bottomBar(active: String): View {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(18, 21, 28))
+        }
+        wrap.addView(
+            View(this).apply {
+                setBackgroundColor(Color.rgb(38, 44, 56))
+            },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1),
+            ),
+        )
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.rgb(22, 26, 34))
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(6), dp(4), dp(8))
         }
         fun item(key: String, label: String, iconRes: Int, action: () -> Unit) {
+            val isActive = key == active
             val cell = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 isFocusable = true
                 isClickable = true
-                setPadding(dp(4), dp(6), dp(4), dp(6))
-                if (key == active) {
-                    setBackgroundResource(R.drawable.bg_card)
-                }
+                contentDescription = label
+                setBackgroundResource(R.drawable.bg_nav_item)
+                setPadding(dp(2), dp(4), dp(2), dp(2))
             }
             val icon = ImageView(this).apply {
                 setImageResource(iconRes)
-                layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
-                if (key != active) alpha = 0.65f
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                if (!isActive) alpha = 0.55f
             }
-            cell.addView(icon)
+            cell.addView(
+                icon,
+                LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    bottomMargin = dp(3)
+                },
+            )
             cell.addView(
                 text(
-                    label, 12f,
-                    if (key == active) Color.WHITE
+                    label, 11f,
+                    if (isActive) Color.WHITE
                     else Color.rgb(154, 163, 178),
-                    bold = key == active,
+                    bold = isActive,
+                ).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    includeFontPadding = false
+                },
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
                 ),
             )
             cell.setOnClickListener { action() }
             bar.addView(
                 cell,
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                LinearLayout.LayoutParams(0, dp(50), 1f),
             )
         }
         item("beranda", "Beranda", R.drawable.ic_nav_home) { showCatalog() }
@@ -686,7 +724,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         item("chat", "Chat", R.drawable.ic_nav_chat) { toggleChat() }
         item("riwayat", "Riwayat", R.drawable.ic_nav_history) { showHistory() }
         item("anda", "Anda", R.drawable.ic_nav_user) { showSettings() }
-        return bar
+        wrap.addView(
+            bar,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(64),
+            ),
+        )
+        return wrap
     }
 
     private fun recordHistory(item: CatalogItem) {
@@ -988,7 +1032,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val span = if (isTv) 6 else 4
         val layoutManager = GridLayoutManager(this, span)
         grid.layoutManager = layoutManager
-        grid.setPadding(dp(8), dp(4), dp(8), dp(16))
+        grid.setPadding(dp(8), dp(4), dp(8), dp(28))
         grid.clipToPadding = false
         val adapter = CatalogAdapter { item ->
             if (Logic.isAdultProvider(item.provider)) directPlay(item)

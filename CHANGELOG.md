@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.6] - 2026-12-29
+
+### Fixed
+
+- Bar bawah dirapikan sama website: lima kolom sama lebar,
+  ikon Beranda/Cari/Chat/Riwayat/Anda digambar ulang satu gaya
+  garis 24dp (Chat tidak lagi kotak polos), label 11sp sejajar
+  di bawah ikon, aktif putih tebal tidak aktif abu, garis atas
+  tipis + latar gelap, tinggi tetap 64dp padding aman bawah,
+  fokus D-pad berbingkai merah. Konten katalog/pencarian
+  diberi ruang bawah supaya kartu terakhir tidak tertutup bar.
+  Ikon header cari/gear lingkaran sama persis 48x48dp.
+
 ## [0.1.5] - 2026-12-29
 
 ### Added
