@@ -107,6 +107,14 @@
   dipertahankan; sumber kosong ada tombol Coba lagi;
   register-source/auto-next kena 401 menyambung ulang lalu
   mengulang, bukan jalan buntu/diam.
+- Privasi: tombol Hapus riwayat terjangkau walau riwayat
+  kosong tapi residu pencarian/resume/detail/kategori
+  dewasa ada, dan menghapus SEMUA kunci detail (judul/
+  poster/path/provider); keluar room + matikan Mode Dewasa
+  ikut membersihkan residu detail dewasa. Fokus D-pad judul
+  header terlihat, riwayat/katalog restore berfokus awal di
+  TV; callback room antre sesudah keluar manual tidak
+  menghidupkan sesi.
 
 ## [0.1.9] - 2026-12-29
 

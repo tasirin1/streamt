@@ -539,6 +539,19 @@ class LogicTest {
         assertFalse(Logic.isServerUrl(Logic.SERVER_BASE + ".evil.example/x"))
     }
 
+    @Test fun residuPrivasiTerjangkauHapus() {
+        assertFalse(Logic.hasPrivacyResidue(setOf("name", "room")))
+        assertTrue(Logic.hasPrivacyResidue(setOf("searchHistory")))
+        assertTrue(Logic.hasPrivacyResidue(setOf("resume:x|y|0|0")))
+        assertTrue(Logic.hasPrivacyResidue(setOf("detailPoster")))
+        assertTrue(Logic.hasPrivacyResidue(
+            setOf(Logic.browseSectionPrefKey(true)),
+        ))
+        // Semua kunci detail yang ditulis showDetail terdaftar.
+        assertEquals(8, Logic.DETAIL_PREF_KEYS.size)
+        assertTrue("detailTitle" in Logic.DETAIL_PREF_KEYS)
+    }
+
     @Test fun dedupeDewasaGenerikDanDubTidakTerpotong24() {
         fun adult(path: String, provider: String = "xvideos") =
             CatalogItem(path, "Video", "movie", "", "10:00", "", "",

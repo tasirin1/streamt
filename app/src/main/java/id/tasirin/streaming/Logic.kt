@@ -755,6 +755,24 @@ object Logic {
      * Sebelumnya Back di detail/pencarian/pengaturan langsung
      * keluar aplikasi + keluar room.
      */
+    /** Semua kunci residu detail tersimpan (judul/poster/path). */
+    val DETAIL_PREF_KEYS = listOf(
+        "detailId", "detailTitle", "detailPath", "detailProvider",
+        "detailType", "detailPoster", "detailYear", "detailAdult",
+    )
+
+    /**
+     * Ada residu privasi yang bisa dihapus walau riwayat
+     * tontonan kosong: pencarian, resume, detail, kategori
+     * dewasa. Tombol hapus wajib terjangkau dalam keadaan ini.
+     */
+    fun hasPrivacyResidue(keys: Set<String>): Boolean =
+        keys.any {
+            it == "history" || it == "searchHistory" ||
+                it.startsWith("resume:") || it in DETAIL_PREF_KEYS ||
+                it == browseSectionPrefKey(true)
+        }
+
     /** Pencarian Mode Dewasa tidak disimpan ke riwayat permanen. */
     fun shouldSaveSearchHistory(adultMode: Boolean): Boolean = !adultMode
 

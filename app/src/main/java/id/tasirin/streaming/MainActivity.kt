@@ -929,11 +929,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         adultSaved = false
         adultSessionConfirmed = false
         api.adultMode = false
-        getSharedPreferences("tasirin", MODE_PRIVATE).edit()
-            .putBoolean("adultSaved", false)
-            .remove("detailTitle").remove("detailPath")
-            .remove("detailAdult")
-            .apply()
+        val leaveEditor = getSharedPreferences("tasirin", MODE_PRIVATE)
+            .edit().putBoolean("adultSaved", false)
+        for (key in Logic.DETAIL_PREF_KEYS) leaveEditor.remove(key)
+        leaveEditor.apply()
+        restoreDetail = null
         // Keluar manual: sesi tidak dipulihkan lagi.
         getSharedPreferences("tasirin", MODE_PRIVATE).edit()
             .putBoolean("inRoom", false).apply()
@@ -1057,6 +1057,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
         val allItems = Logic.decodeHistory(prefs.getString("history", "") ?: "")
         val items = Logic.historyForMode(allItems, adultMode)
+        var firstFocus: View? = null
         if (items.isEmpty()) {
             col.addView(
                 text(
@@ -1075,6 +1076,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     if (Logic.isAdultProvider(item.provider)) directPlay(item)
                     else openDetail(item)
                 }
+                if (firstFocus == null) firstFocus = btn
                 col.addView(
                     btn,
                     LinearLayout.LayoutParams(
@@ -1084,9 +1086,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 )
             }
         }
-        if (allItems.isNotEmpty()) {
-            // Tombol hapus tetap terjangkau walau isi riwayat
-            // hanya judul dewasa yang tersaring di mode biasa.
+        if (Logic.hasPrivacyResidue(prefs.all.keys)) {
+            // Tombol hapus tetap terjangkau walau riwayat kosong
+            // tapi residu pencarian/resume/detail dewasa ada,
+            // atau isinya hanya judul dewasa tersaring mode biasa.
             val clear = button("Hapus riwayat")
             clear.setOnClickListener {
                 askConfirm(
@@ -1098,14 +1101,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     val editor = prefs.edit()
                         .remove("history")
                         .remove("searchHistory")
-                        .remove("detailTitle").remove("detailPath")
-                        .remove("detailAdult")
                         .remove(Logic.browseSectionPrefKey(true))
+                    for (key in Logic.DETAIL_PREF_KEYS) editor.remove(key)
                     for (key in prefs.all.keys) {
                         if (key.startsWith("resume:")) editor.remove(key)
                     }
                     editor.apply()
                     cachedCatalogItems = emptyList()
+                    restoreDetail = null
                     showHistory()
                 }
             }
@@ -1116,6 +1119,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply { topMargin = dp(16) },
             )
+            if (firstFocus == null) firstFocus = clear
         }
         val scroll = ScrollView(this).apply { addView(col) }
         rootCol.addView(
@@ -1125,6 +1129,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         rootCol.addView(bottomBar("riwayat"))
         show(rootCol)
         attachChatPanel()
+        if (isTv) firstFocus?.requestFocus()
     }
 
     /** Pengaturan ala website; Keluar room hanya di sini. */
@@ -1300,6 +1305,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 releasePlayer()
             }
             nowAdult = false
+            // Residu detail dewasa tidak tertinggal di penyimpanan
+            // sesudah mode dimatikan (TV bersama).
+            if (prefs.getBoolean("detailAdult", false)) {
+                val editor = prefs.edit()
+                for (key in Logic.DETAIL_PREF_KEYS) editor.remove(key)
+                editor.apply()
+            }
+            if (restoreDetail?.let { Logic.isAdultItem(it) } == true) {
+                restoreDetail = null
+            }
         }
     }
 
@@ -1351,6 +1366,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 isFocusable = true
                 isClickable = true
+                // Fokus D-pad judul terlihat (bingkai sama logo).
+                setBackgroundResource(R.drawable.bg_nav_item)
+                setPadding(dp(6), dp(4), dp(6), dp(4))
                 setOnClickListener { stopAndHome() }
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
@@ -1766,6 +1784,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             grid.post {
                 (grid.layoutManager as? GridLayoutManager)
                     ?.scrollToPositionWithOffset(cachedCatalogScroll, 0)
+                if (isTv && currentFocus == null) {
+                    grid.post { grid.getChildAt(0)?.requestFocus() }
+                }
             }
         } else {
             loadHome(currentSection)
@@ -3318,6 +3339,9 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
 
     override fun onJoined(json: JSONObject) {
         main.post {
+            // Callback antre sesudah keluar manual tidak
+            // menghidupkan lagi sesi/room.
+            if (manualLeave) return@post
             val arr = json.optJSONArray("members")
             members = if (arr == null) emptyList()
             else (0 until arr.length()).map { arr.optString(it) }
@@ -3390,6 +3414,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
 
     override fun onChat(name: String, text: String, system: Boolean) {
         main.post {
+            if (manualLeave) return@post
             chatLines.add(if (system) text else "$name: $text")
             val trimmed = Logic.trimChatLines(chatLines)
             if (trimmed.size != chatLines.size) {
@@ -3447,12 +3472,14 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     override fun onMembers(members: List<String>, hostId: String) {
         this.members = members
         main.post {
+            if (manualLeave) return@post
             membersView?.text = "Room $roomCode · ${members.size} orang"
         }
     }
 
     override fun onSync(action: String, state: JSONObject, hostId: String) {
         main.post {
+            if (manualLeave) return@post
             if (api.isHost) return@post
             if (!Logic.shouldApplySync(action, followingRoom)) return@post
             if (action == "url") followingRoom = true
@@ -3560,6 +3587,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
 
     override fun onError(message: String) {
         main.post {
+            if (manualLeave) return@post
             // Konten sudah tampil: status katalog dipertahankan,
             // error cukup toast (bukan banner tertinggal).
             val shown = Logic.statusOnError(
