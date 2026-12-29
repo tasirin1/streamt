@@ -6,7 +6,7 @@ on:
   pull_request:
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,19 +19,58 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Unit test + build APK
-        run: gradle testDebugUnitTest assembleDebug --stacktrace
+      # Kunci tanda tangan sideload stabil antar-rilis: dulu
+      # kunci debug runner dibuat baru tiap run sehingga APK
+      # rilis berikutnya tidak bisa update menimpa (terbukti
+      # sertifikat v0.1.8 != v0.1.9). Keystore disimpan di
+      # cache Actions, TIDAK di-commit ke repo.
+      - name: Pulihkan kunci tanda tangan sideload
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: tasirin-sideload-keystore-v1
+      - name: Buat kunci bila belum ada
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 \
+              -validity 10950 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+      - name: Tag harus sama dengan versionName
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME != versionName $VERSION"
+            exit 1
+          fi
+      - name: Unit test + build APK rilis (non-debug)
+        run: gradle testDebugUnitTest assembleRelease --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: apks
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks
       - name: Rilis GitHub (tag)
-        if: startsWith(github.ref, 'refs/tags/v')
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk "tasirin-streaming-${GITHUB_REF_NAME}.apk"
+          cp app-release.apk "tasirin-streaming-${GITHUB_REF_NAME}.apk"
           gh release create "$GITHUB_REF_NAME" "tasirin-streaming-${GITHUB_REF_NAME}.apk" \
+            --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" \
             --notes "Lihat CHANGELOG.md untuk rincian versi ini."

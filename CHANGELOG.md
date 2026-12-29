@@ -51,6 +51,15 @@
   ulang dibersihkan; chip section dewasa ber-prefix provider
   tidak bertabrakan; label kategori normal jujur MVB.
 
+- Rilis APK kini varian release non-debuggable bertanda
+  tangan kunci sideload stabil dari cache CI (dulu APK debug
+  kunci runner berubah tiap rilis, terbukti sertifikat
+  v0.1.8 != v0.1.9, update menimpa ditolak Android).
+  Catatan: dari v0.1.9 ke versi ini perlu uninstall sekali
+  karena tanda tangan berubah; sesudahnya update menimpa
+  stabil. Izin workflow minimal (tulis hanya job rilis tag)
+  dan tag wajib sama dengan versionName.
+
 ## [0.1.9] - 2026-12-29
 
 ### Changed

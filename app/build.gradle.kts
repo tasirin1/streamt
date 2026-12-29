@@ -10,11 +10,27 @@ android {
         // Android 6 (STB B860H) ke atas, HP dan Android TV satu APK.
         minSdk = 23
         targetSdk = 34
-        versionCode = 10
-        versionName = "0.1.9"
+        versionCode = 11
+        versionName = "0.1.10"
+    }
+    signingConfigs {
+        // Sideload pemilik: kunci stabil dari cache CI
+        // (~/.android/debug.keystore), bukan kunci debug runner
+        // yang berubah tiap run dan menolak update menimpa.
+        // APK rilis non-debuggable. Jangan commit keystore.
+        create("sideload") {
+            storeFile = file(
+                System.getProperty("user.home") + "/.android/debug.keystore",
+            )
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
     buildTypes {
         release {
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("sideload")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
