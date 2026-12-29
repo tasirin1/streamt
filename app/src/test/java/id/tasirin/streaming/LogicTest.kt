@@ -428,78 +428,39 @@ class LogicTest {
     }
 
     @Test fun kategoriDewasaKataCariWajibRelevan() {
-        fun item(title: String, provider: String, genre: String = "") =
-            CatalogItem(
-                "1", title, "movie", "", "", genre, "", "",
-                provider, adult = true,
-            )
+        fun item(title: String, provider: String, genre: String = ""): CatalogItem =
+            CatalogItem("1", title, "movie", "", "", genre, "", "", provider, adult = true)
         // Screenshot pemilik 2026-12-30 06:53: chip Hentai,
         // kartu XVD generik bukan hentai wajib dibuang.
-        val generic = item(
-            "Bokep indo ngentot guruku yang sedang kesepian",
-            "xvideos",
-        )
+        val generic = item("Bokep indo ngentot guruku yang sedang kesepian", "xvideos")
         assertFalse(Logic.matchesAdultCategory(generic, "hentai"))
-        assertTrue(
-            Logic.matchesAdultCategory(
-                item("Hentai Anime Girl", "xvideos"), "hentai",
-            ),
-        )
-        assertTrue(
-            Logic.matchesAdultCategory(
-                item("Judul polos", "xnxx", genre = "Anime, Ecchi"),
-                "hentai",
-            ),
-        )
+        assertTrue(Logic.matchesAdultCategory(item("Hentai Anime Girl", "xvideos"), "hentai"))
+        assertTrue(Logic.matchesAdultCategory(item("Polos", "xnxx", "Anime, Ecchi"), "hentai"))
         // MovieBox pencarian kategori tetap, tidak disaring.
-        assertTrue(Logic.matchesAdultCategory(
-            item("Judul MovieBox", "moviebox"), "hentai",
-        ))
+        assertTrue(Logic.matchesAdultCategory(item("Judul MovieBox", "moviebox"), "hentai"))
         // Semua/Midnight/section provider tidak disaring.
         assertTrue(Logic.matchesAdultCategory(generic, "adult:9"))
         assertTrue(Logic.matchesAdultCategory(generic, "midnight"))
-        assertTrue(
-            Logic.matchesAdultCategory(generic, "xvideos:trending"),
-        )
-        // Sinonim kategori lain + token utuh (sex != Essex).
-        assertTrue(
-            Logic.matchesAdultCategory(
-                item("Japanese Uncensored", "pornhub"), "jav",
-            ),
-        )
-        assertTrue(
-            Logic.matchesAdultCategory(
-                item("No Censor Edition", "xnxx"), "uncensored",
-            ),
-        )
-        assertFalse(
-            Logic.matchesAdultCategory(
-                item("Essex Girls", "xvideos"), "sex",
-            ),
-        )
-        assertTrue(
-            Logic.matchesAdultCategory(
-                item("Hot Sex Tape", "xvideos"), "sex",
-            ),
-        )
+        assertTrue(Logic.matchesAdultCategory(generic, "xvideos:trending"))
         // Saring mengosongkan provider: tetap kosong.
-        assertEquals(
-            emptyList<CatalogItem>(),
-            Logic.filterAdultCategory(listOf(generic), "hentai"),
-        )
+        assertEquals(emptyList<CatalogItem>(), Logic.filterAdultCategory(listOf(generic), "hentai"))
+    }
+
+    @Test fun sinonimKategoriDanPencarianDewasa() {
+        fun item(title: String, provider: String): CatalogItem =
+            CatalogItem("1", title, "movie", "", "", "", "", "", provider, adult = true)
+        assertTrue(Logic.matchesAdultCategory(item("Japanese Uncensored", "pornhub"), "jav"))
+        assertTrue(Logic.matchesAdultCategory(item("No Censor Edition", "xnxx"), "uncensored"))
+        // Token utuh: sex tidak cocok Essex.
+        assertFalse(Logic.matchesAdultCategory(item("Essex Girls", "xvideos"), "sex"))
+        assertTrue(Logic.matchesAdultCategory(item("Hot Sex Tape", "xvideos"), "sex"))
         // Pencarian dewasa: generik dibuang, film tetap.
-        val search = Logic.filterAdultSearch(
-            listOf(
-                generic,
-                item("Hentai Story", "xvideos"),
-                item("Film Lain", "moviebox"),
-            ),
+        val generic = item("Bokep indo guruku", "xvideos")
+        val hasil = Logic.filterAdultSearch(
+            listOf(generic, item("Hentai Story", "xvideos"), item("Film Lain", "moviebox")),
             "hentai",
         )
-        assertEquals(
-            listOf("Hentai Story", "Film Lain"),
-            search.map { it.title },
-        )
+        assertEquals(listOf("Hentai Story", "Film Lain"), hasil.map { it.title })
         // Gagal sebagian tombol kecil, gagal total besar.
         assertEquals("small", Logic.retryStyle(112, true))
         assertEquals("big", Logic.retryStyle(0, true))

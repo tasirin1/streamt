@@ -22,6 +22,7 @@
     <ID>CyclomaticComplexMethod:MovieBoxMobile.kt$MovieBoxMobile$fun adultCatalog( page: Int, provider: String = "moviebox", ): List&lt;CatalogItem&gt;</ID>
     <ID>CyclomaticComplexMethod:MovieBoxMobile.kt$MovieBoxMobile$fun sources( detailId: String, dubs: List&lt;Dub&gt;, se: Int, ep: Int, adult: Boolean = false, provider: String = "moviebox", ): Pair&lt;List&lt;PlaySource&gt;, List&lt;Caption&gt;&gt;</ID>
     <ID>CyclomaticComplexMethod:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
+    <ID>LargeClass:Logic.kt$Logic</ID>
     <ID>LargeClass:LogicTest.kt$LogicTest</ID>
     <ID>LargeClass:MainActivity.kt$MainActivity : AppCompatActivityRoomListener</ID>
     <ID>LongMethod:Api.kt$Api.&lt;no name provided&gt;$override fun onMessage(webSocket: WebSocket, text: String)</ID>

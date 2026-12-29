@@ -514,36 +514,22 @@ object Logic {
      * aplikasi. Kosong sesudah saring = kosong, generik
      * tidak ditampilkan sebagai pengganti.
      */
-    fun adultCategoryTerms(section: String): List<String> =
-        when (section.lowercase()) {
-            "hentai" -> listOf(
-                "hentai", "anime", "ecchi", "manga", "cartoon",
-                "animated", "animation",
-            )
-            "anime hentai" -> listOf("hentai", "anime", "ecchi")
-            "ecchi" -> listOf("ecchi", "hentai", "anime")
-            "adult" -> listOf(
-                "adult", "porn", "porno", "xxx", "sex", "erotic",
-            )
-            "erotic" -> listOf(
-                "erotic", "erotica", "erotika", "sensual",
-            )
-            "jav" -> listOf("jav", "japanese", "japan", "jepang")
-            "porn" -> listOf("porn", "porno", "xxx", "adult")
-            "uncensored" -> listOf(
-                "uncensored", "no censor", "without censor",
-                "tanpa sensor",
-            )
-            "sex" -> listOf("sex", "sexual", "seks")
-            else -> emptyList()
-        }
+    fun adultCategoryTerms(section: String): List<String> = when (section.lowercase()) {
+        "hentai" -> "hentai anime ecchi manga cartoon animated animation".split(" ")
+        "anime hentai" -> listOf("hentai", "anime", "ecchi")
+        "ecchi" -> listOf("ecchi", "hentai", "anime")
+        "adult" -> "adult porn porno xxx sex erotic".split(" ")
+        "erotic" -> "erotic erotica erotika sensual".split(" ")
+        "jav" -> listOf("jav", "japanese", "japan", "jepang")
+        "porn" -> listOf("porn", "porno", "xxx", "adult")
+        "uncensored" -> listOf("uncensored", "no censor", "without censor", "tanpa sensor")
+        "sex" -> listOf("sex", "sexual", "seks")
+        else -> emptyList()
+    }
 
     /** Token kata judul/genre, huruf kecil, tanpa tanda baca. */
-    fun titleTokens(text: String): Set<String> =
-        text.lowercase()
-            .split(Regex("[^\\p{L}\\p{N}]+"))
-            .filter { it.isNotEmpty() }
-            .toSet()
+    fun titleTokens(text: String): Set<String> = text.lowercase()
+        .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toSet()
 
     /**
      * Item relevan kategori kata-cari dewasa. MovieBox
@@ -551,23 +537,20 @@ object Logic {
      * non-kata-cari (Semua/Midnight/section provider)
      * tidak disaring; provider dewasa wajib cocok.
      */
-    fun matchesAdultCategory(
-        item: CatalogItem, section: String,
-    ): Boolean {
+    fun matchesAdultCategory(item: CatalogItem, section: String): Boolean {
         val terms = adultCategoryTerms(section)
-        if (terms.isEmpty()) return true
-        if (!isAdultProvider(item.provider)) return true
         val haystack = (item.title + " " + item.genre).lowercase()
         val tokens = titleTokens(haystack)
-        return terms.any { term ->
-            if (term.contains(" ")) haystack.contains(term)
-            else term in tokens
+        return terms.isEmpty() || !isAdultProvider(item.provider) || terms.any { term ->
+            if (term.contains(" ")) {
+                haystack.contains(term)
+            } else {
+                term in tokens
+            }
         }
     }
 
-    fun filterAdultCategory(
-        items: List<CatalogItem>, section: String,
-    ): List<CatalogItem> =
+    fun filterAdultCategory(items: List<CatalogItem>, section: String): List<CatalogItem> =
         items.filter { matchesAdultCategory(it, section) }
 
     /**
@@ -577,16 +560,14 @@ object Logic {
      * film (MovieBox) tidak disaring — pencarian upstream
      * sudah relevan dan judul terjemahan bisa beda kata.
      */
-    fun filterAdultSearch(
-        items: List<CatalogItem>, query: String,
-    ): List<CatalogItem> {
+    fun filterAdultSearch(items: List<CatalogItem>, query: String): List<CatalogItem> {
         val words = titleTokens(query).filter { it.length >= 3 }
-        if (words.isEmpty()) return items
-        return items.filter { item ->
-            if (!isAdultProvider(item.provider)) true
-            else {
-                val tokens = titleTokens(item.title + " " + item.genre)
-                words.any { it in tokens }
+        return if (words.isEmpty()) {
+            items
+        } else {
+            items.filter { item ->
+                !isAdultProvider(item.provider) ||
+                    words.any { it in titleTokens(item.title + " " + item.genre) }
             }
         }
     }
@@ -596,12 +577,11 @@ object Logic {
      * tombol besar merah; gagal sebagian (katalog tampil)
      * cukup kecil sebaris status, tidak mengganggu.
      */
-    fun retryStyle(itemCount: Int, hadError: Boolean): String =
-        when {
-            !hadError -> "none"
-            itemCount <= 0 -> "big"
-            else -> "small"
-        }
+    fun retryStyle(itemCount: Int, hadError: Boolean): String = when {
+        !hadError -> "none"
+        itemCount <= 0 -> "big"
+        else -> "small"
+    }
 
     /**
      * Kategori mengikuti mode persis: mode dewasa hanya
