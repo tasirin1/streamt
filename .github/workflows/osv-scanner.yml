@@ -1,0 +1,51 @@
+name: OSV-Scanner
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "53 3 * * 1"
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      # Lockfile Gradle dibuat di CI saja (dependency locking
+      # tidak diaktifkan di build rilis): OSV memindai
+      # dependensi persis yang ter-resolve.
+      - name: Buat gradle.lockfile untuk pemindaian
+        run: |
+          cat > /tmp/locking.init.gradle <<'INIT'
+          allprojects {
+              dependencyLocking { lockAllConfigurations() }
+          }
+          INIT
+          gradle :app:dependencies --write-locks \
+            -I /tmp/locking.init.gradle --stacktrace
+          test -s app/gradle.lockfile
+      - name: Pindai CVE dependensi
+        uses: google/osv-scanner-action@v2.3.8
+        with:
+          scan-args: |-
+            --lockfile=app/gradle.lockfile
+            --format=sarif
+            --output=results.sarif
+      - name: Unggah SARIF ke code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: results.sarif
+          category: osv-scanner

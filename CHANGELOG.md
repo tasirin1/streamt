@@ -80,6 +80,10 @@
   film lama) dan panel chat lama tidak melayang di atas
   layar gabung room berikut.
 
+- Tools audit keamanan CI: CodeQL (java-kotlin), gitleaks
+  (allowlist hanya kunci publik MovieBox), dan OSV-Scanner
+  atas gradle.lockfile yang dibuat di CI.
+
 - Audit loop putaran 7 (room/layar): layar Riwayat,
   Pengaturan, dan Gabung kini instance layar baru seperti
   katalog/pencarian/detail/player — hasil async lama tidak
