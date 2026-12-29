@@ -513,6 +513,32 @@ class LogicTest {
         assertFalse(Logic.captionNeedsRegister("/api/stream/abc"))
     }
 
+    @Test fun skemaUrlHurufBesarTidakLewatiProksi() {
+        // Putaran 4: "HTTP://" dulu lolos posterUrl/caption dan
+        // dimuat langsung berheader token room ke CDN asing.
+        assertTrue(Logic.posterUrl("HTTP://cdn.example/p.jpg")
+            .startsWith(Logic.SERVER_BASE + "/api/poster?u="))
+        assertTrue(Logic.posterUrl("//cdn.example/p.jpg")
+            .startsWith(Logic.SERVER_BASE + "/api/poster?u="))
+        assertEquals("", Logic.posterUrl("data:image/png;base64,xx"))
+        assertEquals("", Logic.posterUrl("file:///sdcard/p.jpg"))
+        assertEquals(
+            Logic.SERVER_BASE + "/api/poster?id=1",
+            Logic.posterUrl("/api/poster?id=1"),
+        )
+        assertTrue(Logic.captionNeedsRegister("HTTP://cdn.example/id.vtt"))
+        assertTrue(Logic.captionNeedsRegister("http://cdn.example/id.srt"))
+        assertTrue(Logic.captionNeedsRegister("//cdn.example/id.srt"))
+        assertFalse(Logic.captionNeedsRegister(
+            Logic.SERVER_BASE + "/api/stream/abc"))
+        // Header token hanya untuk server sendiri.
+        assertTrue(Logic.isServerUrl("/api/stream/abc"))
+        assertTrue(Logic.isServerUrl(Logic.SERVER_BASE + "/api/stream/abc"))
+        assertFalse(Logic.isServerUrl("https://cdn.example/x.mpd"))
+        assertFalse(Logic.isServerUrl("//cdn.example/x.mpd"))
+        assertFalse(Logic.isServerUrl(Logic.SERVER_BASE + ".evil.example/x"))
+    }
+
     @Test fun fallbackLompatUrlSamaDanCaptionKode() {
         fun src(url: String, q: Int) =
             PlaySource(url, "Dub Indonesia", q, "", "mpd", "browser")

@@ -139,19 +139,49 @@ object Logic {
      * URL relatif dari server dibuat absolut ke alamat server;
      * URL absolut pihak lain tidak disentuh.
      */
-    fun absoluteUrl(pathOrUrl: String): String =
-        if (pathOrUrl.startsWith("/")) SERVER_BASE + pathOrUrl else pathOrUrl
+    fun absoluteUrl(pathOrUrl: String): String = when {
+        pathOrUrl.startsWith("//") -> "https:$pathOrUrl"
+        pathOrUrl.startsWith("/") -> SERVER_BASE + pathOrUrl
+        else -> pathOrUrl
+    }
+
+    /** Skema http/https tanpa peduli huruf besar/kecil. */
+    fun isHttpUrl(url: String): Boolean {
+        val u = url.trim().lowercase()
+        return u.startsWith("http://") || u.startsWith("https://") ||
+            u.startsWith("//")
+    }
+
+    /**
+     * Header token room/poster/cookie dewasa hanya boleh ke
+     * server sendiri. URL absolut pihak lain (poster mentah,
+     * stream host, subtitle) yang dimuat langsung dulu ikut
+     * membawa token room ke CDN asing.
+     */
+    fun isServerUrl(url: String): Boolean {
+        val u = url.trim()
+        if (u.startsWith("/") && !u.startsWith("//")) return true
+        val lower = u.lowercase()
+        val base = SERVER_BASE.lowercase()
+        return lower == base || lower.startsWith("$base/")
+    }
 
     /**
      * Poster server sudah opaque (/api/poster?id=...); poster
      * mentah katalog dewasa dari perangkat dilewatkan proksi
      * poster server sama website, bukan dimuat langsung.
      */
-    fun posterUrl(poster: String): String = when {
-        poster.startsWith("/") -> SERVER_BASE + poster
-        poster.startsWith("http") -> SERVER_BASE + "/api/poster?u=" +
-            java.net.URLEncoder.encode(poster, "UTF-8")
-        else -> poster
+    fun posterUrl(poster: String): String {
+        val p = poster.trim()
+        return when {
+            p.startsWith("/") && !p.startsWith("//") -> SERVER_BASE + p
+            // Huruf besar "HTTP://" dulu lolos dari proksi dan
+            // dimuat langsung berheader token: bocor + sumber
+            // terlihat. Skema asing (data:/file:) dibuang.
+            isHttpUrl(p) -> SERVER_BASE + "/api/poster?u=" +
+                java.net.URLEncoder.encode(absoluteUrl(p), "UTF-8")
+            else -> ""
+        }
     }
 
     /** Gagal jaringan (timeout, DNS, koneksi ditolak, TLS). */
@@ -287,9 +317,14 @@ object Logic {
         return out
     }
 
-    /** Caption mentah https wajib didaftarkan ke proksi dulu. */
+    /**
+     * Caption mentah http/https (termasuk huruf besar dan
+     * protocol-relative) wajib didaftarkan ke proksi dulu;
+     * dulu "HTTP://..." lolos dan dimuat langsung berheader
+     * token room ke CDN asing.
+     */
     fun captionNeedsRegister(url: String): Boolean =
-        url.startsWith("https://")
+        isHttpUrl(url) && !isServerUrl(url)
 
     fun providerInitial(provider: String): String = when (provider) {
         "moviebox" -> "MVB"

@@ -1778,14 +1778,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         view.setImageDrawable(null)
         if (poster.isEmpty()) return
         val url = Logic.posterUrl(poster)
+        if (url.isEmpty()) return
         val headers = LazyHeaders.Builder()
-        if (api.roomToken.isNotEmpty()) {
-            headers.addHeader("x-room-token", api.roomToken)
+        // Token hanya ke server sendiri, tidak ke host asing.
+        if (Logic.isServerUrl(url)) {
+            if (api.roomToken.isNotEmpty()) {
+                headers.addHeader("x-room-token", api.roomToken)
+            }
+            if (api.posterToken.isNotEmpty()) {
+                headers.addHeader("x-poster-token", api.posterToken)
+            }
+            if (adultMode) headers.addHeader("Cookie", "csweb-adult-mode=1")
         }
-        if (api.posterToken.isNotEmpty()) {
-            headers.addHeader("x-poster-token", api.posterToken)
-        }
-        if (adultMode) headers.addHeader("Cookie", "csweb-adult-mode=1")
         val glideUrl = GlideUrl(url, headers.build())
         if (wide) {
             // Thumbnail dewasa sumber sering ber bilah hitam
@@ -2407,10 +2411,23 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     }
 
     private fun buildPlayer(): ExoPlayer {
-        val headers = mutableMapOf("x-room-token" to api.roomToken)
-        if (adultMode) headers["Cookie"] = "csweb-adult-mode=1"
-        val dataSourceFactory = OkHttpDataSource.Factory(api.http)
-            .setDefaultRequestProperties(headers)
+        // Header token room/cookie dewasa hanya ditambahkan
+        // untuk alamat server sendiri: stream/subtitle absolut
+        // pihak lain (mis. URL host) tidak menerima token.
+        val token = api.roomToken
+        val adult = adultMode
+        val client = api.http.newBuilder().addInterceptor { chain ->
+            val req = chain.request()
+            if (!Logic.isServerUrl(req.url.toString())) {
+                chain.proceed(req)
+            } else {
+                val b = req.newBuilder()
+                if (token.isNotEmpty()) b.header("x-room-token", token)
+                if (adult) b.header("Cookie", "csweb-adult-mode=1")
+                chain.proceed(b.build())
+            }
+        }.build()
+        val dataSourceFactory = OkHttpDataSource.Factory(client)
         val mediaSourceFactory = DefaultMediaSourceFactory(this)
             .setDataSourceFactory(dataSourceFactory)
         return ExoPlayer.Builder(this)

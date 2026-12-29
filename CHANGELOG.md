@@ -81,6 +81,11 @@
   reconnect diantrekan; join berdeadline + heartbeat ping
   semua layar + watchdog half-open; seek buffering tidak
   mem-pause penonton; anchor tidak seek penonton buffering.
+- Audit loop putaran 4 (lanjutan): skema URL huruf besar/
+  http/protocol-relative tidak lagi melewati proksi poster/
+  subtitle, skema asing dibuang, dan header token room/
+  poster/cookie dewasa hanya dikirim ke server sendiri
+  (player + poster), tidak ke CDN asing.
 
 ## [0.1.9] - 2026-12-29
 

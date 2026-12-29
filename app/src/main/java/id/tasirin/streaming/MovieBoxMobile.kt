@@ -220,7 +220,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         for (i in 0 until arr.length()) {
             val c = arr.optJSONObject(i) ?: continue
             val url = c.optString("url")
-            if (!url.startsWith("https://")) continue
+            if (!Logic.isHttpUrl(url)) continue
             val lang = c.optString("language")
                 .ifEmpty { c.optString("lanName") }
                 .ifEmpty { c.optString("lan") }
@@ -273,7 +273,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                     type = if (item.optInt("subjectType") in listOf(2, 7)) {
                         "series"
                     } else "movie",
-                    poster = if (cover.startsWith("http")) cover else "",
+                    poster = if (Logic.isHttpUrl(cover)) cover else "",
                     year = item.optString("releaseDate").take(4),
                     genre = item.optString("genre"),
                     rating = item.optString("imdbRatingValue"),
@@ -404,7 +404,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                 url: String, quality: Int, label: String,
                 codec: String, signCookie: String = "",
             ) {
-                if (!url.startsWith("https://")) return
+                if (!Logic.isHttpUrl(url)) return
                 val lower = url.lowercase()
                 if (lower.contains("placeholder") ||
                     lower.contains("anti_piracy") ||
