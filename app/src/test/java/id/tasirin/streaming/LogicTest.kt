@@ -760,4 +760,10 @@ class LogicTest {
             ended = false, isHost = true, suppressed = false,
         ))
     }
+
+    @Test fun fokusAwalMenuSubtitleTepatPilihanAktif() {
+        assertEquals(1, Logic.subtitleFocusChild(-1))
+        assertEquals(2, Logic.subtitleFocusChild(0))
+        assertEquals(4, Logic.subtitleFocusChild(2))
+    }
 }

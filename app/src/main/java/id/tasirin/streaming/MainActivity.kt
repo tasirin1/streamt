@@ -3199,7 +3199,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             )
         }
         dialog.show()
-        (col.getChildAt(1 + captionIndex.coerceAtLeast(0)) as? View)
+        (col.getChildAt(Logic.subtitleFocusChild(captionIndex)) as? View)
             ?.requestFocus()
     }
 

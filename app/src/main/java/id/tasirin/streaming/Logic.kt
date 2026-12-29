@@ -887,6 +887,14 @@ object Logic {
         }.takeIf { it >= 0 } ?: 0
     }
 
+    /**
+     * Indeks anak kolom menu subtitle untuk fokus awal:
+     * anak 0 judul, anak 1 pilihan Mati, anak 2+ bahasa.
+     * Dulu captionIndex 0 memfokuskan Mati (geser satu).
+     */
+    fun subtitleFocusChild(captionIndex: Int): Int =
+        if (captionIndex < 0) 1 else captionIndex + 2
+
     /** Pilihan menu subtitle: Mati di atas, lalu bahasa tersedia. */
     fun subtitleChoices(captions: List<Caption>): List<String> {
         val labels = captions.map { it.lang.ifBlank { "Subtitle" } }

@@ -72,6 +72,9 @@
   tombol Layar penuh/Keluar penuh di kontrol player; chat
   emoji di batas 500 tidak terbelah.
 
+- Fokus awal D-pad menu subtitle tepat di pilihan aktif
+  (dulu geser satu: subtitle pertama memfokuskan Mati).
+
 - Episode berikut otomatis dilanjutkan hitung mundurnya
   saat host kembali dari aplikasi lain sesudah film
   selesai (dulu dibatalkan ke latar dan room macet),
