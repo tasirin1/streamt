@@ -84,11 +84,43 @@ class LogicTest {
         assertEquals(Logic.CHIP_TEXT_NORMAL, Logic.chipTextColor(false, true))
     }
 
-    @Test fun dubIndonesiaPalingAtasOriginalTerakhir() {
+    @Test fun urutanSumberDubSubOriginalLaluLain() {
         assertEquals(0, Logic.dubRank("Indonesian Dub"))
         assertEquals(1, Logic.dubRank("Sub Indonesia"))
-        assertEquals(2, Logic.dubRank("English Dub"))
-        assertEquals(3, Logic.dubRank("Original Audio"))
+        assertEquals(2, Logic.dubRank("Original Audio"))
+        assertEquals(2, Logic.dubRank("Original"))
+        assertEquals(2, Logic.dubRank(""))
+        assertEquals(3, Logic.dubRank("English Dub"))
+        assertEquals(3, Logic.dubRank("Hindi Sub"))
+    }
+
+    @Test fun autoplayPilihTeratasSemuaKombinasi() {
+        fun src(label: String) =
+            PlaySource("https://x/$label.mpd", label, 720, "", "mpd", "browser")
+        val dubIndo = src("Indonesian Dub")
+        val subIndo = src("Sub Indonesia")
+        val original = src("Original Audio")
+        val english = src("English Dub")
+        // Ada Dub Indonesia: paling atas.
+        assertEquals(
+            dubIndo,
+            Logic.sortSources(listOf(english, original, subIndo, dubIndo)).first(),
+        )
+        // Hanya Sub Indonesia (tanpa dub): di atas Original.
+        assertEquals(
+            subIndo,
+            Logic.sortSources(listOf(english, original, subIndo)).first(),
+        )
+        // Tidak ada dub/sub Indonesia: Original di atas bahasa lain.
+        assertEquals(
+            original,
+            Logic.sortSources(listOf(english, original)).first(),
+        )
+        // Tidak ada Original juga: bahasa lain tetap terpilih.
+        assertEquals(
+            english,
+            Logic.sortSources(listOf(english)).first(),
+        )
     }
 
     @Test fun labelHanyaDubDanResolusi() {

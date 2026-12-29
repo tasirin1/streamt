@@ -23,8 +23,9 @@ opaque.
   (TV 6 kolom fokus D-pad), thumbnail dewasa lebar direct-play.
 - Pencarian penuh gabungan + riwayat pencarian (pencarian Mode
   Dewasa tidak disimpan permanen).
-- Detail + episode + sumber semua dub (Dub Indonesia teratas,
-  Original Audio terakhir, label hanya dub + resolusi, label
+- Detail + episode + sumber semua dub (urutan Dub Indonesia,
+  Sub Indonesia, Original, baru bahasa lain; label hanya
+  dub + resolusi, label
   identik bernomor), menu pilihan subtitle, resume posisi.
 - Player ExoPlayer auto fullscreen landscape (DASH/HLS/mp4
   proksi), danmaku chat lewat di video, lembar chat/Detail

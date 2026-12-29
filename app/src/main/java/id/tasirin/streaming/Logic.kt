@@ -256,14 +256,18 @@ object Logic {
         RegexOption.IGNORE_CASE,
     )
 
-    /** Urutan dub sama website: Indonesia dub, Indonesia sub, lain, Original terakhir. */
+    /**
+     * Urutan sumber (pemilik 2026-12-30): Dub Indonesia,
+     * Sub Indonesia, Original, baru dub/sub bahasa lain.
+     * Label kosong adalah Original Audio (normalizeDubLabel).
+     */
     fun dubRank(label: String): Int {
         val l = label.trim()
         return when {
             indoDub.containsMatchIn(l) -> 0
             indoSub.containsMatchIn(l) -> 1
-            l.contains("original", ignoreCase = true) -> 3
-            else -> 2
+            l.isEmpty() || l.contains("original", ignoreCase = true) -> 2
+            else -> 3
         }
     }
 
@@ -722,7 +726,7 @@ object Logic {
         if (sorted.size <= max) return sorted
         val kept = sorted.take(max - 1).toMutableList()
         val original = sorted.firstOrNull {
-            dubRank(it.label) == 3 && it !in kept
+            dubRank(it.label) == 2 && it !in kept
         }
         kept.add(original ?: sorted[max - 1])
         return kept

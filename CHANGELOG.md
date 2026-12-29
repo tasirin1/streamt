@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.11] - 2026-12-30
+
+### Changed
+
+- Urutan prioritas sumber (pemilik 2026-12-30): Dub
+  Indonesia, Sub Indonesia, Original, baru dub/sub bahasa
+  lain (dulu Original Audio terakhir). Autoplay memilih
+  teratas urutan itu; label tetap dub + resolusi.
+
 ## [0.1.10] - 2026-12-30
 
 ### Fixed
