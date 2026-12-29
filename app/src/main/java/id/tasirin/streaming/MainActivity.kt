@@ -600,8 +600,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         setStatus("${before.size} hasil · sudah semua")
                     } else {
                         page = next
-                        adapter.submit(merged)
-                        setStatus("${merged.size} hasil · MVB/MVW")
+                        adapter.submit(Logic.orderCatalog(merged, adultMode))
+                        setStatus("${merged.size} hasil")
                     }
                 }
             }
@@ -635,10 +635,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 main.post {
                     loading = false
                     ended = merged.isEmpty()
-                    adapter.submit(merged)
+                    adapter.submit(Logic.orderCatalog(merged, adultMode))
                     setStatus(
                         if (merged.isEmpty()) "Tidak ada hasil untuk \u201c$query\u201d."
-                        else "${merged.size} hasil · MVB/MVW",
+                        else "${merged.size} hasil",
                     )
                 }
             }
@@ -973,15 +973,25 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /** Nyalakan/matikan Mode Dewasa: tiga lapis server kompak. */
     private fun setAdultMode(on: Boolean) {
+        val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
+        // Pilihan kategori tersimpan per mode (browse:*:1 vs 0
+        // seperti website): simpan kategori mode lama, muat
+        // kategori mode baru. Chip dimuat ulang di showCatalog
+        // dengan adult=1 saat aktif.
+        prefs.edit()
+            .putString(Logic.browseSectionPrefKey(adultMode), currentSection)
+            .apply()
         adultSaved = on
         adultSessionConfirmed = on
-        getSharedPreferences("tasirin", MODE_PRIVATE).edit()
-            .putBoolean("adultSaved", on).apply()
+        prefs.edit().putBoolean("adultSaved", on).apply()
         api.sendAdultMode(on)
+        currentSection = Logic.sectionForMode(
+            prefs.getString(Logic.browseSectionPrefKey(on), "") ?: "",
+            on,
+        )
         if (!on) {
             // Bersihkan kategori dewasa + film dewasa yang jalan;
             // riwayat dewasa disaring dari tampilan mode biasa.
-            currentSection = Logic.sectionAfterAdultOff(currentSection)
             catalogQuery = ""
             if (nowAdult && player != null) {
                 if (api.isHost) {
@@ -1003,6 +1013,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         screenKind = "catalog"
         applyOrientation("catalog")
         if (roomCode.isNotEmpty()) saveSession("catalog")
+        // Kategori mengikuti mode: pilihan tersimpan per mode,
+        // kategori dewasa tidak terbawa ke mode biasa.
+        currentSection = Logic.sectionForMode(
+            getSharedPreferences("tasirin", MODE_PRIVATE)
+                .getString(Logic.browseSectionPrefKey(adultMode), "")
+                ?: currentSection,
+            adultMode,
+        )
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         // Dua baris: judul + tombol utuh, info room di bawahnya.
         // Satu baris mendorong tombol kanan keluar layar HP 360dp.
@@ -1087,6 +1105,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
         fun fetchPage(page: Int): List<List<CatalogItem>> =
             if (catalogQuery.isEmpty()) {
+                val adultSection = Logic.parseAdultSection(currentSection)
+                if (adultMode && adultSection != null) {
+                    // Chip kategori provider dewasa: hanya provider
+                    // itu, section aslinya, adult=1 lewat Api.
+                    val (provider, key) = adultSection
+                    return listOf(
+                        runCatching { api.home(provider, key, page) }
+                            .getOrDefault(emptyList()),
+                    )
+                }
                 val mvb = runCatching {
                     api.home("moviebox", currentSection, page)
                 }.getOrDefault(emptyList())
@@ -1094,8 +1122,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     runCatching { api.home("moviebox-web", "", page) }
                         .getOrDefault(emptyList())
                 } else emptyList()
-                // Provider dewasa thumbnail lebar di bawah poster
-                // film, hanya Mode Dewasa + kategori Semua.
+                // Provider dewasa thumbnail lebar, hanya Mode
+                // Dewasa + kategori Semua. Satu provider gagal
+                // (mis. sertifikat R34) tidak mengosongkan lain:
+                // tiap provider runCatching sendiri.
                 val adult = if (adultMode && currentSection.isEmpty()) {
                     Logic.ADULT_PROVIDERS.map { provider ->
                         runCatching { api.home(provider, "", page) }
@@ -1127,7 +1157,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 main.post {
                     catalogLoading = false
                     catalogEnded = merged.isEmpty()
-                    adapter.submit(merged)
+                    adapter.submit(Logic.orderCatalog(merged, adultMode))
                     // Sukses muat membersihkan error lama.
                     setStatus(Logic.statusAfterSuccess(
                         when {
@@ -1136,8 +1166,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             merged.isEmpty() ->
                                 "Tidak ada hasil untuk \u201c$catalogQuery\u201d."
                             catalogQuery.isEmpty() ->
-                                "${merged.size} judul · MVB/MVW"
-                            else -> "${merged.size} hasil · MVB/MVW"
+                                Logic.catalogStatusLabel(merged.size, adultMode)
+                            else -> "${merged.size} hasil"
                         },
                     ))
                     if (isTv) grid.post { grid.getChildAt(0)?.requestFocus() }
@@ -1163,8 +1193,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         setStatus("${before.size} judul · sudah semua")
                     } else {
                         catalogPage = next
-                        adapter.submit(merged)
-                        setStatus("${merged.size} judul · MVB/MVW")
+                        adapter.submit(Logic.orderCatalog(merged, adultMode))
+                        setStatus(Logic.catalogStatusLabel(merged.size, adultMode))
                     }
                 }
             }
@@ -1183,12 +1213,32 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         })
 
         fun loadHome(section: String = "") {
-            currentSection = section
+            currentSection = Logic.sectionForMode(section, adultMode)
             catalogQuery = ""
+            // Pilihan kategori tersimpan per mode.
+            getSharedPreferences("tasirin", MODE_PRIVATE).edit()
+                .putString(Logic.browseSectionPrefKey(adultMode), currentSection)
+                .apply()
             loadFirst()
         }
         io.execute {
-            val sections = runCatching { api.sections("moviebox") }.getOrDefault(emptyList())
+            // Chip mengikuti mode: sections dimuat adult=1 saat
+            // Mode Dewasa (Api.adultMode), termasuk kategori
+            // provider dewasa ber-prefix provider. Satu provider
+            // gagal tidak mengosongkan chip lain.
+            val sections = runCatching { api.sections("moviebox") }
+                .getOrDefault(emptyList())
+            val adultSections = if (adultMode) {
+                Logic.ADULT_PROVIDERS.flatMap { provider ->
+                    runCatching { api.sections(provider) }
+                        .getOrDefault(emptyList())
+                        .take(8)
+                        .map { (key, name) ->
+                            Logic.adultSectionKey(provider, key) to
+                                "${Logic.providerInitial(provider)} $name"
+                        }
+                }
+            } else emptyList()
             main.post {
                 chipsRow.removeAllViews()
                 val chips = ArrayList<Button>()
@@ -1203,9 +1253,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
                 addChip("Semua", "")
                 for ((key, name) in sections.take(20)) addChip(name, key)
+                for ((key, name) in adultSections) addChip(name, key)
             }
         }
-        loadHome("")
+        loadHome(currentSection)
     }
 
     private inner class CatalogAdapter(

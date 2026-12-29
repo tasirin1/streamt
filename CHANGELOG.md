@@ -2,6 +2,19 @@
 
 ## [0.1.7] - 2026-12-29
 
+### Fixed
+
+- Mode Dewasa aktif tapi katalog terlihat tidak berubah:
+  thumbnail lebar dewasa terkubur sesudah semua poster MVB+MVW,
+  label status tetap "MVB/MVW", dan chip kategori tidak ikut
+  mode (log server membuktikan provider dewasa ter-fetch 200).
+  Kini thumbnail dewasa tampil sesudah 3 baris poster, label
+  status menyebut MVB/MVW/XVD/NX/PNH/R34 · Mode Dewasa, chip
+  sections dimuat ulang adult=1 termasuk kategori provider
+  dewasa, pilihan kategori tersimpan per mode
+  (browse:catalog:1 vs 0), matikan mode chip kembali normal
+  dan kategori dewasa bersih.
+
 ### Removed
 
 - Gear kanan atas header katalog dihapus atas perintah pemilik

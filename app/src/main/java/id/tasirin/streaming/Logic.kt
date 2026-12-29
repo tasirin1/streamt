@@ -279,6 +279,58 @@ object Logic {
         existing: List<CatalogItem>, pages: List<List<CatalogItem>>,
     ): List<CatalogItem> = mergeCatalog(listOf(existing) + pages)
 
+    /**
+     * Urutan katalog Mode Dewasa: poster film 3 baris pertama,
+     * lalu thumbnail lebar dewasa, lalu sisa poster. Sebelumnya
+     * thumbnail dewasa terkubur sesudah semua poster MVB+MVW
+     * (±33 judul) sehingga layar atas terlihat tidak berubah
+     * walau mode aktif dan data dewasa sudah termuat (log server
+     * 2026-12-29 19:48-19:55 WIB membuktikan fetch 200 semua).
+     */
+    fun orderCatalog(
+        items: List<CatalogItem>, adultMode: Boolean,
+    ): List<CatalogItem> {
+        if (!adultMode) return items
+        val wide = items.filter { isAdultProvider(it.provider) }
+        if (wide.isEmpty()) return items
+        val posters = items.filter { !isAdultProvider(it.provider) }
+        return posters.take(12) + wide + posters.drop(12)
+    }
+
+    /** Label status katalog menyebut semua sumber gabungan. */
+    fun catalogStatusLabel(count: Int, adultMode: Boolean): String =
+        if (adultMode) {
+            "$count judul · MVB/MVW/XVD/NX/PNH/R34 · Mode Dewasa"
+        } else {
+            "$count judul · MVB/MVW"
+        }
+
+    /** Kunci kategori tersimpan per mode, sama website browse:*:1/0. */
+    fun browseSectionPrefKey(adultMode: Boolean): String =
+        "browse:catalog:" + if (adultMode) "1" else "0"
+
+    /**
+     * Chip kategori provider dewasa dikunci prefix provider
+     * ("xvideos:trending") supaya tidak bertabrakan dengan
+     * section MovieBox; parse mengembalikan provider + key asli.
+     */
+    fun adultSectionKey(provider: String, key: String): String =
+        "$provider:$key"
+
+    fun parseAdultSection(section: String): Pair<String, String>? {
+        val provider = section.substringBefore(":", "")
+        if (!isAdultProvider(provider)) return null
+        val key = section.substringAfter(":", "")
+        return if (key.isEmpty()) null else provider to key
+    }
+
+    /** Kategori dewasa tidak boleh terbawa ke mode biasa. */
+    fun sectionForMode(section: String, adultMode: Boolean): String =
+        if (adultMode) section
+        else sectionAfterAdultOff(section).let {
+            if (parseAdultSection(it) != null) "" else it
+        }
+
     // Riwayat terakhir ditonton lokal: satu baris per judul,
     // kolom dipisah tab, terbaru di atas, maks 30.
     fun encodeHistory(items: List<CatalogItem>): String =

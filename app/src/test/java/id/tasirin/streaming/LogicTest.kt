@@ -248,6 +248,41 @@ class LogicTest {
         assertEquals("trending", Logic.sectionAfterAdultOff("trending"))
     }
 
+    @Test fun katalogDewasaTampilDanChipPerMode() {
+        fun item(t: String, provider: String) =
+            CatalogItem(t, t, "movie", "", "2024", "", "", "d$t", provider)
+        val posters = (1..20).map { item("Film$it", "moviebox") }
+        val wide = listOf(item("Dewasa1", "xvideos"), item("Dewasa2", "xnxx"))
+        val ordered = Logic.orderCatalog(posters + wide, adultMode = true)
+        // Thumbnail dewasa sesudah 3 baris poster, bukan terkubur
+        // di posisi 21+; sisa poster menyusul.
+        assertEquals("Dewasa1", ordered[12].title)
+        assertEquals("Dewasa2", ordered[13].title)
+        assertEquals("Film13", ordered[14].title)
+        assertEquals(22, ordered.size)
+        // Mode biasa urutan tidak disentuh.
+        assertEquals(posters, Logic.orderCatalog(posters, adultMode = false))
+        // Label status menyebut sumber dewasa saat mode aktif.
+        assertTrue(Logic.catalogStatusLabel(133, true).contains("XVD/NX/PNH/R34"))
+        assertEquals("20 judul · MVB/MVW", Logic.catalogStatusLabel(20, false))
+        // Pilihan kategori tersimpan per mode.
+        assertEquals("browse:catalog:1", Logic.browseSectionPrefKey(true))
+        assertEquals("browse:catalog:0", Logic.browseSectionPrefKey(false))
+        // Chip provider dewasa ber-prefix, bersih di mode biasa.
+        assertEquals("xvideos:trending", Logic.adultSectionKey("xvideos", "trending"))
+        assertEquals(
+            "xvideos" to "trending",
+            Logic.parseAdultSection("xvideos:trending"),
+        )
+        assertEquals(null, Logic.parseAdultSection("trending"))
+        assertEquals("", Logic.sectionForMode("xvideos:trending", false))
+        assertEquals("trending", Logic.sectionForMode("trending", false))
+        assertEquals(
+            "xvideos:trending",
+            Logic.sectionForMode("xvideos:trending", true),
+        )
+    }
+
     @Test fun headerTanpaGearPengaturanLewatAnda() {
         // Perintah pemilik 2026-12-29: gear kanan atas dihapus,
         // Pengaturan cukup lewat Anda bar bawah.
