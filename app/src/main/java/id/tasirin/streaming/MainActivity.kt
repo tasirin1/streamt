@@ -468,6 +468,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     // ---------- layar gabung room ----------
 
     private fun showJoin() {
+        ++screenInstance
         screenKind = "join"
         applyOrientation("join")
         releasePlayer()
@@ -1074,6 +1075,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     private fun showHistory() {
+        ++screenInstance
         screenKind = "history"
         applyOrientation("catalog")
         val rootCol = LinearLayout(this).apply {
@@ -1164,6 +1166,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /** Pengaturan ala website; Keluar room hanya di sini. */
     private fun showSettings() {
+        ++screenInstance
         screenKind = "settings"
         applyOrientation("catalog")
         val rootCol = LinearLayout(this).apply {

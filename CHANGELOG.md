@@ -72,6 +72,11 @@
   tombol Layar penuh/Keluar penuh di kontrol player; chat
   emoji di batas 500 tidak terbelah.
 
+- Audit loop putaran 7 (room/layar): layar Riwayat,
+  Pengaturan, dan Gabung kini instance layar baru seperti
+  katalog/pencarian/detail/player — hasil async lama tidak
+  membuka detail di atas Pengaturan atau menimpa layar itu.
+
 - Fokus awal D-pad menu subtitle tepat di pilihan aktif
   (dulu geser satu: subtitle pertama memfokuskan Mati).
 
