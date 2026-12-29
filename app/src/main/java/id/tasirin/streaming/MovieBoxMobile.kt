@@ -225,7 +225,15 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                 .ifEmpty { c.optString("lanName") }
                 .ifEmpty { c.optString("lan") }
                 .ifEmpty { "Subtitle" }
-            if (out.none { it.url == url }) out.add(Caption(lang, url))
+            if (out.none { it.url == url }) out.add(
+                Caption(
+                    lang, url,
+                    Logic.streamExt(
+                        url,
+                        c.optString("format").ifEmpty { c.optString("ext") },
+                    ),
+                ),
+            )
         }
     }
 

@@ -209,6 +209,10 @@ class Api {
             val url = c.optString("url")
             if (url.isEmpty()) null else Caption(
                 c.optString("lang").ifEmpty { "Subtitle" }, url,
+                Logic.streamExt(
+                    url,
+                    c.optString("ext").ifEmpty { c.optString("format") },
+                ),
             )
         }
         return sources to captions

@@ -32,7 +32,9 @@ data class PlaySource(
     val provider: String = "moviebox",
 )
 
-data class Caption(val lang: String, val url: String)
+data class Caption(
+    val lang: String, val url: String, val ext: String = "",
+)
 
 object Logic {
     // Satu-satunya alamat server aplikasi: asal Koyeb langsung
@@ -734,6 +736,34 @@ object Logic {
         val sec = total % 60
         return if (h > 0) "%d:%02d:%02d".format(h, m, sec)
         else "%d:%02d".format(m, sec)
+    }
+
+    /**
+     * Jenis subtitle untuk MIME player. URL opaque proksi
+     * tidak membawa ekstensi, jadi ext asal wajib dibawa
+     * terpisah: WebVTT yang ditebak SubRip dulu gagal tampil.
+     */
+    fun captionMimeKind(ext: String, url: String): String =
+        when (streamExt(url, ext)) {
+            "vtt" -> "vtt"
+            "ass", "ssa" -> "ssa"
+            else -> "srt"
+        }
+
+    /**
+     * Pilihan subtitle pengguna dipertahankan antar-sumber
+     * (fallback error), episode berikut (auto-next), dan
+     * film host: Mati tetap mati, bahasa sama dipilih lagi,
+     * sisanya subtitle pertama (Indonesia teratas).
+     */
+    fun pickCaptionIndex(
+        captions: List<Caption>, prefLang: String, off: Boolean,
+    ): Int = when {
+        captions.isEmpty() || off -> -1
+        prefLang.isEmpty() -> 0
+        else -> captions.indexOfFirst {
+            it.lang.equals(prefLang, ignoreCase = true)
+        }.takeIf { it >= 0 } ?: 0
     }
 
     /** Pilihan menu subtitle: Mati di atas, lalu bahasa tersedia. */

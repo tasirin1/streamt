@@ -86,6 +86,12 @@
   subtitle, skema asing dibuang, dan header token room/
   poster/cookie dewasa hanya dikirim ke server sendiri
   (player + poster), tidak ke CDN asing.
+- Subtitle WebVTT lewat URL opaque proksi tidak lagi ditebak
+  SubRip (ekstensi asal dibawa + disiarkan ke room); pilihan
+  subtitle Mati/bahasa dipertahankan di fallback error,
+  auto-next, dan anchor host; menu subtitle tidak menerapkan
+  pilihan ke film yang sudah berganti dan modal layar lama
+  ditutup saat pindah layar.
 
 ## [0.1.9] - 2026-12-29
 

@@ -539,6 +539,26 @@ class LogicTest {
         assertFalse(Logic.isServerUrl(Logic.SERVER_BASE + ".evil.example/x"))
     }
 
+    @Test fun subtitleOpaqueBawaEkstensiDanPilihanDipertahankan() {
+        // URL opaque proksi tanpa ekstensi: ext asal menentukan
+        // MIME, WebVTT tidak ditebak SubRip.
+        assertEquals("vtt", Logic.captionMimeKind("vtt", "/api/stream/abc"))
+        assertEquals("vtt", Logic.captionMimeKind("", "https://x/id.VTT?y=1"))
+        assertEquals("ssa", Logic.captionMimeKind("ass", "/api/stream/abc"))
+        assertEquals("srt", Logic.captionMimeKind("", "/api/stream/abc"))
+        val caps = listOf(
+            Caption("Indonesia", "/a", "vtt"),
+            Caption("English", "/b", "srt"),
+        )
+        // Mati tetap mati di fallback/auto-next; bahasa pilihan
+        // dipilih lagi; tanpa pilihan subtitle pertama.
+        assertEquals(-1, Logic.pickCaptionIndex(caps, "English", off = true))
+        assertEquals(1, Logic.pickCaptionIndex(caps, "english", off = false))
+        assertEquals(0, Logic.pickCaptionIndex(caps, "Arab", off = false))
+        assertEquals(0, Logic.pickCaptionIndex(caps, "", off = false))
+        assertEquals(-1, Logic.pickCaptionIndex(emptyList(), "", off = false))
+    }
+
     @Test fun fallbackLompatUrlSamaDanCaptionKode() {
         fun src(url: String, q: Int) =
             PlaySource(url, "Dub Indonesia", q, "", "mpd", "browser")

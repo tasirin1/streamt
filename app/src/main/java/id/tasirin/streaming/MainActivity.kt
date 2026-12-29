@@ -142,6 +142,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var currentStreamUrl = ""
     private var currentCaptions: List<Caption> = emptyList()
     private var captionIndex = 0 // -1 = mati
+    // Pilihan subtitle pengguna: dipertahankan antar-fallback/
+    // auto-next/film host, tidak reset ke pertama tiap putar.
+    private var captionOff = false
+    private var captionPrefLang = ""
+    private var activeDialog: android.app.Dialog? = null
     private var applyingRemote = false
     // Penonton keluar player manual: anchor host tidak menyeret
     // balik; film baru host (url) mengikutkan lagi.
@@ -395,6 +400,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
 
     private fun show(view: View) {
+        // Modal layar lama (subtitle/konfirmasi) tidak tertinggal
+        // melayang di atas layar baru.
+        activeDialog?.dismiss()
+        activeDialog = null
         screen?.let { root.removeView(it) }
         screen = view
         root.addView(
@@ -562,6 +571,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         action: () -> Unit,
     ) {
         val dialog = android.app.Dialog(this)
+        activeDialog = dialog
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_modal)
@@ -2322,10 +2332,15 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                                 "", detail.item.provider,
                             ),
                         )
-                        if (path.isEmpty()) null else Caption(cap.lang, path)
+                        if (path.isEmpty()) null
+                        else Caption(cap.lang, path, cap.ext)
                     }.getOrNull()
                 }
-                val caption = safeCaptions.firstOrNull()
+                val chosenIndex = Logic.pickCaptionIndex(
+                    safeCaptions, captionPrefLang, captionOff,
+                )
+                val caption = safeCaptions.getOrNull(chosenIndex)
+                    ?: safeCaptions.firstOrNull()
                 val resumeKey = Logic.resumeKey(
                     detail.item.provider, detail.item.detailPath, ep.se, ep.ep,
                 )
@@ -2346,7 +2361,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                         toast("Lanjut dari ${Logic.formatPosition(startPos)}")
                     }
                     currentCaptions = safeCaptions
-                    captionIndex = if (safeCaptions.isEmpty()) -1 else 0
+                    captionIndex = chosenIndex
                     nowQualityLabel = Logic.sourceLabel(source)
                     startPlayer(
                         api.absolute(streamPath),
@@ -2376,6 +2391,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                                     .put("ext", source.ext)
                                     .put("captionUrl", caption?.url ?: "")
                                     .put("captionLang", caption?.lang ?: "")
+                                    .put("captionExt", caption?.ext ?: "")
                                     .put("adult", Logic.isAdultItem(detail.item))
                                     .put("provider", source.provider),
                             )
@@ -2399,6 +2415,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                                     .put("ext", source.ext)
                                     .put("captionUrl", caption?.url ?: "")
                                     .put("captionLang", caption?.lang ?: "")
+                                    .put("captionExt", caption?.ext ?: "")
                                     .put("adult", Logic.isAdultItem(detail.item))
                                     .put("provider", source.provider),
                             ),
@@ -2447,10 +2464,9 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 Uri.parse(api.absolute(caption.url)),
             )
                 .setMimeType(
-                    when {
-                        caption.url.contains(".vtt") -> MimeTypes.TEXT_VTT
-                        caption.url.contains(".ass") ||
-                            caption.url.contains(".ssa") -> MimeTypes.TEXT_SSA
+                    when (Logic.captionMimeKind(caption.ext, caption.url)) {
+                        "vtt" -> MimeTypes.TEXT_VTT
+                        "ssa" -> MimeTypes.TEXT_SSA
                         else -> MimeTypes.APPLICATION_SUBRIP
                     },
                 )
@@ -2897,6 +2913,10 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             return
         }
         val dialog = android.app.Dialog(this)
+        activeDialog = dialog
+        // Film berganti (host/auto-next) saat menu terbuka:
+        // pilihan lama tidak diterapkan ke film baru.
+        val dialogStream = currentStreamUrl
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_modal)
@@ -2913,7 +2933,9 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             btn.gravity = Gravity.START or Gravity.CENTER_VERTICAL
             btn.setOnClickListener {
                 dialog.dismiss()
-                applyCaption(target, ext)
+                if (currentStreamUrl == dialogStream) {
+                    applyCaption(target, ext)
+                }
             }
             col.addView(
                 btn,
@@ -2944,6 +2966,8 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
 
     private fun applyCaption(index: Int, ext: String) {
         captionIndex = index
+        captionOff = index < 0
+        currentCaptions.getOrNull(index)?.let { captionPrefLang = it.lang }
         val exo = player ?: return
         val pos = exo.currentPosition
         // playWhenReady: ganti CC saat buffering dulu mematikan film.
@@ -3343,16 +3367,25 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             )
         }
         val captionUrl = meta?.optString("captionUrl").orEmpty()
+        val captionLang = meta?.optString("captionLang", "Subtitle")
+            ?: "Subtitle"
+        val captionExt = meta?.optString("captionExt").orEmpty()
+        val currentCap = currentCaptions.firstOrNull()
         if (captionUrl.isEmpty()) {
             // Film baru tanpa subtitle: subtitle film lama
             // tidak boleh tertinggal menempel.
             currentCaptions = emptyList()
             captionIndex = -1
-        } else {
+        } else if (currentCap?.url != captionUrl ||
+            currentCap.lang != captionLang || currentCap.ext != captionExt
+        ) {
+            // Anchor tiap 5 detik tidak mereset pilihan Mati
+            // penonton; hanya caption yang benar-benar berubah
+            // yang mengganti daftar.
             currentCaptions = listOf(
-                Caption(meta?.optString("captionLang", "Subtitle") ?: "Subtitle", captionUrl),
+                Caption(captionLang, captionUrl, captionExt),
             )
-            captionIndex = 0
+            captionIndex = if (captionOff) -1 else 0
         }
         val q = meta?.optInt("quality", 0) ?: 0
         val lbl = meta?.optString("label").orEmpty()
