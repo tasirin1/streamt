@@ -52,18 +52,8 @@ import kotlin.math.abs
  */
 class MainActivity : AppCompatActivity(), Api.RoomListener {
 
-    // Alamat server terakhir berhasil disimpan; sesi baru tetap
-    // mencoba alamat utama dulu (lihat Api/Logic.baseCandidates).
-    private val api: Api by lazy {
-        val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
-        Api(
-            lastBase = prefs.getString("serverBase", "") ?: "",
-            onBaseChosen = { chosen ->
-                prefs.edit().putString("serverBase", chosen).apply()
-            },
-        )
-    }
-    private val mobile: MovieBoxMobile by lazy { MovieBoxMobile(api.http) }
+    private val api = Api()
+    private val mobile = MovieBoxMobile(api.http)
     private val io = Executors.newCachedThreadPool()
     private val main = Handler(Looper.getMainLooper())
 
@@ -1019,10 +1009,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             exo.playWhenReady = playing
             main.postDelayed({ applyingRemote = false }, 800)
         }
-    }
-
-    override fun onStatus(message: String) {
-        setStatus(message)
     }
 
     override fun onError(message: String) {

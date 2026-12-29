@@ -1,11 +1,12 @@
 # Tasirin Streaming (Android)
 
 Aplikasi Android **native** (Kotlin, bukan WebView) untuk website
-[Tasirin Streaming](https://tasirin-streaming.tasirin.workers.dev/)
+[Tasirin Streaming](https://minor-dennie-tasirin1-8ccfdbfe.cloud.mistral.run/)
 (repo `tasirin-cloudstream-web`). Satu APK untuk HP sentuh dan
 STB/Android TV D-pad, Android 6 (API 23) ke atas.
 
-Server yang sama dipakai aplikasi dan website: penonton aplikasi
+Aplikasi memakai alamat asal Koyeb langsung sebagai satu-satunya
+alamat server. Server yang sama dipakai aplikasi dan website: penonton aplikasi
 dan website bisa satu room, sync, dan chat bareng. Sumber putar
 MovieBox di-resolve dari perangkat pengguna (IP Indonesia) lalu
 didaftarkan ke proksi server room, sama seperti browser di website;

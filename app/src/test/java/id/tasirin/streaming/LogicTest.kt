@@ -45,56 +45,41 @@ class LogicTest {
         assertEquals(listOf("Squid Game", "Lain"), merged.map { it.title })
     }
 
-    @Test fun alamatUtamaDicobaDuluCadanganKedua() {
-        // Tiap buka aplikasi utama dulu, walau sesi lalu berhasil
-        // lewat cadangan; cadangan selalu jadi percobaan kedua.
+    @Test fun alamatServerTunggalAsalKoyeb() {
         assertEquals(
-            listOf(Logic.PRIMARY_BASE, Logic.FALLBACK_BASE),
-            Logic.baseCandidates(null),
+            "https://minor-dennie-tasirin1-8ccfdbfe.cloud.mistral.run",
+            Logic.SERVER_BASE,
         )
         assertEquals(
-            listOf(Logic.PRIMARY_BASE, Logic.FALLBACK_BASE),
-            Logic.baseCandidates(Logic.FALLBACK_BASE),
+            "wss://minor-dennie-tasirin1-8ccfdbfe.cloud.mistral.run/ws",
+            Logic.wsUrl(),
         )
         assertEquals(
-            "wss://tasirin-streaming.tasirin.workers.dev/ws",
-            Logic.wsUrl(Logic.PRIMARY_BASE),
+            Logic.SERVER_BASE + "/api/stream/abc",
+            Logic.absoluteUrl("/api/stream/abc"),
         )
-    }
-
-    @Test fun urlServerDialihkanKeAlamatTerpilih() {
-        assertEquals(
-            Logic.FALLBACK_BASE + "/api/stream/abc",
-            Logic.rebaseUrl("/api/stream/abc", Logic.FALLBACK_BASE),
-        )
-        // URL absolut dari alamat satunya (mis. siaran host website)
-        // ikut pindah ke alamat terpilih sesi ini.
-        assertEquals(
-            Logic.FALLBACK_BASE + "/api/stream/abc",
-            Logic.rebaseUrl(Logic.PRIMARY_BASE + "/api/stream/abc", Logic.FALLBACK_BASE),
-        )
-        // URL pihak lain tidak disentuh.
+        // URL absolut pihak lain tidak disentuh.
         assertEquals(
             "https://cdn.contoh.com/x.mpd",
-            Logic.rebaseUrl("https://cdn.contoh.com/x.mpd", Logic.FALLBACK_BASE),
+            Logic.absoluteUrl("https://cdn.contoh.com/x.mpd"),
         )
     }
 
-    @Test fun kegagalanJaringanDanGatewayMemicuCadangan() {
+    @Test fun kegagalanJaringanDanGatewayDikenali() {
         assertTrue(Logic.isNetworkFailure(SocketTimeoutException("timeout")))
         assertTrue(Logic.isNetworkFailure(ConnectException("refused")))
         assertTrue(Logic.isNetworkFailure(UnknownHostException("host")))
         assertFalse(Logic.isNetworkFailure(IllegalStateException("token tidak valid")))
-        assertTrue(Logic.shouldFallback(502))
-        assertTrue(Logic.shouldFallback(503))
-        assertTrue(Logic.shouldFallback(504))
-        assertFalse(Logic.shouldFallback(401))
-        assertFalse(Logic.shouldFallback(404))
+        assertTrue(Logic.isGatewayError(502))
+        assertTrue(Logic.isGatewayError(503))
+        assertTrue(Logic.isGatewayError(504))
+        assertFalse(Logic.isGatewayError(401))
+        assertFalse(Logic.isGatewayError(404))
     }
 
     @Test fun pesanErrorRamahTanpaDetailTeknis() {
         val mentah = ConnectException(
-            "failed to connect to tasirin-streaming.tasirin.workers.dev/16.78.17.99 " +
+            "failed to connect to server.contoh/16.78.17.99 " +
                 "(port 443) from /10.147.148.165 (port 50178) after 15000ms",
         )
         val ramah = Logic.friendlyError(mentah)
