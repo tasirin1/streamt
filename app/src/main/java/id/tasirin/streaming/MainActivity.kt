@@ -174,10 +174,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 restoreDetail = CatalogItem(
                     id = prefs.getString("detailId", "") ?: "",
                     title = prefs.getString("detailTitle", "") ?: "",
-                    type = "movie", poster = "", year = "", genre = "",
-                    rating = "", detailPath = detailPath,
+                    type = prefs.getString("detailType", "movie") ?: "movie",
+                    poster = prefs.getString("detailPoster", "") ?: "",
+                    year = prefs.getString("detailYear", "") ?: "",
+                    genre = "", rating = "", detailPath = detailPath,
                     provider = prefs.getString("detailProvider", "moviebox")
                         ?: "moviebox",
+                    adult = prefs.getBoolean("detailAdult", false),
                 )
             }
             showCatalog()
@@ -1084,6 +1087,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             .apply()
         adultSaved = on
         adultSessionConfirmed = on
+        // Hasil async mode lama (detail/direct-play/sumber/
+        // katalog/pencarian) tidak boleh tiba sesudah ganti mode:
+        // konten dewasa bocor ke mode biasa lewat race klik.
+        detailGeneration++
+        sourcesGeneration++
+        catalogGeneration++
+        searchGeneration++
+        playGeneration++
         prefs.edit().putBoolean("adultSaved", on).apply()
         api.sendAdultMode(on)
         currentSection = Logic.sectionForMode(
@@ -1574,9 +1585,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val generation = ++detailGeneration
         io.execute {
             try {
-                val detail = api.detail(item.provider, item.detailPath)
+                val detail = api.detail(
+                    item.provider, item.detailPath,
+                    knownAdult = Logic.isAdultItem(item),
+                )
                 main.post {
-                    if (Logic.isCurrentGeneration(generation, detailGeneration)) {
+                    if (Logic.isCurrentGeneration(generation, detailGeneration) &&
+                        !(Logic.isAdultItem(detail.item) && !adultMode)
+                    ) {
                         showDetail(detail)
                     }
                 }
@@ -1603,7 +1619,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val generation = ++playGeneration
         io.execute {
             try {
-                val detail = api.detail(item.provider, item.detailPath)
+                val detail = api.detail(
+                    item.provider, item.detailPath,
+                    knownAdult = Logic.isAdultItem(item),
+                )
                 val ep = detail.episodes.firstOrNull() ?: Episode(0, 0, "Film")
                 val (sources, captions) = api.serverSources(
                     item.provider, detail.item.id, detail.item.detailPath,
@@ -1611,7 +1630,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 )
                 val sorted = Logic.sortSources(sources)
                 main.post {
-                    if (!Logic.isCurrentGeneration(generation, playGeneration)) {
+                    if (!Logic.isCurrentGeneration(generation, playGeneration) ||
+                        !adultMode
+                    ) {
                         return@post
                     }
                     val first = sorted.firstOrNull()
@@ -1662,6 +1683,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             .putString("detailTitle", item.title)
             .putString("detailPath", item.detailPath)
             .putString("detailProvider", item.provider)
+            .putString("detailType", item.type)
+            .putString("detailPoster", item.poster)
+            .putString("detailYear", item.year)
+            .putBoolean("detailAdult", Logic.isAdultItem(item))
             .apply()
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1854,7 +1879,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             it.title, it.year,
                         )
                     } ?: return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
-                    val other = api.detail(provider, match.detailPath)
+                    val other = api.detail(
+                        provider, match.detailPath,
+                        knownAdult = Logic.isAdultItem(match) ||
+                            Logic.isAdultItem(detail.item),
+                    )
                     val otherEp = other.episodes.firstOrNull {
                         it.se == ep.se && it.ep == ep.ep
                     } ?: if (ep.se == 0 && ep.ep == 0) {
@@ -1969,7 +1998,25 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 } else {
                     api.registerSource(source)
                 }
-                val caption = captions.firstOrNull()
+                // Subtitle mentah dari perangkat didaftarkan ke
+                // proksi room-bound dulu: URL CDN asli tidak
+                // disiarkan ke penonton dan tidak dimuat langsung
+                // berheader token room. Gagal daftar = caption
+                // dibuang, bukan dimuat mentah.
+                val safeCaptions = captions.mapNotNull { cap ->
+                    if (!Logic.captionNeedsRegister(cap.url)) cap
+                    else runCatching {
+                        val path = api.registerSource(
+                            PlaySource(
+                                cap.url, cap.lang, 0, "",
+                                Logic.streamExt(cap.url, ""), "browser",
+                                "", detail.item.provider,
+                            ),
+                        )
+                        if (path.isEmpty()) null else Caption(cap.lang, path)
+                    }.getOrNull()
+                }
+                val caption = safeCaptions.firstOrNull()
                 val resumeKey = Logic.resumeKey(
                     detail.item.provider, detail.item.detailPath, ep.se, ep.ep,
                 )
@@ -1980,15 +2027,17 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     // Pilihan sumber lama yang selesai belakangan
                     // (atau sesudah Back/stop) tidak menimpa yang
                     // baru dan tidak menghidupkan film lagi.
-                    if (!Logic.isCurrentGeneration(generation, playGeneration)) {
+                    if (!Logic.isCurrentGeneration(generation, playGeneration) ||
+                        (Logic.isAdultItem(detail.item) && !adultMode)
+                    ) {
                         return@post
                     }
                     pendingResumeKey = resumeKey
                     if (startPos > 0) {
                         toast("Lanjut dari ${Logic.formatPosition(startPos)}")
                     }
-                    currentCaptions = captions
-                    captionIndex = if (captions.isEmpty()) -1 else 0
+                    currentCaptions = safeCaptions
+                    captionIndex = if (safeCaptions.isEmpty()) -1 else 0
                     nowQualityLabel = Logic.sourceLabel(source)
                     startPlayer(
                         api.absolute(streamPath),

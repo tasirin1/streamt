@@ -250,19 +250,36 @@ object Logic {
             if (it.lang.contains("indonesia", true) || it.lang.contains("bahasa", true)) 0 else 1
         }
 
-    /** Gabungan katalog ala mesin pencari: judul sama satu kartu, urutan sumber pertama menang. */
+    /**
+     * Gabungan katalog ala mesin pencari: judul sama satu kartu.
+     * Kunci mempertahankan huruf non-Latin (judul Jepang/Korea
+     * dulu runtuh jadi satu kunci kosong), membedakan film vs
+     * series dan poster film vs thumbnail dewasa lebar, dan
+     * tahun kosong cocok dengan tahun berapa pun (tidak dobel).
+     */
     fun mergeCatalog(lists: List<List<CatalogItem>>): List<CatalogItem> {
-        val seen = HashSet<String>()
         val out = ArrayList<CatalogItem>()
         for (list in lists) {
             for (item in list) {
-                val key = item.title.trim().lowercase()
-                    .replace(Regex("[^a-z0-9]+"), " ").trim() + "|" + item.year
-                if (key.length > 2 && seen.add(key)) out.add(item)
+                val key = titleKey(item.title)
+                if (key.isEmpty()) continue
+                val duplicate = out.any { existing ->
+                    titleKey(existing.title) == key &&
+                        existing.type == item.type &&
+                        isAdultProvider(existing.provider) ==
+                            isAdultProvider(item.provider) &&
+                        (existing.year.isEmpty() || item.year.isEmpty() ||
+                            existing.year == item.year)
+                }
+                if (!duplicate) out.add(item)
             }
         }
         return out
     }
+
+    /** Caption mentah https wajib didaftarkan ke proksi dulu. */
+    fun captionNeedsRegister(url: String): Boolean =
+        url.startsWith("https://")
 
     fun providerInitial(provider: String): String = when (provider) {
         "moviebox" -> "MVB"
@@ -532,7 +549,7 @@ object Logic {
 
     /** Kunci judul untuk mencocokkan judul sama antar-provider. */
     fun titleKey(title: String): String = title.trim().lowercase()
-        .replace(Regex("[^a-z0-9]+"), " ").trim()
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 
     /**
      * Judul sama antar-provider hanya bila kunci judul persis

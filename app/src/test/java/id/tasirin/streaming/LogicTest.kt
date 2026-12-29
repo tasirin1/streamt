@@ -474,6 +474,45 @@ class LogicTest {
         assertEquals(0.0, Logic.syncDriftSec(100_000, 200_000, offset), 0.001)
     }
 
+    @Test fun dedupeKatalogNonLatinDanTipe() {
+        fun item(
+            t: String, year: String = "2013", type: String = "movie",
+            provider: String = "moviebox",
+        ) = CatalogItem("1", t, type, "", year, "", "", t, provider)
+        // Judul non-Latin tidak runtuh jadi satu kartu.
+        val merged = Logic.mergeCatalog(
+            listOf(listOf(item("進撃の巨人"), item("君の名は"), item("Up"))),
+        )
+        assertEquals(3, merged.size)
+        // Judul sama tahun kosong vs terisi = satu kartu.
+        assertEquals(
+            1,
+            Logic.mergeCatalog(
+                listOf(listOf(item("Squid Game", "")), listOf(item("Squid Game", "2024"))),
+            ).size,
+        )
+        // Film vs series dan poster vs thumbnail dewasa terpisah.
+        assertEquals(
+            2,
+            Logic.mergeCatalog(
+                listOf(listOf(item("Dark", "2017"), item("Dark", "2017", "series"))),
+            ).size,
+        )
+        assertEquals(
+            2,
+            Logic.mergeCatalog(
+                listOf(
+                    listOf(
+                        item("Hot", "10:00"),
+                        item("Hot", "10:00", provider = "xvideos"),
+                    ),
+                ),
+            ).size,
+        )
+        assertTrue(Logic.captionNeedsRegister("https://cdn.example/id.srt"))
+        assertFalse(Logic.captionNeedsRegister("/api/stream/abc"))
+    }
+
     @Test fun subtitleIndonesiaPertama() {
         val caps = Logic.sortCaptions(
             listOf(Caption("English", "https://x/en.srt"), Caption("Bahasa Indonesia", "https://x/id.srt")),

@@ -21,6 +21,16 @@
   saat ke latar; listener player lama tidak menghijack film
   baru; fullscreen dipasang lagi saat kembali ke player.
 
+- Audit loop putaran 2 (katalog/detail): race klik dewasa ->
+  matikan mode tidak lagi membuka/memutar konten dewasa;
+  flag dewasa detail dipulihkan sesudah proses dibunuh dan
+  tidak hilang dari riwayat; subtitle mentah perangkat
+  didaftarkan ke proksi opaque sebelum diputar/disiarkan;
+  dedupe katalog mempertahankan judul non-Latin, membedakan
+  film/series dan poster/thumbnail dewasa, tahun kosong
+  tidak menggandakan kartu; episode dinormalisasi urut dan
+  tanpa duplikat.
+
 ## [0.1.9] - 2026-12-29
 
 ### Changed

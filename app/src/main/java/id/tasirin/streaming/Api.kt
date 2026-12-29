@@ -143,7 +143,9 @@ class Api {
         val dubs: List<Dub>,
     )
 
-    fun detail(provider: String, detailPath: String): Detail {
+    fun detail(
+        provider: String, detailPath: String, knownAdult: Boolean = false,
+    ): Detail {
         val o = get(adultQuery("/api/provider/$provider/detail?detailPath=${enc(detailPath)}"))
         val item = CatalogItem(
             id = o.optString("id"),
@@ -155,13 +157,18 @@ class Api {
             rating = o.optString("rating"),
             detailPath = o.optString("detailPath").ifEmpty { detailPath },
             provider = o.optString("provider").ifEmpty { provider },
-            adult = o.optBoolean("adult"),
+            // Flag dewasa judul asal tidak hilang bila respons
+            // detail server tidak menandainya: riwayat judul
+            // dewasa tidak bocor ke mode biasa.
+            adult = o.optBoolean("adult") || knownAdult ||
+                Logic.isAdultProvider(provider),
         )
         val eps = o.optJSONArray("episodes") ?: JSONArray()
         val episodes = (0 until eps.length()).mapNotNull { i ->
             val e = eps.optJSONObject(i) ?: return@mapNotNull null
             Episode(e.optInt("se"), e.optInt("ep"), e.optString("name"))
-        }
+        }.distinctBy { it.se to it.ep }
+            .sortedWith(compareBy<Episode> { it.se }.thenBy { it.ep })
         val dubsArr = o.optJSONArray("dubs") ?: JSONArray()
         val dubs = (0 until dubsArr.length()).mapNotNull { i ->
             val d = dubsArr.optJSONObject(i) ?: return@mapNotNull null
