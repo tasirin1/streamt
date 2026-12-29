@@ -975,9 +975,19 @@ object Logic {
      * -2 sehingga modal caption banyak meluber keluar layar
      * dan pilihan bawah tidak terjangkau D-pad.
      */
+    const val SUBTITLE_DIALOG_BASE_DP = 96
+    const val SUBTITLE_CHOICE_DP = 56
+    const val DIALOG_SCREEN_MARGIN_DP = 64
+    const val DIALOG_MIN_HEIGHT_DP = 200
+    const val CHAT_NAME_MAX = 32
+    const val CHAT_TEXT_MAX = 500
+    const val MAX_SYNC_POSITION_SEC = 86_400.0
+
     fun subtitleDialogHeightDp(choiceCount: Int, screenHeightDp: Int): Int {
-        val wanted = 96 + choiceCount.coerceAtLeast(1) * 56
-        val cap = (screenHeightDp - 64).coerceAtLeast(200)
+        val wanted = SUBTITLE_DIALOG_BASE_DP +
+            choiceCount.coerceAtLeast(1) * SUBTITLE_CHOICE_DP
+        val cap = (screenHeightDp - DIALOG_SCREEN_MARGIN_DP)
+            .coerceAtLeast(DIALOG_MIN_HEIGHT_DP)
         return minOf(wanted, cap)
     }
 
@@ -987,15 +997,23 @@ object Logic {
      * chat + danmaku di STB. Nama maks 32, isi maks 500 sama
      * batas kirim klien sendiri.
      */
-    fun capChatLine(name: String, text: String, system: Boolean): String =
-        if (system) takeCodePoints(text.trim(), 500)
-        else "${takeCodePoints(name.trim(), 32)}: " +
-            takeCodePoints(text.trim(), 500)
+    fun capChatLine(name: String, text: String, system: Boolean): String {
+        val body = takeCodePoints(text.trim(), CHAT_TEXT_MAX)
+        return if (system) {
+            body
+        } else {
+            "${takeCodePoints(name.trim(), CHAT_NAME_MAX)}: $body"
+        }
+    }
 
     /** Posisi sync host di-clamp: negatif/raksasa tidak di-seek. */
-    fun clampSyncPositionSec(positionSec: Double): Double =
-        if (positionSec.isNaN()) 0.0
-        else positionSec.coerceIn(0.0, 86_400.0)
+    fun clampSyncPositionSec(positionSec: Double): Double {
+        return if (positionSec.isNaN()) {
+            0.0
+        } else {
+            positionSec.coerceIn(0.0, MAX_SYNC_POSITION_SEC)
+        }
+    }
 
     fun backAction(screenKind: String, sheetOpen: Boolean): String = when {
         // Panel chat terbuka di layar mana pun: Back menutup

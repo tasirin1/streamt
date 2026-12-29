@@ -2064,19 +2064,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 // Penjaga instance+generasi ASAL: error yang tiba
                 // sesudah pengguna pindah layar/keluar room tidak
                 // boleh memasang pending di layar/room baru.
-                main.post {
-                    if (Logic.shouldApplyAsync(
-                            instance, screenInstance,
-                            generation, detailGeneration,
-                        ) && !manualLeave
-                    ) {
-                        pendingAfterRejoin = {
-                            if (instance == screenInstance &&
-                                !(Logic.isAdultItem(item) && !adultMode)
-                            ) openDetail(item)
-                        }
-                        scheduleRejoin(immediate = true)
-                    }
+                pendingRejoinGuarded(instance, generation, detailGeneration) {
+                    if (instance == screenInstance &&
+                        !(Logic.isAdultItem(item) && !adultMode)
+                    ) openDetail(item)
                 }
             } catch (e: Exception) {
                 if (Logic.shouldApplyAsync(
@@ -2133,18 +2124,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     }
                 }
             } catch (e: Api.RoomGateException) {
-                main.post {
-                    if (Logic.shouldApplyAsync(
-                            instance, screenInstance,
-                            generation, playGeneration,
-                        ) && !manualLeave
-                    ) {
-                        pendingAfterRejoin = {
-                            if (instance == screenInstance && adultMode) {
-                                directPlay(item)
-                            }
-                        }
-                        scheduleRejoin(immediate = true)
+                pendingRejoinGuarded(instance, generation, playGeneration) {
+                    if (instance == screenInstance && adultMode) {
+                        directPlay(item)
                     }
                 }
             } catch (e: Exception) {
@@ -2156,6 +2138,27 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     toast(Logic.friendlyError(e))
                     setStatus(Logic.friendlyError(e))
                 }
+            }
+        }
+    }
+
+    /**
+     * Pending sesudah rejoin hanya dipasang bila layar+generasi
+     * peminta masih yang aktif dan pengguna belum keluar room:
+     * error 401 yang tiba sesudah pindah layar tidak memasang
+     * pending di layar/room baru.
+     */
+    private fun pendingRejoinGuarded(
+        instance: Int, generation: Int, currentGeneration: Int,
+        action: () -> Unit,
+    ) {
+        main.post {
+            if (Logic.shouldApplyAsync(
+                    instance, screenInstance, generation, currentGeneration,
+                ) && !manualLeave
+            ) {
+                pendingAfterRejoin = action
+                scheduleRejoin(immediate = true)
             }
         }
     }

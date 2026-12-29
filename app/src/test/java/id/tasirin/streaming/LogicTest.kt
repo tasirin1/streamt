@@ -782,14 +782,9 @@ class LogicTest {
     }
 
     @Test fun barisChatServerDibatasi() {
-        val line = Logic.capChatLine(
-            "n".repeat(50), "x".repeat(900), system = false,
-        )
+        val line = Logic.capChatLine("n".repeat(50), "x".repeat(900), false)
         assertEquals(32 + 2 + 500, line.length)
-        assertEquals(
-            500,
-            Logic.capChatLine("", "y".repeat(900), system = true).length,
-        )
+        assertEquals(500, Logic.capChatLine("", "y".repeat(900), true).length)
         assertEquals("A: halo", Logic.capChatLine(" A ", " halo ", false))
     }
 
