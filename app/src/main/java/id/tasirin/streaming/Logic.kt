@@ -1,5 +1,7 @@
 package id.tasirin.streaming
 
+import java.io.IOException
+
 /** Logika murni (tanpa Android) supaya bisa diuji unit di CI. */
 
 data class CatalogItem(
@@ -33,6 +35,76 @@ data class PlaySource(
 data class Caption(val lang: String, val url: String)
 
 object Logic {
+    // Dua alamat server yang sama (website pemilik): utama lewat
+    // Cloudflare Worker, cadangan asal Koyeb langsung. Jalur jaringan
+    // sebagian operator bisa timeout ke workers.dev padahal server
+    // sehat (bukti perangkat pemilik 2026-12-29), jadi aplikasi
+    // mencoba cadangan otomatis.
+    const val PRIMARY_BASE = "https://tasirin-streaming.tasirin.workers.dev"
+    const val FALLBACK_BASE =
+        "https://minor-dennie-tasirin1-8ccfdbfe.cloud.mistral.run"
+
+    const val NETWORK_ERROR =
+        "Tidak bisa terhubung ke server. Cek koneksi internet lalu coba lagi."
+    const val GENERIC_ERROR = "Terjadi gangguan. Coba lagi sebentar lagi."
+
+    /**
+     * Urutan percobaan alamat: utama selalu dulu tiap aplikasi dibuka,
+     * cadangan kedua. Alamat terakhir berhasil disimpan pemanggil
+     * (untuk memendekkan timeout percobaan utama), tapi tidak
+     * mengubah urutan ini.
+     */
+    fun baseCandidates(lastSuccessful: String?): List<String> =
+        listOf(PRIMARY_BASE, FALLBACK_BASE)
+
+    fun wsUrl(base: String): String =
+        base.replaceFirst("https://", "wss://") + "/ws"
+
+    /**
+     * URL dari server (relatif, atau absolut salah satu alamat kita)
+     * dialihkan ke alamat terpilih sesi ini, supaya stream/poster/
+     * subtitle konsisten satu alamat. URL pihak lain tidak disentuh.
+     */
+    fun rebaseUrl(pathOrUrl: String, base: String): String = when {
+        pathOrUrl.startsWith("/") -> base + pathOrUrl
+        pathOrUrl.startsWith(PRIMARY_BASE) ->
+            base + pathOrUrl.removePrefix(PRIMARY_BASE)
+        pathOrUrl.startsWith(FALLBACK_BASE) ->
+            base + pathOrUrl.removePrefix(FALLBACK_BASE)
+        else -> pathOrUrl
+    }
+
+    /** Gagal jaringan (timeout, DNS, koneksi ditolak, TLS) -> coba cadangan. */
+    fun isNetworkFailure(t: Throwable?): Boolean {
+        var cur: Throwable? = t
+        while (cur != null) {
+            if (cur is IOException) return true
+            cur = cur.cause
+        }
+        return false
+    }
+
+    /** Gateway alamat utama bermasalah -> coba cadangan. */
+    fun shouldFallback(status: Int): Boolean = status in setOf(502, 503, 504)
+
+    /**
+     * Pesan aman untuk ditampilkan: pesan server yang bersih tetap,
+     * sisanya (IP, port, nama exception, URL) disamarkan.
+     */
+    fun friendlyMessage(raw: String?): String {
+        val msg = raw?.trim().orEmpty()
+        if (msg.isEmpty() || msg.length > 90) return GENERIC_ERROR
+        val teknis = Regex(
+            "\\d+\\.\\d+\\.\\d+\\.\\d+|failed to connect|port \\d+|" +
+                "exception|\\.kt:|https?://|\\b\\w+Exception\\b",
+            RegexOption.IGNORE_CASE,
+        )
+        return if (teknis.containsMatchIn(msg)) GENERIC_ERROR else msg
+    }
+
+    fun friendlyError(t: Throwable?): String =
+        if (isNetworkFailure(t)) NETWORK_ERROR else friendlyMessage(t?.message)
+
     private val indoDub = Regex(
         "indonesian dub|indonesia dub|dubbing indonesia|dub indonesia|dub indo|indo dub|bahasa indonesia|^indonesia(n)?$|^indo$",
         RegexOption.IGNORE_CASE,

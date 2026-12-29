@@ -9,6 +9,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
@@ -16,43 +17,99 @@ import java.util.concurrent.TimeUnit
  * Klien server tasirin-cloudstream-web pemilik.
  * Token room diterbitkan server lewat join WebSocket; sesudah itu
  * semua API memakai header x-room-token, poster/sumber opaque.
+ *
+ * Dua alamat server yang sama: utama workers.dev, cadangan asal
+ * Koyeb. Utama dicoba dulu tiap aplikasi dibuka; bila gagal
+ * jaringan/gateway, sesi ini pindah ke cadangan dan konsisten di
+ * sana (WS, API, stream proksi). Alamat terakhir berhasil
+ * dilaporkan lewat [onBaseChosen] untuk disimpan pemanggil.
  */
-class Api {
+class Api(
+    private val lastBase: String = "",
+    private val onBaseChosen: (String) -> Unit = {},
+) {
     companion object {
-        const val BASE = "https://tasirin-streaming.tasirin.workers.dev"
-        const val WS_URL = "wss://tasirin-streaming.tasirin.workers.dev/ws"
+        const val BASE = Logic.PRIMARY_BASE
+        const val FALLBACK_BASE = Logic.FALLBACK_BASE
     }
 
+    // Timeout sambung pendek supaya fallback tidak menunggu lama;
+    // baca tetap longgar untuk katalog/sumber yang lambat.
     val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
+
+    /** Alamat terpilih sesi ini; mulai dari utama tiap aplikasi dibuka. */
+    @Volatile var base: String = Logic.PRIMARY_BASE
+        private set
+
+    @Volatile private var baseChosen = false
+    @Volatile private var storedBase: String = lastBase
 
     @Volatile var roomToken: String = ""
     @Volatile var posterToken: String = ""
 
+    private fun chooseBase(chosen: String) {
+        base = chosen
+        baseChosen = true
+        if (storedBase != chosen) {
+            storedBase = chosen
+            onBaseChosen(chosen)
+        }
+    }
+
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
-    private fun request(path: String): Request.Builder {
-        val b = Request.Builder().url(BASE + path)
+    private fun request(path: String, forBase: String = base): Request.Builder {
+        val b = Request.Builder().url(forBase + path)
         if (roomToken.isNotEmpty()) b.header("x-room-token", roomToken)
         return b
     }
 
+    /** Gateway alamat ini bermasalah; pemanggil boleh coba cadangan. */
+    private class GatewayException(val status: Int) :
+        IOException("gateway $status")
+
     private fun readJson(response: Response): JSONObject {
         response.header("x-poster-token")?.let { posterToken = it }
         val text = response.body?.string().orEmpty()
+        if (Logic.shouldFallback(response.code)) {
+            throw GatewayException(response.code)
+        }
         if (!response.isSuccessful) {
             val msg = try {
                 JSONObject(text).optString("error")
             } catch (_: Exception) { "" }
-            throw IllegalStateException(msg.ifEmpty { "Server ${response.code}" })
+            throw IllegalStateException(Logic.friendlyMessage(msg))
         }
         return JSONObject(text)
     }
 
+    /**
+     * Jalankan request JSON di alamat terpilih; gagal jaringan atau
+     * gateway di alamat utama -> pindah cadangan, coba sekali lagi.
+     * Sudah di cadangan: tidak bolak-balik, error diteruskan ramah.
+     */
+    private fun executeJson(build: (String) -> Request): JSONObject {
+        val first = base
+        try {
+            val result = http.newCall(build(first)).execute().use { readJson(it) }
+            chooseBase(first)
+            return result
+        } catch (e: Exception) {
+            val bolehCadangan = first == Logic.PRIMARY_BASE &&
+                Logic.isNetworkFailure(e)
+            if (!bolehCadangan) throw e
+            val second = Logic.FALLBACK_BASE
+            val result = http.newCall(build(second)).execute().use { readJson(it) }
+            chooseBase(second)
+            return result
+        }
+    }
+
     private fun get(path: String): JSONObject =
-        http.newCall(request(path).build()).execute().use { readJson(it) }
+        executeJson { forBase -> request(path, forBase).build() }
 
     fun sections(provider: String): List<Pair<String, String>> {
         val arr = get("/api/provider/$provider/sections").optJSONArray("sections") ?: JSONArray()
@@ -174,13 +231,14 @@ class Api {
             .put("provider", source.provider)
             .toString()
             .toRequestBody("application/json".toMediaType())
-        val req = request("/api/movie/register-source").post(body).build()
-        val o = http.newCall(req).execute().use { readJson(it) }
+        val o = executeJson { forBase ->
+            request("/api/movie/register-source", forBase).post(body).build()
+        }
         return o.optString("url")
     }
 
-    fun absolute(pathOrUrl: String): String =
-        if (pathOrUrl.startsWith("/")) BASE + pathOrUrl else pathOrUrl
+    /** URL server dialihkan ke alamat terpilih sesi ini. */
+    fun absolute(pathOrUrl: String): String = Logic.rebaseUrl(pathOrUrl, base)
 
     // ---- WebSocket room ----
 
@@ -191,16 +249,53 @@ class Api {
         fun onSync(action: String, state: JSONObject, hostId: String)
         fun onError(message: String)
         fun onClosed()
+        fun onStatus(message: String) {}
     }
 
     @Volatile var myId: String = ""
     @Volatile var hostId: String = ""
     private var ws: WebSocket? = null
+    @Volatile private var joinGeneration = 0
 
     fun joinRoom(name: String, room: String, listener: RoomListener) {
         ws?.close(1000, null)
-        val req = Request.Builder().url(WS_URL).build()
-        ws = http.newWebSocket(req, object : WebSocketListener() {
+        // Sesi yang sudah memilih alamat mulai dari sana; sesi baru
+        // utama dulu. Kegagalan sebelum joined mencoba alamat lain.
+        val candidates = if (baseChosen) {
+            listOf(base, Logic.baseCandidates(lastBase).first { it != base })
+        } else {
+            Logic.baseCandidates(lastBase)
+        }
+        val generation = ++joinGeneration
+        tryJoin(name, room, listener, candidates, 0, generation)
+    }
+
+    private fun tryJoin(
+        name: String,
+        room: String,
+        listener: RoomListener,
+        candidates: List<String>,
+        index: Int,
+        generation: Int,
+    ) {
+        val forBase = candidates[index]
+        // Sesi lalu berhasil lewat cadangan: percobaan utama
+        // dipendekkan, kemungkinan besar jalur itu masih timeout.
+        val client = if (forBase == Logic.PRIMARY_BASE &&
+            lastBase == Logic.FALLBACK_BASE
+        ) {
+            http.newBuilder().connectTimeout(4, TimeUnit.SECONDS).build()
+        } else {
+            http
+        }
+        // Origin disesuaikan alamat terpilih: server menerima origin
+        // yang sama dengan host tujuan (terbukti 101 di dua alamat).
+        val req = Request.Builder()
+            .url(Logic.wsUrl(forBase))
+            .header("Origin", forBase)
+            .build()
+        var joined = false
+        ws = client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 webSocket.send(
                     JSONObject()
@@ -216,6 +311,8 @@ class Api {
                 val m = try { JSONObject(text) } catch (_: Exception) { return }
                 when (m.optString("type")) {
                     "joined" -> {
+                        joined = true
+                        chooseBase(forBase)
                         roomToken = m.optString("roomToken")
                         myId = m.optString("id")
                         hostId = m.optString("hostId")
@@ -245,16 +342,46 @@ class Api {
                             hostId,
                         )
                     }
-                    "error" -> listener.onError(m.optString("error", "Gagal gabung room"))
+                    "error" -> listener.onError(
+                        Logic.friendlyMessage(
+                            m.optString("error", "Gagal gabung room"),
+                        ),
+                    )
+                }
+            }
+
+            // Gagal sebelum joined dan masih ada alamat lain: coba
+            // alamat berikutnya. Sudah joined: laporkan ramah saja,
+            // keadaan room tidak dipindah diam-diam.
+            private fun gagalSebelumJoin(t: Throwable?) {
+                if (generation != joinGeneration) return
+                if (!joined && index + 1 < candidates.size) {
+                    listener.onStatus(
+                        "Alamat pertama tidak terjangkau, " +
+                            "mencoba alamat lain…",
+                    )
+                    tryJoin(name, room, listener, candidates, index + 1, generation)
+                } else {
+                    listener.onError(Logic.friendlyError(t))
                 }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                listener.onError("Koneksi room gagal: ${t.message ?: "jaringan"}")
+                if (joined) {
+                    if (generation == joinGeneration) {
+                        listener.onError(Logic.friendlyError(t))
+                    }
+                } else {
+                    gagalSebelumJoin(t)
+                }
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                listener.onClosed()
+                if (joined) {
+                    if (generation == joinGeneration) listener.onClosed()
+                } else {
+                    gagalSebelumJoin(null)
+                }
             }
         })
     }
@@ -281,6 +408,7 @@ class Api {
     }
 
     fun leaveRoom() {
+        joinGeneration++
         ws?.close(1000, null)
         ws = null
         roomToken = ""

@@ -52,8 +52,18 @@ import kotlin.math.abs
  */
 class MainActivity : AppCompatActivity(), Api.RoomListener {
 
-    private val api = Api()
-    private val mobile = MovieBoxMobile(api.http)
+    // Alamat server terakhir berhasil disimpan; sesi baru tetap
+    // mencoba alamat utama dulu (lihat Api/Logic.baseCandidates).
+    private val api: Api by lazy {
+        val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
+        Api(
+            lastBase = prefs.getString("serverBase", "") ?: "",
+            onBaseChosen = { chosen ->
+                prefs.edit().putString("serverBase", chosen).apply()
+            },
+        )
+    }
+    private val mobile: MovieBoxMobile by lazy { MovieBoxMobile(api.http) }
     private val io = Executors.newCachedThreadPool()
     private val main = Handler(Looper.getMainLooper())
 
@@ -74,6 +84,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var chatListView: LinearLayout? = null
     private var chatPanel: View? = null
     private var statusView: TextView? = null
+    private var retryBtn: Button? = null
     private var catalogAdapter: CatalogAdapter? = null
     private var currentSection = ""
 
@@ -200,19 +211,25 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     .joinToString(""),
             )
         }
-        joinBtn.setOnClickListener {
+        val retry = button("Coba lagi", accent = true)
+        retry.visibility = View.GONE
+        retryBtn = retry
+        fun doJoin() {
             myName = nameInput.text.toString().trim()
             roomCode = roomInput.text.toString().trim().uppercase()
             if (myName.isEmpty() || roomCode.length < 4) {
                 status.text = "Nama dan kode room (min. 4 karakter) wajib diisi."
-                return@setOnClickListener
+                return
             }
             prefs.edit().putString("name", myName).putString("room", roomCode).apply()
             status.text = "Menghubungkan…"
+            retry.visibility = View.GONE
             joinBtn.isEnabled = false
             api.joinRoom(myName, roomCode, this)
             main.postDelayed({ joinBtn.isEnabled = true }, 4000)
         }
+        joinBtn.setOnClickListener { doJoin() }
+        retry.setOnClickListener { doJoin() }
         col.addView(
             joinBtn,
             LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -226,6 +243,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             },
         )
         col.addView(status.apply { setPadding(0, dp(16), 0, 0) })
+        col.addView(
+            retry,
+            LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(12)
+            },
+        )
         val scroll = ScrollView(this).apply { addView(col) }
         show(scroll)
         nameInput.requestFocus()
@@ -323,7 +346,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         if (isTv) grid.post { grid.getChildAt(0)?.requestFocus() }
                     }
                 } catch (e: Exception) {
-                    setStatus("Gagal memuat: ${e.message}")
+                    setStatus(Logic.friendlyError(e))
                 }
             }
         }
@@ -451,7 +474,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 val detail = api.detail(item.provider, item.detailPath)
                 main.post { showDetail(detail) }
             } catch (e: Exception) {
-                toast("Detail gagal: ${e.message}")
+                toast(Logic.friendlyError(e))
             }
         }
     }
@@ -643,7 +666,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     )
                 }
             } catch (e: Exception) {
-                toast("Gagal putar: ${e.message}")
+                toast(Logic.friendlyError(e))
             }
         }
     }
@@ -782,7 +805,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                toast("Player: ${error.errorCodeName}")
+                toast("Film tidak bisa diputar. Coba sumber lain.")
             }
         })
         pv.requestFocus()
@@ -998,9 +1021,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
     }
 
+    override fun onStatus(message: String) {
+        setStatus(message)
+    }
+
     override fun onError(message: String) {
         main.post {
             statusView?.text = message
+            retryBtn?.visibility = View.VISIBLE
             toast(message)
         }
     }
