@@ -358,19 +358,22 @@ object Logic {
         seenAdult: HashSet<String>,
     ): Boolean {
         val key = titleKey(item.title)
-        if (key.isEmpty()) return true
-        if (isAdultProvider(item.provider)) {
-            return item.detailPath.isNotEmpty() &&
-                !seenAdult.add(item.provider + "|" + item.detailPath)
+        return when {
+            key.isEmpty() -> true
+            isAdultProvider(item.provider) ->
+                item.detailPath.isNotEmpty() &&
+                    !seenAdult.add(item.provider + "|" + item.detailPath)
+            else -> {
+                val indexKey = key + "|" + item.type
+                val years = seenYears[indexKey]
+                val duplicate = years != null &&
+                    ("" in years || item.year.isEmpty() || item.year in years)
+                if (!duplicate) {
+                    seenYears.getOrPut(indexKey) { HashSet() }.add(item.year)
+                }
+                duplicate
+            }
         }
-        val indexKey = key + "|" + item.type
-        val years = seenYears[indexKey]
-        val duplicate = years != null &&
-            ("" in years || item.year.isEmpty() || item.year in years)
-        if (!duplicate) {
-            seenYears.getOrPut(indexKey) { HashSet() }.add(item.year)
-        }
-        return duplicate
     }
 
     /**
