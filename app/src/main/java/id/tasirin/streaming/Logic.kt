@@ -147,6 +147,18 @@ object Logic {
     fun absoluteUrl(pathOrUrl: String): String =
         if (pathOrUrl.startsWith("/")) SERVER_BASE + pathOrUrl else pathOrUrl
 
+    /**
+     * Poster server sudah opaque (/api/poster?id=...); poster
+     * mentah katalog dewasa dari perangkat dilewatkan proksi
+     * poster server sama website, bukan dimuat langsung.
+     */
+    fun posterUrl(poster: String): String = when {
+        poster.startsWith("/") -> SERVER_BASE + poster
+        poster.startsWith("http") -> SERVER_BASE + "/api/poster?u=" +
+            java.net.URLEncoder.encode(poster, "UTF-8")
+        else -> poster
+    }
+
     /** Gagal jaringan (timeout, DNS, koneksi ditolak, TLS). */
     fun isNetworkFailure(t: Throwable?): Boolean {
         var cur: Throwable? = t
@@ -324,11 +336,63 @@ object Logic {
         return if (key.isEmpty()) null else provider to key
     }
 
-    /** Kategori dewasa tidak boleh terbawa ke mode biasa. */
+    /**
+     * Kategori Mode Dewasa sama website: katalog utama
+     * MovieBox dewasa (adult:9/Midnight) + kata cari nyata,
+     * sesudahnya section nyata provider dewasa. Chip normal
+     * (Trending/Hollywood/dst) TIDAK tampil di mode dewasa —
+     * klarifikasi pemilik 2026-12-29 20:08 WIB.
+     */
+    val ADULT_CATEGORIES = listOf(
+        "adult:9" to "Semua", "midnight" to "Midnight",
+        "hentai" to "Hentai", "adult" to "Adult",
+        "erotic" to "Erotic", "jav" to "JAV", "ecchi" to "Ecchi",
+        "porn" to "Porn", "uncensored" to "Uncensored",
+        "sex" to "Sex", "anime hentai" to "Anime Hentai",
+    )
+
+    /** Chip dewasa: kategori bawaan + section provider, dedupe key. */
+    fun adultChips(
+        providerSections: List<Pair<String, String>>,
+    ): List<Pair<String, String>> {
+        val seen = HashSet<String>()
+        val out = ArrayList<Pair<String, String>>()
+        for (chip in ADULT_CATEGORIES + providerSections) {
+            if (chip.first.isNotEmpty() && seen.add(chip.first)) out.add(chip)
+        }
+        return out
+    }
+
+    fun isAdultCategory(section: String): Boolean =
+        ADULT_CATEGORIES.any { it.first == section }
+
+    /**
+     * Kata cari katalog dewasa MovieBox dari perangkat;
+     * null = katalog utama adult:9 (tab-operating tabId=9).
+     */
+    fun adultKeyword(section: String): String? =
+        if (section.isEmpty() || section == "adult:9") null
+        else section.replace("-", " ")
+
+    /**
+     * Kategori mengikuti mode persis: mode dewasa hanya
+     * kategori dewasa/section provider dewasa (key tanpa
+     * prefix ranking:/genre: normal), mode biasa sebaliknya.
+     */
     fun sectionForMode(section: String, adultMode: Boolean): String =
-        if (adultMode) section
-        else sectionAfterAdultOff(section).let {
-            if (parseAdultSection(it) != null) "" else it
+        if (adultMode) {
+            when {
+                isAdultCategory(section) -> section
+                // Section provider dewasa: key polos tanpa
+                // prefix section normal MovieBox.
+                section.isNotEmpty() && !section.contains(":") -> section
+                else -> "adult:9"
+            }
+        } else {
+            val cleaned = sectionAfterAdultOff(section)
+            if (isAdultCategory(cleaned) ||
+                parseAdultSection(cleaned) != null
+            ) "" else cleaned
         }
 
     // Riwayat terakhir ditonton lokal: satu baris per judul,

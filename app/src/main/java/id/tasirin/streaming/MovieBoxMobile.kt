@@ -62,8 +62,18 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         .put("sp_code", "")
         .toString()
 
+    // Bearer normal dan dewasa terpisah, sama website: token
+    // mode satu tidak dipakai mode lain.
     @Volatile private var bearer: String = ""
+    @Volatile private var bearerAdult: String = ""
     @Volatile private var host: String = HOSTS[0]
+
+    private fun bearerOf(adult: Boolean): String =
+        if (adult) bearerAdult else bearer
+
+    private fun setBearer(adult: Boolean, token: String) {
+        if (adult) bearerAdult = token else bearer = token
+    }
 
     private val client: OkHttpClient = http.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -111,7 +121,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
     /** Satu request mobile; kembalikan data atau null. */
     private fun request(
         path: String, method: String = "GET", body: String? = null,
-        authRetry: Boolean = true,
+        authRetry: Boolean = true, adult: Boolean = false,
     ): JSONObject? {
         val hosts = listOf(host) + HOSTS.filter { it != host }
         for (h in hosts.take(3)) {
@@ -127,8 +137,16 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                 .header("x-client-info", clientInfo)
                 .header("x-client-status", "0")
                 .header("x-play-mode", "2")
+                // Native tidak kena CORS seperti browser: header
+                // mode keluarga/konten dikirim persis server web.
+                // 0 = katalog dewasa (Midnight), 1 = normal.
+                .header("X-Family-Mode", if (adult) "0" else "1")
+                .header("X-Content-Mode", if (adult) "0" else "1")
                 .header("x-client-build", "1790144723381916466.632cf3fe507b339bc757f117f85b4c4a")
-            if (bearer.isNotEmpty()) builder.header("Authorization", "Bearer $bearer")
+            val usedBearer = bearerOf(adult)
+            if (usedBearer.isNotEmpty()) {
+                builder.header("Authorization", "Bearer $usedBearer")
+            }
             if (method == "POST") {
                 builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
             }
@@ -137,7 +155,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                     resp.header("x-user")?.let { xUser ->
                         try {
                             val token = JSONObject(xUser).optString("token")
-                            if (token.isNotEmpty()) bearer = token
+                            if (token.isNotEmpty()) setBearer(adult, token)
                         } catch (_: Exception) { /* abaikan */ }
                     }
                     val text = resp.body?.string().orEmpty()
@@ -145,7 +163,9 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                     val root = try { JSONObject(text) } catch (_: Exception) { null }
                         ?: return@use null
                     val data = root.optJSONObject("data")
-                    data?.optString("token")?.let { if (it.isNotEmpty()) bearer = it }
+                    data?.optString("token")?.let {
+                        if (it.isNotEmpty()) setBearer(adult, it)
+                    }
                     if (resp.isSuccessful && data != null) {
                         host = h
                         return data
@@ -156,14 +176,19 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                     }
                     // Token tamu kedaluwarsa: buang + login ulang
                     // sekali, jangan sumber kosong selamanya.
-                    if (authRetry && bearer.isNotEmpty() &&
+                    if (authRetry && usedBearer.isNotEmpty() &&
                         (resp.code == 401 || resp.code == 403 ||
                             message.contains("token", true) ||
                             message.contains("unauthorized", true))
                     ) {
-                        bearer = ""
-                        ensureToken()
-                        return request(path, method, body, authRetry = false)
+                        if (bearerOf(adult) == usedBearer) {
+                            setBearer(adult, "")
+                        }
+                        ensureToken(adult)
+                        return request(
+                            path, method, body,
+                            authRetry = false, adult = adult,
+                        )
                     }
                     null
                 }
@@ -174,11 +199,17 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         return null
     }
 
-    private fun ensureToken() {
-        if (bearer.isNotEmpty()) return
-        request("/wefeed-mobile-bff/user-api/visitor-login", "POST", "{}")
-        if (bearer.isEmpty()) {
-            request("/wefeed-mobile-bff/tab-operating?page=1&tabId=0&version=")
+    private fun ensureToken(adult: Boolean = false) {
+        if (bearerOf(adult).isNotEmpty()) return
+        request(
+            "/wefeed-mobile-bff/user-api/visitor-login", "POST", "{}",
+            adult = adult,
+        )
+        if (bearerOf(adult).isEmpty()) {
+            request(
+                "/wefeed-mobile-bff/tab-operating?page=1&tabId=0&version=",
+                adult = adult,
+            )
         }
     }
 
@@ -198,6 +229,148 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         }
     }
 
+    /** Kumpulkan subject bersarang dari respons tab/modul. */
+    private fun deepSubjects(
+        node: Any?, out: MutableList<JSONObject> = ArrayList(),
+        depth: Int = 0,
+    ): List<JSONObject> {
+        if (node == null || depth > 8 || out.size >= 500) return out
+        when (node) {
+            is JSONArray -> for (i in 0 until node.length()) {
+                deepSubjects(node.opt(i), out, depth + 1)
+            }
+            is JSONObject -> {
+                if (node.optString("subjectId").isNotEmpty() &&
+                    (node.optString("title").isNotEmpty() ||
+                        node.optString("name").isNotEmpty())
+                ) out.add(node)
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    deepSubjects(node.opt(keys.next()), out, depth + 1)
+                }
+            }
+        }
+        return out
+    }
+
+    private fun adultItems(
+        raw: List<JSONObject>, provider: String,
+    ): List<CatalogItem> {
+        val seen = HashSet<String>()
+        val out = ArrayList<CatalogItem>()
+        for (item in raw) {
+            val id = item.optString("subjectId")
+            val title = item.optString("title")
+                .ifEmpty { item.optString("name") }.trim()
+            if (id.isEmpty() || title.isEmpty() || !seen.add(id)) continue
+            val cover = item.optJSONObject("cover")?.optString("url").orEmpty()
+            val detailUrl = item.optString("detailUrl")
+            val slug = Regex("/detail/([^/?#]+)").find(detailUrl)
+                ?.groupValues?.get(1).orEmpty()
+            out.add(
+                CatalogItem(
+                    id = id, title = title,
+                    type = if (item.optInt("subjectType") in listOf(2, 7)) {
+                        "series"
+                    } else "movie",
+                    poster = if (cover.startsWith("http")) cover else "",
+                    year = item.optString("releaseDate").take(4),
+                    genre = item.optString("genre"),
+                    rating = item.optString("imdbRatingValue"),
+                    detailPath = item.optString("detailPath")
+                        .ifEmpty { slug }.ifEmpty { id },
+                    provider = provider, adult = true,
+                ),
+            )
+        }
+        return out
+    }
+
+    /**
+     * Pencarian dewasa MovieBox dari perangkat (IP Indonesia),
+     * sama jalur mobileSearch server web dengan header mode 0.
+     */
+    fun adultSearch(
+        query: String, page: Int, provider: String = "moviebox",
+    ): List<CatalogItem> {
+        ensureToken(adult = true)
+        val body = JSONObject()
+            .put("page", page.coerceIn(1, 50))
+            .put("perPage", 50)
+            .put("keyword", query.take(100))
+            .toString()
+        val data = request(
+            "/wefeed-mobile-bff/subject-api/search/v2",
+            "POST", body, adult = true,
+        )
+        return adultItems(deepSubjects(data), provider)
+    }
+
+    /**
+     * Katalog dewasa MovieBox (Midnight, tabId=9) dari
+     * perangkat: etalase tab-operating + item-list per modul
+     * (tabCode) + pelengkap pencarian kata kunci dewasa,
+     * persis adultCatalogInner klien web. Server ditolak
+     * wilayah untuk ini (probe 2026-12-29: home adult:9
+     * server 502), perangkat pemilik tidak.
+     */
+    fun adultCatalog(
+        page: Int, provider: String = "moviebox",
+    ): List<CatalogItem> {
+        val p = page.coerceIn(1, 50)
+        ensureToken(adult = true)
+        val raw = ArrayList<JSONObject>()
+        val tab = request(
+            "/wefeed-mobile-bff/tab-operating?page=$p&pageSize=24&tabId=9",
+            adult = true,
+        )
+        if (tab != null) {
+            raw.addAll(deepSubjects(tab))
+            val codes = ArrayList<String>()
+            fun walk(node: Any?, depth: Int) {
+                if (node == null || depth > 8 || codes.size >= 6) return
+                when (node) {
+                    is JSONArray -> for (i in 0 until node.length()) {
+                        walk(node.opt(i), depth + 1)
+                    }
+                    is JSONObject -> {
+                        val code = node.optString("tabCode")
+                            .ifEmpty { node.optString("opCode") }
+                        if (code.isNotEmpty() && code !in codes) {
+                            codes.add(code)
+                        }
+                        val keys = node.keys()
+                        while (keys.hasNext()) {
+                            walk(node.opt(keys.next()), depth + 1)
+                        }
+                    }
+                }
+            }
+            walk(tab, 0)
+            for (tabCode in codes) {
+                val body = JSONObject()
+                    .put("tabId", 9).put("tabCode", tabCode)
+                    .put("page", p).put("perPage", 50)
+                    .toString()
+                val data = request(
+                    "/wefeed-mobile-bff/operating-module/item-list",
+                    "POST", body, adult = true,
+                )
+                raw.addAll(deepSubjects(data))
+            }
+        }
+        val items = adultItems(raw, provider).toMutableList()
+        if (p == 1 || items.size < 24) {
+            val seen = items.map { it.id }.toHashSet()
+            for (q in listOf("hentai", "vivamax", "ullu", "erotic")) {
+                for (item in adultSearch(q, p, provider)) {
+                    if (seen.add(item.id)) items.add(item)
+                }
+            }
+        }
+        return items
+    }
+
     /**
      * Sumber semua dub dari perangkat. Dub Indonesia diproses dulu;
      * play-info/v2 (DASH + signCookie) jalur terbukti, resource/v2
@@ -208,8 +381,9 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         dubs: List<Dub>,
         se: Int,
         ep: Int,
+        adult: Boolean = false,
     ): Pair<List<PlaySource>, List<Caption>> {
-        ensureToken()
+        ensureToken(adult)
         val wanted = dubs.ifEmpty {
             listOf(Dub(detailId, "Original Audio", ""))
         }.sortedBy { Logic.dubRank(it.label) }.distinctBy { it.id }.take(12)
@@ -235,6 +409,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
             // play-info/v2: DASH hevc + signCookie.
             val play = request(
                 "/wefeed-mobile-bff/subject-api/play-info/v2?subjectId=${enc(dub.id)}&se=$se&ep=$ep",
+                adult = adult,
             )
             val streams = play?.optJSONArray("streams")
             if (streams != null) {
@@ -252,6 +427,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
             // resource/v2: mp4 + extCaptions episode ini.
             val res = request(
                 "/wefeed-mobile-bff/subject-api/resource/v2?subjectId=${enc(dub.id)}&se=$se&ep=$ep",
+                adult = adult,
             )
             val list = res?.optJSONArray("list")
             if (list != null) {

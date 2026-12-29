@@ -4,6 +4,16 @@
 
 ### Fixed
 
+- Chip kategori benar-benar berganti di Mode Dewasa sama
+  website (Semua/Midnight/Hentai/Adult/Erotic/JAV/Ecchi/
+  Porn/Uncensored/Sex/Anime Hentai + section provider
+  dewasa), chip normal tidak tampil lagi di mode dewasa.
+  MovieBox masuk katalog dewasa dari perangkat (Midnight
+  tabId=9 + pencarian dewasa bertanda tangan header mode
+  keluarga 0, bearer dewasa terpisah), bukan film normal
+  server; pencarian dewasa MovieBox juga dari perangkat,
+  sumber judul dewasa memakai bearer dewasa, poster mentah
+  lewat proksi poster server.
 - Kartu dewasa dirapikan sama website (screenshot pemilik
   "janggal"): thumbnail lebar persis 16:9 dari lebar kartu
   (dulu dikunci 190dp, terlalu tinggi) dan dipotong tengah

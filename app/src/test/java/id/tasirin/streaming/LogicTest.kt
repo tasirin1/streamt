@@ -365,6 +365,42 @@ class LogicTest {
         assertEquals(270, Logic.wideThumbHeightDp(480))
     }
 
+    @Test fun chipKategoriBergantiModeDewasa() {
+        // Klarifikasi pemilik 2026-12-29 20:08 WIB: Mode Dewasa
+        // aktif tapi chip masih Semua/Trending/Hollywood normal
+        // dan MovieBox tidak masuk katalog dewasa.
+        val chips = Logic.adultChips(
+            listOf(
+                "trending" to "Trending Dunia",
+                "indonesia" to "Indonesia",
+                "asian" to "Asian",
+            ),
+        )
+        assertEquals(
+            listOf(
+                "Semua", "Midnight", "Hentai", "Adult", "Erotic",
+                "JAV", "Ecchi", "Porn", "Uncensored", "Sex",
+                "Anime Hentai", "Trending Dunia", "Indonesia", "Asian",
+            ),
+            chips.map { it.second },
+        )
+        assertEquals("adult:9", chips[0].first)
+        // Chip normal tidak boleh bocor ke mode dewasa dan
+        // sebaliknya kategori dewasa tidak terbawa mode biasa.
+        assertEquals("adult:9", Logic.sectionForMode("", adultMode = true))
+        assertEquals(
+            "adult:9",
+            Logic.sectionForMode("ranking:123", adultMode = true),
+        )
+        assertEquals("midnight", Logic.sectionForMode("midnight", adultMode = true))
+        assertEquals("", Logic.sectionForMode("midnight", adultMode = false))
+        assertEquals("", Logic.sectionForMode("adult:9", adultMode = false))
+        // Kategori kata-cari MovieBox dewasa dari perangkat.
+        assertEquals("midnight", Logic.adultKeyword("midnight"))
+        assertEquals("anime hentai", Logic.adultKeyword("anime hentai"))
+        assertEquals(null, Logic.adultKeyword("adult:9"))
+    }
+
     @Test fun subtitleIndonesiaPertama() {
         val caps = Logic.sortCaptions(
             listOf(Caption("English", "https://x/en.srt"), Caption("Bahasa Indonesia", "https://x/id.srt")),

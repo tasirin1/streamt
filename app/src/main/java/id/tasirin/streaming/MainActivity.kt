@@ -81,6 +81,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var retryBtn: Button? = null
     private var catalogAdapter: CatalogAdapter? = null
     private var currentSection = ""
+    // Section nyata provider dewasa (key per provider) untuk
+    // memutuskan kategori diambil sebagai section atau kata cari.
+    @Volatile private var adultSectionKeys: Map<String, Set<String>> =
+        emptyMap()
     private var catalogPage = 1
     private var catalogLoading = false
     private var catalogEnded = false
@@ -597,12 +601,26 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
         }
         fun fetch(pg: Int): List<List<CatalogItem>> {
-            val providers = listOf("moviebox", "moviebox-web") +
-                if (adultMode) Logic.ADULT_PROVIDERS else emptyList()
-            return parallelItems(providers.map { provider ->
-                { runCatching { api.search(provider, query, pg) }
-                    .getOrDefault(emptyList()) }
-            })
+            val jobs = ArrayList<() -> List<CatalogItem>>()
+            for (provider in listOf("moviebox", "moviebox-web")) {
+                jobs.add {
+                    runCatching {
+                        // Pencarian dewasa MovieBox dari perangkat,
+                        // sama website; normal dari server.
+                        if (adultMode) mobile.adultSearch(query, pg, provider)
+                        else api.search(provider, query, pg)
+                    }.getOrDefault(emptyList())
+                }
+            }
+            if (adultMode) {
+                for (provider in Logic.ADULT_PROVIDERS) {
+                    jobs.add {
+                        runCatching { api.search(provider, query, pg) }
+                            .getOrDefault(emptyList())
+                    }
+                }
+            }
+            return parallelItems(jobs)
         }
         fun loadMore() {
             if (loading || ended || query.isEmpty()) return
@@ -1155,21 +1173,50 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         show(col)
         attachChatPanel()
 
-        fun fetchPage(page: Int): List<List<CatalogItem>> =
-            if (catalogQuery.isEmpty()) {
-                val adultSection = Logic.parseAdultSection(currentSection)
-                // Paralel: satu provider gagal (mis. sertifikat
-                // R34) tidak mengosongkan provider lain.
-                val jobs = ArrayList<() -> List<CatalogItem>>()
-                if (adultMode && adultSection != null) {
-                    // Chip kategori provider dewasa: hanya provider
-                    // itu, section aslinya, adult=1 lewat Api.
-                    val (provider, key) = adultSection
+        fun fetchPage(page: Int): List<List<CatalogItem>> {
+            // Paralel: satu provider gagal (mis. sertifikat
+            // R34) tidak mengosongkan provider lain.
+            val jobs = ArrayList<() -> List<CatalogItem>>()
+            if (adultMode) {
+                // Mode Dewasa persis website: MovieBox masuk
+                // katalog dewasa dari perangkat (Midnight
+                // tabId=9 / pencarian dewasa), BUKAN film normal
+                // server; thumbnail provider dewasa dari server.
+                val keyword = Logic.adultKeyword(currentSection)
+                for (provider in listOf("moviebox", "moviebox-web")) {
                     jobs.add {
-                        runCatching { api.home(provider, key, page) }
-                            .getOrDefault(emptyList())
+                        runCatching {
+                            if (keyword == null) {
+                                mobile.adultCatalog(page, provider)
+                            } else {
+                                mobile.adultSearch(keyword, page, provider)
+                            }
+                        }.getOrDefault(emptyList())
                     }
-                } else jobs.add {
+                }
+                for (provider in Logic.ADULT_PROVIDERS) {
+                    jobs.add {
+                        runCatching {
+                            when {
+                                keyword == null ->
+                                    api.home(provider, "", page)
+                                adultSectionKeys[provider]
+                                    ?.contains(currentSection) == true ->
+                                    api.home(provider, currentSection, page)
+                                adultSectionKeys.isEmpty() ->
+                                    // Sections belum tiba: coba
+                                    // section, kosong -> kata cari.
+                                    api.home(provider, currentSection, page)
+                                        .ifEmpty {
+                                            api.search(provider, keyword, page)
+                                        }
+                                else -> api.search(provider, keyword, page)
+                            }
+                        }.getOrDefault(emptyList())
+                    }
+                }
+            } else if (catalogQuery.isEmpty()) {
+                jobs.add {
                     runCatching { api.home("moviebox", currentSection, page) }
                         .getOrDefault(emptyList())
                 }
@@ -1178,25 +1225,20 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         runCatching { api.home("moviebox-web", "", page) }
                             .getOrDefault(emptyList())
                     }
-                    if (adultMode) {
-                        for (provider in Logic.ADULT_PROVIDERS) {
-                            jobs.add {
-                                runCatching { api.home(provider, "", page) }
-                                    .getOrDefault(emptyList())
-                            }
-                        }
-                    }
                 }
-                parallelItems(jobs)
             } else {
-                val mvb = runCatching {
-                    api.search("moviebox", catalogQuery, page)
-                }.getOrDefault(emptyList())
-                val mvw = runCatching {
-                    api.search("moviebox-web", catalogQuery, page)
-                }.getOrDefault(emptyList())
-                listOf(mvb, mvw)
+                jobs.add {
+                    runCatching { api.search("moviebox", catalogQuery, page) }
+                        .getOrDefault(emptyList())
+                }
+                jobs.add {
+                    runCatching {
+                        api.search("moviebox-web", catalogQuery, page)
+                    }.getOrDefault(emptyList())
+                }
             }
+            return parallelItems(jobs)
+        }
 
         fun loadFirst() {
             catalogPage = 1
@@ -1290,39 +1332,54 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 .apply()
             loadFirst()
         }
-        io.execute {
-            // Chip mengikuti mode: sections dimuat adult=1 saat
-            // Mode Dewasa (Api.adultMode), termasuk kategori
-            // provider dewasa ber-prefix provider. Satu provider
-            // gagal tidak mengosongkan chip lain.
-            val sections = runCatching { api.sections("moviebox") }
-                .getOrDefault(emptyList())
-            val adultSections = if (adultMode) {
-                Logic.ADULT_PROVIDERS.flatMap { provider ->
+        // Chip mengikuti mode persis website: mode dewasa chip
+        // dewasa tampil seketika (Semua/Midnight/Hentai/dst),
+        // section provider dewasa menyusul; chip normal tidak
+        // pernah tampil di mode dewasa, begitu juga sebaliknya.
+        fun renderChips(chips: List<Pair<String, String>>) {
+            chipsRow.removeAllViews()
+            val buttons = ArrayList<Button>()
+            for ((key, name) in chips) {
+                val chip = chip(name, selected = key == currentSection)
+                chip.setOnClickListener {
+                    buttons.forEach { it.isSelected = it == chip }
+                    loadHome(key)
+                }
+                buttons.add(chip)
+                chipsRow.addView(chip, chipParams())
+            }
+        }
+        if (adultMode) {
+            renderChips(Logic.adultChips(emptyList()))
+            io.execute {
+                val byProvider = Logic.ADULT_PROVIDERS.associateWith { provider ->
                     runCatching { api.sections(provider) }
                         .getOrDefault(emptyList())
-                        .take(8)
-                        .map { (key, name) ->
-                            Logic.adultSectionKey(provider, key) to
-                                "${Logic.providerInitial(provider)} $name"
-                        }
                 }
-            } else emptyList()
-            main.post {
-                chipsRow.removeAllViews()
-                val chips = ArrayList<Button>()
-                fun addChip(label: String, key: String) {
-                    val chip = chip(label, selected = key == currentSection)
-                    chip.setOnClickListener {
-                        chips.forEach { it.isSelected = it == chip }
-                        loadHome(key)
+                adultSectionKeys = byProvider.mapValues { (_, sections) ->
+                    sections.map { it.first }.toSet()
+                }
+                val merged = Logic.adultChips(
+                    Logic.ADULT_PROVIDERS.flatMap { byProvider[it].orEmpty() },
+                )
+                main.post {
+                    if (screenKind == "catalog" && adultMode) {
+                        renderChips(merged)
                     }
-                    chips.add(chip)
-                    chipsRow.addView(chip, chipParams())
                 }
-                addChip("Semua", "")
-                for ((key, name) in sections.take(20)) addChip(name, key)
-                for ((key, name) in adultSections) addChip(name, key)
+            }
+        } else {
+            renderChips(listOf("" to "Semua"))
+            io.execute {
+                val sections = runCatching { api.sections("moviebox") }
+                    .getOrDefault(emptyList())
+                main.post {
+                    if (screenKind == "catalog" && !adultMode) {
+                        renderChips(
+                            listOf("" to "Semua") + sections.take(20),
+                        )
+                    }
+                }
             }
         }
         loadHome(currentSection)
@@ -1420,7 +1477,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             view.setImageDrawable(null)
             return
         }
-        val url = api.absolute(poster)
+        val url = Logic.posterUrl(poster)
         val headers = LazyHeaders.Builder()
         if (api.roomToken.isNotEmpty()) {
             headers.addHeader("x-room-token", api.roomToken)
@@ -1645,7 +1702,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val fromDevice = if (Logic.isAdultProvider(detail.item.provider)) {
                 emptyList<PlaySource>() to emptyList()
             } else runCatching {
-                mobile.sources(detail.item.id, detail.dubs, ep.se, ep.ep)
+                mobile.sources(
+                    detail.item.id, detail.dubs, ep.se, ep.ep,
+                    adult = Logic.isAdultItem(detail.item),
+                )
             }.getOrDefault(emptyList<PlaySource>() to emptyList())
             var sources = fromDevice.first
             var captions = fromDevice.second
