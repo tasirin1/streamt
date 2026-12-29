@@ -286,7 +286,7 @@ object Logic {
             listOf(
                 item.provider, item.detailPath, item.id,
                 item.title.replace("\t", " ").replace("\n", " "),
-                item.poster, item.year, if (item.adult) "1" else "0",
+                item.poster, item.year, if (isAdultItem(item)) "1" else "0",
             ).joinToString("\t")
         }
 
