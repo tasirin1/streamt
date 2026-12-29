@@ -794,4 +794,38 @@ class LogicTest {
         assertEquals(120.0, Logic.clampSyncPositionSec(120.0), 0.0)
         assertEquals(86_400.0, Logic.clampSyncPositionSec(1e9), 0.0)
     }
+
+    @Test fun gabungKatalogIndeksSemantikSama() {
+        fun item(title: String, year: String, provider: String, path: String) =
+            CatalogItem(path, title, "movie", "", year, "", "", path, provider)
+        val merged = Logic.mergeCatalog(
+            listOf(
+                listOf(
+                    item("Film A", "2020", "moviebox", "a1"),
+                    item("Film A", "", "moviebox-web", "a2"),
+                    item("Film A", "2021", "moviebox-web", "a3"),
+                    item("Video", "", "xvideos", "x1"),
+                    item("Video", "", "xvideos", "x2"),
+                    item("Video", "", "xnxx", "x1"),
+                    item("Video", "", "xvideos", "x1"),
+                ),
+            ),
+        )
+        // Film A: tahun kosong duplikat, 2021 beda tahun tampil;
+        // dewasa hanya identitas sama yang dedupe.
+        assertEquals(
+            listOf("a1", "a3", "x1", "x2", "x1"),
+            merged.map { it.detailPath },
+        )
+    }
+
+    @Test fun kataCariDibatasiSatuBaris() {
+        assertEquals("film bagus", Logic.cleanSearchQuery("  film\n\t bagus  "))
+        assertEquals(100, Logic.cleanSearchQuery("x".repeat(300)).length)
+    }
+
+    @Test fun kodeRoomApaAdanya() {
+        assertEquals("abc-123", Logic.normalizeRoomCode("  abc-123 "))
+        assertEquals("ABC123", Logic.normalizeRoomCode("ABC123"))
+    }
 }

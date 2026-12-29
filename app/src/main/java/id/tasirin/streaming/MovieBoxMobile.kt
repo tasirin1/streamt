@@ -78,6 +78,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
     private val client: OkHttpClient = http.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.SECONDS)
         .build()
 
     private fun md5Hex(s: String): String =
@@ -158,7 +159,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                             if (token.isNotEmpty()) setBearer(adult, token)
                         } catch (_: Exception) { /* abaikan */ }
                     }
-                    val text = resp.body?.string().orEmpty()
+                    val text = resp.peekBody(Api.MAX_BODY_BYTES).string()
                     if (text.isEmpty()) return@use null
                     val root = try { JSONObject(text) } catch (_: Exception) { null }
                         ?: return@use null
@@ -245,6 +246,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         if (node == null || depth > 8 || out.size >= 500) return out
         when (node) {
             is JSONArray -> for (i in 0 until node.length()) {
+                if (out.size >= 500) break
                 deepSubjects(node.opt(i), out, depth + 1)
             }
             is JSONObject -> {
@@ -253,7 +255,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                         node.optString("name").isNotEmpty())
                 ) out.add(node)
                 val keys = node.keys()
-                while (keys.hasNext()) {
+                while (keys.hasNext() && out.size < 500) {
                     deepSubjects(node.opt(keys.next()), out, depth + 1)
                 }
             }

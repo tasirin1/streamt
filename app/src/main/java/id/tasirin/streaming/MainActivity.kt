@@ -84,7 +84,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var catalogPage = 1
     private var catalogLoading = false
     private var catalogEnded = false
-    private var catalogQuery = ""
     private var screenKind = "join"
     private var manualLeave = false
     private var everJoined = false
@@ -154,6 +153,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var pendingHostSync: Pair<String, JSONObject>? = null
     private var heartbeatRunnable: Runnable? = null
     private var lastAnchorAt = 0L
+    private var lastResumeSavedPos = -1.0
     private var isFullscreen = false
     private var playerTopBar: View? = null
     private var wasPlayingBeforeBackground = false
@@ -254,7 +254,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // room, dan JANGAN keluar room.
         appInBackground = true
         cancelAutoNext()
-        saveResumePosition()
+        saveResumePosition(force = true)
         val exo = player
         // playWhenReady, bukan isPlaying: film buffering saat
         // pindah aplikasi dulu tidak di-pause, audio jalan latar.
@@ -521,7 +521,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         retryBtn = retry
         fun doJoin() {
             myName = Logic.cleanName(nameInput.text.toString())
-            roomCode = roomInput.text.toString().trim().uppercase()
+            roomCode = Logic.normalizeRoomCode(roomInput.text.toString())
             if (myName.isEmpty() || !Logic.validRoomCode(roomCode)) {
                 status.text =
                     "Nama wajib diisi, kode room 4-32 huruf/angka/-/_."
@@ -860,7 +860,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
         })
         fun doSearch() {
-            query = inputBox.text.toString().trim()
+            query = Logic.cleanSearchQuery(inputBox.text.toString())
             if (query.isEmpty()) return
             if (Logic.shouldSaveSearchHistory(adultMode)) {
                 val hist = (prefs.getString("searchHistory", "") ?: "")
@@ -1365,7 +1365,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         if (!on) {
             // Bersihkan kategori dewasa + film dewasa yang jalan;
             // riwayat dewasa disaring dari tampilan mode biasa.
-            catalogQuery = ""
             if (nowAdult && player != null) {
                 if (api.isHost) {
                     api.sendSync(
@@ -1523,7 +1522,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // kategori lain di tengah jalan tidak mengubah fetch
         // yang sedang berjalan (race section-vs-pencarian).
         fun fetchPage(
-            page: Int, section: String, adult: Boolean, query: String,
+            page: Int, section: String, adult: Boolean,
         ): FetchResult {
             // Paralel: satu provider gagal (mis. sertifikat
             // R34) tidak mengosongkan provider lain.
@@ -1574,14 +1573,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         }
                     }
                 }
-            } else if (query.isEmpty()) {
+            } else {
                 jobs.add { api.home("moviebox", section, page) }
                 if (section.isEmpty()) {
                     jobs.add { api.home("moviebox-web", "", page) }
                 }
-            } else {
-                jobs.add { api.search("moviebox", query, page) }
-                jobs.add { api.search("moviebox-web", query, page) }
             }
             return parallelItems(jobs)
         }
@@ -1593,16 +1589,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             catalogEnded = false
             catalogLoading = true
             val generation = ++catalogGeneration
-            setStatus(
-                if (catalogQuery.isEmpty()) "Memuat katalog…"
-                else "Mencari \u201c$catalogQuery\u201d…",
-            )
+            setStatus("Memuat katalog…")
             retryCatalogBtn.visibility = View.GONE
             val section = currentSection
             val adult = adultMode
-            val query = catalogQuery
             io.execute {
-                val result = fetchPage(1, section, adult, query)
+                val result = fetchPage(1, section, adult)
                 val merged = Logic.mergeCatalog(result.pages)
                 main.post {
                     if (!Logic.shouldApplyAsync(
@@ -1638,16 +1630,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         retryAction = { loadFirst() }
                         retryCatalogBtn.visibility = View.VISIBLE
                     } else {
-                        val label = when {
-                            merged.isEmpty() && query.isEmpty() ->
-                                "Katalog kosong, coba lagi."
-                            merged.isEmpty() ->
-                                "Tidak ada hasil untuk \u201c$query\u201d."
-                            query.isEmpty() ->
-                                Logic.catalogStatusLabel(
-                                    merged.size, adult, section,
-                                )
-                            else -> "${merged.size} hasil"
+                        val label = if (merged.isEmpty()) {
+                            "Katalog kosong, coba lagi."
+                        } else {
+                            Logic.catalogStatusLabel(merged.size, adult, section)
                         }
                         setStatus(Logic.statusAfterSuccess(
                             if (result.hadError && merged.isNotEmpty()) {
@@ -1682,11 +1668,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val next = retryPage ?: (catalogPage + 1)
             val section = currentSection
             val adult = adultMode
-            val query = catalogQuery
             val generation = catalogGeneration
             setStatus("Memuat lagi…")
             io.execute {
-                val result = fetchPage(next, section, adult, query)
+                val result = fetchPage(next, section, adult)
                 main.post {
                     if (!Logic.shouldApplyAsync(
                             instance, screenInstance,
@@ -1775,7 +1760,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
         fun loadHome(section: String = "") {
             currentSection = Logic.sectionForMode(section, adultMode)
-            catalogQuery = ""
             // Pilihan kategori tersimpan per mode.
             getSharedPreferences("tasirin", MODE_PRIVATE).edit()
                 .putString(Logic.browseSectionPrefKey(adultMode), currentSection)
@@ -2024,13 +2008,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             // kiri-kanan tertanam; potong tengah 82% lebar dulu
             // lalu centerCrop 16:9 supaya penuh tanpa bilah.
             Glide.with(view).load(glideUrl)
+                .override(dp(640), dp(360))
                 .transform(
                     CropCenterWidth(0.82f),
                     com.bumptech.glide.load.resource.bitmap.CenterCrop(),
                 )
                 .into(view)
         } else {
-            Glide.with(view).load(glideUrl).centerCrop().into(view)
+            Glide.with(view).load(glideUrl)
+                .override(dp(320), dp(480))
+                .centerCrop().into(view)
         }
     }
 
@@ -2602,7 +2589,10 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                             ),
                         )
                         if (path.isEmpty()) null
-                        else Caption(cap.lang, path, cap.ext)
+                        else Caption(
+                            cap.lang, path,
+                            cap.ext.ifEmpty { Logic.streamExt(cap.url, "") },
+                        )
                     }.getOrNull()
                 }
                 val chosenIndex = Logic.pickCaptionIndex(
@@ -3040,7 +3030,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             chatSheet.visibility =
                 if (chatSheet.visibility == View.VISIBLE) View.GONE
                 else View.VISIBLE
-            if (chatSheet.visibility == View.VISIBLE) renderChat()
+            if (chatSheet.visibility == View.VISIBLE) renderChat(force = true)
         }
         topBar.addView(chatBtn)
         val detailPill = smallButton("Detail")
@@ -3399,15 +3389,27 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         main.postDelayed(runnable, 5000)
     }
 
-    private fun saveResumePosition() {
+    private fun saveResumePosition(force: Boolean = false) {
         val exo = player ?: return
         if (nowResumeKey.isEmpty()) return
         val pos = exo.currentPosition / 1000.0
         val dur = exo.duration / 1000.0
+        // Anchor 5 detik tidak menulis prefs tiap kali: hanya
+        // bila posisi bergerak cukup jauh (atau dipaksa saat
+        // keluar player/ke latar), STB tidak menulis flash terus.
+        if (!force && kotlin.math.abs(pos - lastResumeSavedPos) < 5.0) {
+            return
+        }
         val editor = getSharedPreferences("tasirin", MODE_PRIVATE).edit()
         when (Logic.resumeAction(pos, dur)) {
-            "save" -> editor.putFloat(nowResumeKey, pos.toFloat()).apply()
-            "clear" -> editor.remove(nowResumeKey).apply()
+            "save" -> {
+                lastResumeSavedPos = pos
+                editor.putFloat(nowResumeKey, pos.toFloat()).apply()
+            }
+            "clear" -> {
+                lastResumeSavedPos = -1.0
+                editor.remove(nowResumeKey).apply()
+            }
         }
     }
 
@@ -3418,7 +3420,8 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         }
         cancelAutoNext()
         if (!keepView) wasPlayingBeforeBackground = false
-        saveResumePosition()
+        saveResumePosition(force = true)
+        lastResumeSavedPos = -1.0
         anchorRunnable?.let { main.removeCallbacks(it) }
         anchorRunnable = null
         player?.release()
@@ -3492,10 +3495,18 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     private fun toggleChat() {
         val panel = chatPanel ?: return
         panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        if (panel.visibility == View.VISIBLE) renderChat()
+        if (panel.visibility == View.VISIBLE) renderChat(force = true)
     }
 
-    private fun renderChat() {
+    private fun renderChat(force: Boolean = false) {
+        // Panel tertutup: jangan bangun ulang 80 baris TextView
+        // per pesan masuk di STB; dibuka = render sekali.
+        if (!force &&
+            chatPanel?.visibility != View.VISIBLE &&
+            playerChatSheet?.visibility != View.VISIBLE
+        ) {
+            return
+        }
         val list = chatListView ?: return
         list.removeAllViews()
         for (line in chatLines.takeLast(80)) {

@@ -232,15 +232,16 @@ object Logic {
      * Pesan aman untuk ditampilkan: pesan server yang bersih tetap,
      * sisanya (IP, port, nama exception, URL) disamarkan.
      */
+    private val technicalRegex = Regex(
+        "\\d+\\.\\d+\\.\\d+\\.\\d+|failed to connect|port \\d+|" +
+            "exception|\\.kt:|https?://|\\b\\w+Exception\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
     fun friendlyMessage(raw: String?): String {
         val msg = raw?.trim().orEmpty()
         if (msg.isEmpty() || msg.length > 90) return GENERIC_ERROR
-        val teknis = Regex(
-            "\\d+\\.\\d+\\.\\d+\\.\\d+|failed to connect|port \\d+|" +
-                "exception|\\.kt:|https?://|\\b\\w+Exception\\b",
-            RegexOption.IGNORE_CASE,
-        )
-        return if (teknis.containsMatchIn(msg)) GENERIC_ERROR else msg
+        return if (technicalRegex.containsMatchIn(msg)) GENERIC_ERROR else msg
     }
 
     fun friendlyError(t: Throwable?): String =
@@ -329,31 +330,38 @@ object Logic {
      * tahun kosong cocok dengan tahun berapa pun (tidak dobel).
      */
     fun mergeCatalog(lists: List<List<CatalogItem>>): List<CatalogItem> {
+        // Indeks hash, bukan pindai ulang daftar tampil per item
+        // (O(n^2) + titleKey/regex berulang membuat scroll katalog
+        // panjang jank di STB): semantik dedupe sama persis.
         val out = ArrayList<CatalogItem>()
+        // Judul non-dewasa: kunci+tipe -> tahun yang sudah tampil
+        // ("" = tahun kosong, cocok dengan tahun berapa pun).
+        val seenYears = HashMap<String, HashSet<String>>()
+        // Judul dewasa: identitas provider+detailPath saja.
+        val seenAdult = HashSet<String>()
         for (list in lists) {
             for (item in list) {
                 val key = titleKey(item.title)
                 if (key.isEmpty()) continue
-                val duplicate = out.any { existing ->
-                    if (isAdultProvider(existing.provider) ||
-                        isAdultProvider(item.provider)
+                if (isAdultProvider(item.provider)) {
+                    // Judul dewasa sering generik: dedupe hanya
+                    // identitas sama, video berbeda tidak runtuh.
+                    if (item.detailPath.isNotEmpty() &&
+                        !seenAdult.add(item.provider + "|" + item.detailPath)
                     ) {
-                        // Judul dewasa sering generik ("Video",
-                        // nama berkas sama): dedupe hanya identitas
-                        // sama provider+detailPath, judul sama dari
-                        // video berbeda tidak runtuh jadi satu kartu.
-                        existing.provider == item.provider &&
-                            item.detailPath.isNotEmpty() &&
-                            existing.detailPath == item.detailPath
-                    } else {
-                        titleKey(existing.title) == key &&
-                            existing.type == item.type &&
-                            (existing.year.isEmpty() ||
-                                item.year.isEmpty() ||
-                                existing.year == item.year)
+                        continue
+                    }
+                    out.add(item)
+                } else {
+                    val indexKey = key + "|" + item.type
+                    val years = seenYears[indexKey]
+                    val duplicate = years != null &&
+                        ("" in years || item.year.isEmpty() || item.year in years)
+                    if (!duplicate) {
+                        out.add(item)
+                        seenYears.getOrPut(indexKey) { HashSet() }.add(item.year)
                     }
                 }
-                if (!duplicate) out.add(item)
             }
         }
         return out
@@ -575,10 +583,13 @@ object Logic {
      * WIB "janggal"). Bersihkan jadi kalimat wajar tanpa
      * mengubah makna: pemisah jadi spasi, huruf awal besar.
      */
+    private val adultTitleSepRegex = Regex("[_.]+")
+    private val whitespaceRegex = Regex("\\s+")
+
     fun cleanAdultTitle(title: String): String {
         val cleaned = title
-            .replace(Regex("[_.]+"), " ")
-            .replace(Regex("\\s+"), " ")
+            .replace(adultTitleSepRegex, " ")
+            .replace(whitespaceRegex, " ")
             .trim()
         if (cleaned.isEmpty()) return title.trim()
         return cleaned.replaceFirstChar { it.uppercaseChar() }
@@ -662,9 +673,11 @@ object Logic {
         return if (idx < 0) null else sorted.getOrNull(idx + 1)
     }
 
+    private val titleKeyRegex = Regex("[^\\p{L}\\p{N}]+")
+
     /** Kunci judul untuk mencocokkan judul sama antar-provider. */
-    fun titleKey(title: String): String = title.trim().lowercase()
-        .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    fun titleKey(title: String): String =
+        title.trim().lowercase().replace(titleKeyRegex, " ").trim()
 
     /**
      * Judul sama antar-provider hanya bila kunci judul persis
@@ -734,7 +747,24 @@ object Logic {
     fun cleanChatInput(text: String): String =
         takeCodePoints(text.trim(), 500)
 
-    fun cleanName(text: String): String = takeCodePoints(text.trim(), 32)
+    fun cleanName(text: String): String = takeCodePoints(text.trim(), CHAT_NAME_MAX)
+
+    const val SEARCH_QUERY_MAX = 100
+
+    /**
+     * Kata cari dibatasi + satu baris: query raksasa/tempelan
+     * multi-baris dulu masuk URL semua provider dan memecah
+     * riwayat pencarian (disimpan per baris) jadi entri palsu.
+     */
+    fun cleanSearchQuery(text: String): String =
+        takeCodePoints(text.replace(whitespaceRegex, " ").trim(), SEARCH_QUERY_MAX)
+
+    /**
+     * Kode room dipakai apa adanya (huruf besar/kecil persis
+     * undangan web): dulu di-uppercase sehingga kode undangan
+     * huruf kecil dari web masuk room berbeda.
+     */
+    fun normalizeRoomCode(code: String): String = code.trim()
 
     /** Kode room aman untuk tautan undangan + server. */
     fun validRoomCode(code: String): Boolean =

@@ -54,11 +54,13 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
+    // Bytecode 1.8: target 17 belum terbukti di ART Android 6
+    // STB B860H; D8 tetap mengolah dependensi, JDK CI tetap 17.
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
     }
-    kotlinOptions { jvmTarget = "17" }
+    kotlinOptions { jvmTarget = "1.8" }
     lint {
         baseline = file("lint-baseline.xml")
         abortOnError = true

@@ -4,6 +4,22 @@
 
 ### Fixed
 
+- Audit loop putaran 9 (performa/STB + sisa Rendah):
+  `mergeCatalog` kini indeks hash O(n) dengan semantik dedupe
+  sama (dulu O(n²) + regex judul dikompilasi ulang per
+  perbandingan, katalog panjang jank di STB); regex
+  judul/teknis/dewasa diangkat jadi konstanta; `catalogQuery`
+  mati dihapus tuntas; kata cari dibatasi 100 karakter satu
+  baris (tidak memecah riwayat pencarian); kode room dipakai
+  apa adanya persis undangan web (dulu di-uppercase); render
+  chat hanya saat panel terlihat (dulu bangun ulang 80 baris
+  per pesan walau tertutup); simpan resume di-throttle
+  (tidak menulis prefs tiap anchor 5 detik); ekstensi
+  subtitle asal dipertahankan sesudah register opaque;
+  decode poster Glide dibatasi ukuran kartu; API server +
+  MovieBox ber-callTimeout dan body maks 4 MB (player/
+  WebSocket dikecualikan); bytecode turun ke Java 1.8
+  (target 17 belum terbukti di ART Android 6 STB).
 - Audit loop putaran 8 (verifikasi sudut berbeda + saudara):
   error 401 detail/direct-play/sumber yang tiba sesudah pindah
   layar/keluar room tidak lagi memasang pending rejoin di

@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit
 class Api {
     companion object {
         const val BASE = Logic.SERVER_BASE
+        const val MAX_BODY_BYTES = 4_000_000L
     }
 
     // Timeout sambung pendek supaya gagal cepat terasa; baca tetap
@@ -30,6 +31,14 @@ class Api {
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    // Klien API ber-callTimeout: respons menetes pelan tidak
+    // menggantung job katalog/sumber selamanya. WebSocket dan
+    // player tetap memakai http tanpa callTimeout (koneksi
+    // panjang yang sah).
+    private val apiHttp: OkHttpClient = http.newBuilder()
+        .callTimeout(90, TimeUnit.SECONDS)
         .build()
 
     @Volatile var roomToken: String = ""
@@ -68,7 +77,9 @@ class Api {
 
     private fun readJson(response: Response): JSONObject {
         response.header("x-poster-token")?.let { posterToken = it }
-        val text = response.body?.string().orEmpty()
+        // Body dibatasi: respons raksasa tidak menghabiskan
+        // memori STB (katalog/detail sah jauh di bawah batas).
+        val text = response.peekBody(MAX_BODY_BYTES).string()
         if (Logic.isGatewayError(response.code)) {
             throw GatewayException(response.code)
         }
@@ -87,7 +98,7 @@ class Api {
     }
 
     private fun get(path: String): JSONObject =
-        http.newCall(request(path).build()).execute().use { readJson(it) }
+        apiHttp.newCall(request(path).build()).execute().use { readJson(it) }
 
     fun sections(provider: String): List<Pair<String, String>> {
         val arr = get(adultQuery("/api/provider/$provider/sections")).optJSONArray("sections") ?: JSONArray()
@@ -230,7 +241,7 @@ class Api {
         // sama tiga lapis gerbang server.
         val req = request(adultQuery("/api/movie/register-source"))
             .post(body).build()
-        val o = http.newCall(req).execute().use { readJson(it) }
+        val o = apiHttp.newCall(req).execute().use { readJson(it) }
         return o.optString("url")
     }
 
