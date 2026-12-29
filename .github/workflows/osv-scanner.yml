@@ -43,12 +43,12 @@ jobs:
       - name: Pindai CVE dependensi (tabel di log)
         id: osv
         continue-on-error: true
-        uses: google/osv-scanner-action/osv-scanner-action@v2.3.8
+        uses: google/osv-scanner-action/osv-scanner-action@v2.8.1
         with:
           scan-args: |-
             --lockfile=app/gradle.lockfile
       - name: Pindai CVE dependensi (SARIF)
-        uses: google/osv-scanner-action/osv-scanner-action@v2.3.8
+        uses: google/osv-scanner-action/osv-scanner-action@v2.8.1
         with:
           scan-args: |-
             --lockfile=app/gradle.lockfile
