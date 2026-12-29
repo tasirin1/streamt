@@ -72,6 +72,11 @@
   tombol Layar penuh/Keluar penuh di kontrol player; chat
   emoji di batas 500 tidak terbelah.
 
+- Pagination Mode Dewasa menggabung halaman dari daftar
+  mentah (bukan urutan tampil yang sudah diacak thumbnail
+  lebar) dan fokus D-pad dipulihkan sesudah daftar
+  diperbarui, tidak loncat ke atas tiap halaman berikut.
+
 - Katalog/pencarian dewasa MovieBox dari perangkat yang
   gagal total (jaringan/wilayah/token) kini error + tombol
   Coba lagi, bukan "tidak ada hasil" yang menghentikan

@@ -687,6 +687,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         var loading = false
         var ended = false
         var query = ""
+        // Daftar mentah (belum diurutkan tampil): pagination
+        // menggabung dari sini, bukan dari urutan layar yang
+        // sudah diacak orderCatalog mode dewasa.
+        var rawItems: List<CatalogItem> = emptyList()
         fun renderHistory() {
             historyBox.removeAllViews()
             val hist = (prefs.getString("searchHistory", "") ?: "")
@@ -757,7 +761,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         return@post
                     }
                     loading = false
-                    val before = adapter.currentItems()
+                    val before = rawItems
                     val merged = Logic.appendCatalog(before, result.pages)
                     if (result.roomGate) {
                         pendingAfterRejoin = {
@@ -783,6 +787,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         }
                         else -> {
                             page = maxOf(page, next)
+                            rawItems = merged
                             adapter.submit(
                                 Logic.orderCatalog(merged, adult),
                             )
@@ -869,6 +874,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         scheduleRejoin(immediate = true)
                     }
                     ended = merged.isEmpty() && !result.hadError
+                    rawItems = merged
                     adapter.submit(Logic.orderCatalog(merged, adult))
                     if (merged.isEmpty() && result.hadError) {
                         setStatus(Logic.NETWORK_ERROR)
@@ -1523,6 +1529,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
 
         var loadMoreRef: (() -> Unit)? = null
+        var rawItems: List<CatalogItem> = emptyList()
         fun loadFirst() {
             catalogPage = 1
             catalogEnded = false
@@ -1559,6 +1566,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         scheduleRejoin(immediate = true)
                     }
                     catalogEnded = merged.isEmpty() && !result.hadError
+                    rawItems = merged
                     adapter.submit(Logic.orderCatalog(merged, adult))
                     cachedCatalogItems = merged
                     cachedCatalogPage = 1
@@ -1630,7 +1638,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         return@post
                     }
                     catalogLoading = false
-                    val before = adapter.currentItems()
+                    val before = rawItems
                     val merged = Logic.appendCatalog(before, result.pages)
                     if (result.roomGate) {
                         pendingAfterRejoin = {
@@ -1656,6 +1664,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         }
                         else -> {
                             catalogPage = maxOf(catalogPage, next)
+                            rawItems = merged
                             adapter.submit(
                                 Logic.orderCatalog(merged, adult),
                             )
@@ -1791,6 +1800,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             catalogPage = cachedCatalogPage
             catalogEnded = cachedCatalogEnded
             catalogLoading = false
+            rawItems = cachedCatalogItems
             adapter.submit(Logic.orderCatalog(cachedCatalogItems, adultMode))
             setStatus(
                 Logic.catalogStatusLabel(
@@ -1813,6 +1823,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val onClick: (CatalogItem) -> Unit,
     ) : RecyclerView.Adapter<CatalogAdapter.Holder>() {
         private var items: List<CatalogItem> = emptyList()
+        private var recycler: RecyclerView? = null
+
+        override fun onAttachedToRecyclerView(rv: RecyclerView) {
+            recycler = rv
+        }
+
+        override fun onDetachedFromRecyclerView(rv: RecyclerView) {
+            if (recycler == rv) recycler = null
+        }
 
         fun submit(list: List<CatalogItem>) {
             // Halaman berikut yang menempel di belakang cukup
@@ -1821,11 +1840,27 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val old = items
             val appended = list.size > old.size &&
                 old.indices.all { old[it] == list[it] }
+            // Urutan tampil mode dewasa menyisipkan thumbnail
+            // baru di tengah: notify penuh tidak boleh membuang
+            // fokus D-pad ke null (tekan berikut loncat ke atas).
+            val rv = recycler
+            val focusedPos = rv?.focusedChild?.let {
+                rv.getChildAdapterPosition(it)
+            } ?: RecyclerView.NO_POSITION
             items = list
             if (appended) {
                 notifyItemRangeInserted(old.size, list.size - old.size)
             } else {
                 notifyDataSetChanged()
+                if (rv != null && focusedPos != RecyclerView.NO_POSITION) {
+                    rv.post {
+                        if (rv.focusedChild == null) {
+                            rv.findViewHolderForAdapterPosition(
+                                focusedPos.coerceAtMost(items.size - 1),
+                            )?.itemView?.requestFocus()
+                        }
+                    }
+                }
             }
         }
 

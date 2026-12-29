@@ -707,4 +707,27 @@ class LogicTest {
         }
         assertTrue(thrown)
     }
+
+    @Test fun paginationDewasaMenggabungDariDaftarMentah() {
+        fun poster(t: String) = CatalogItem(
+            t, t, "movie", "", "2024", "", "", t, "moviebox", true,
+        )
+        fun wide(t: String) = CatalogItem(
+            t, t, "movie", "", "", "", "", t, "xvideos", true,
+        )
+        val raw = (1..14).map { poster("Film $it") } + wide("Video A")
+        val ordered = Logic.orderCatalog(raw, adultMode = true)
+        // Urutan tampil mengacak daftar mentah (wide naik).
+        assertTrue(ordered != raw)
+        // Halaman berikut digabung ke mentah: awalan utuh,
+        // tidak ada judul hilang/dobel sesudah diurutkan lagi.
+        val merged = Logic.appendCatalog(
+            raw, listOf(listOf(wide("Video B"), poster("Film 1"))),
+        )
+        assertEquals(raw, merged.take(raw.size))
+        assertEquals(
+            merged.size,
+            Logic.orderCatalog(merged, adultMode = true).size,
+        )
+    }
 }
