@@ -100,6 +100,13 @@
   halaman yang sama di katalog/pencarian; label status
   load-more/restore/rejoin jujur per kategori/mode; chip
   async tidak merampas fokus D-pad dan dijaga instance layar.
+- Dedupe katalog dewasa per identitas provider+detailPath
+  (judul generik sama tidak runtuh), cocok lintas-provider
+  judul generik dewasa ditolak; dub diambil maks 60 selaras
+  sumber tampil (dulu potong 24) dengan Original Audio selalu
+  dipertahankan; sumber kosong ada tombol Coba lagi;
+  register-source/auto-next kena 401 menyambung ulang lalu
+  mengulang, bukan jalan buntu/diam.
 
 ## [0.1.9] - 2026-12-29
 

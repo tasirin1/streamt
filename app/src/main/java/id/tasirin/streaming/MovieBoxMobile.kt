@@ -395,13 +395,13 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         ensureToken(adult)
         // Semua dub tampil seperti website: potong 12 dulu
         // membuang Original Audio pada judul banyak dub.
-        val wanted = dubs.ifEmpty {
-            listOf(Dub(detailId, "Original Audio", ""))
-        }.sortedBy { Logic.dubRank(it.label) }.distinctBy { it.id }.take(24)
+        val wanted = Logic.selectDubs(
+            dubs.ifEmpty { listOf(Dub(detailId, "Original Audio", "")) },
+        )
 
         val out = java.util.Collections.synchronizedList(ArrayList<PlaySource>())
         val captions = java.util.Collections.synchronizedList(ArrayList<Caption>())
-        // Dub diproses paralel (4 jalur): serial 24 dub x 2
+        // Dub diproses paralel (4 jalur): serial puluhan dub x 2
         // request membuat sumber lama sekali tampil.
         val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
         val futures = wanted.map { dub ->

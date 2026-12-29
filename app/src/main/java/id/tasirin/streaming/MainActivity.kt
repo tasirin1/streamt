@@ -2264,11 +2264,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         api.search(provider, detail.item.title, 1)
                     }
                     val match = results.firstOrNull {
-                        Logic.sameTitle(
-                            detail.item.title, detail.item.year,
-                            it.title, it.year,
-                            detail.item.type, it.type,
-                        )
+                        Logic.canCrossMatch(detail.item, it)
                     } ?: return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     val other = api.detail(
                         provider, match.detailPath,
@@ -2306,9 +2302,18 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             if (sources.isEmpty()) {
                 setStatus(
                     if (collecting) "Mencari sumber provider lain…"
-                    else "Sumber kosong untuk episode ini. Coba episode lain.",
+                    else "Sumber kosong untuk episode ini.",
                 )
-                if (collecting) box.addView(ProgressBar(this))
+                if (collecting) {
+                    box.addView(ProgressBar(this))
+                } else {
+                    // Error sumber tidak tampil kosong tanpa jalan
+                    // coba lagi (jaringan/provider pulih).
+                    val retry = button("Coba lagi", accent = true)
+                    retry.setOnClickListener { loadSources(detail, ep, box) }
+                    box.addView(retry)
+                    if (isTv) retry.requestFocus()
+                }
                 return
             }
             setStatus(
@@ -2508,6 +2513,25 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                                     .put("provider", source.provider),
                             ),
                     )
+                }
+            } catch (e: Api.RoomGateException) {
+                // Register-source kena 401: sambung ulang lalu
+                // ulangi pilihan sumber yang sama, bukan toast
+                // "gabung room dulu" jalan buntu.
+                main.post {
+                    if (Logic.isCurrentGeneration(
+                            generation, playGeneration,
+                        ) && !manualLeave
+                    ) {
+                        pendingAfterRejoin = {
+                            if (Logic.isCurrentGeneration(
+                                    generation, playGeneration,
+                                ) && !manualLeave
+                            ) playSource(detail, ep, source, captions, sources)
+                        }
+                        scheduleRejoin(immediate = true)
+                        setStatus("Koneksi room putus, menyambung lagi…")
+                    }
                 }
             } catch (e: Exception) {
                 toast(Logic.friendlyError(e))
@@ -3111,6 +3135,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         toast("Memuat ${Logic.episodeLabel(next)}…")
         val generation = ++playGeneration
         io.execute {
+          try {
             val own = fetchSourcesFor(detail, next)
             val sources = if (own.first.isNotEmpty()) own
             else fetchOtherProviderSources(detail, next)
@@ -3127,6 +3152,24 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     playSource(detail, next, first, sources.second, sorted)
                 }
             }
+          } catch (e: Api.RoomGateException) {
+            // 401 saat auto-next dulu membunuh thread diam-diam:
+            // sambung ulang lalu ulangi episode berikut.
+            main.post {
+                if (Logic.isCurrentGeneration(generation, playGeneration) &&
+                    screenKind == "player" && !manualLeave
+                ) {
+                    pendingAfterRejoin = {
+                        if (screenKind == "player" && !manualLeave &&
+                            nowEpisode == ep
+                        ) playNextEpisodeNow()
+                    }
+                    scheduleRejoin(immediate = true)
+                }
+            }
+          } catch (e: Exception) {
+            toast(Logic.friendlyError(e))
+          }
         }
     }
 

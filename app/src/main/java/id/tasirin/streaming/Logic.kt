@@ -326,12 +326,23 @@ object Logic {
                 val key = titleKey(item.title)
                 if (key.isEmpty()) continue
                 val duplicate = out.any { existing ->
-                    titleKey(existing.title) == key &&
-                        existing.type == item.type &&
-                        isAdultProvider(existing.provider) ==
-                            isAdultProvider(item.provider) &&
-                        (existing.year.isEmpty() || item.year.isEmpty() ||
-                            existing.year == item.year)
+                    if (isAdultProvider(existing.provider) ||
+                        isAdultProvider(item.provider)
+                    ) {
+                        // Judul dewasa sering generik ("Video",
+                        // nama berkas sama): dedupe hanya identitas
+                        // sama provider+detailPath, judul sama dari
+                        // video berbeda tidak runtuh jadi satu kartu.
+                        existing.provider == item.provider &&
+                            item.detailPath.isNotEmpty() &&
+                            existing.detailPath == item.detailPath
+                    } else {
+                        titleKey(existing.title) == key &&
+                            existing.type == item.type &&
+                            (existing.year.isEmpty() ||
+                                item.year.isEmpty() ||
+                                existing.year == item.year)
+                    }
                 }
                 if (!duplicate) out.add(item)
             }
@@ -668,6 +679,41 @@ object Logic {
 
     /** Sumber tampil maks 60 (dulu 30, dub/resolusi bawah hilang). */
     const val MAX_SOURCES_SHOWN = 60
+
+    /**
+     * Dub diambil maks 60 (dulu potong 24 padahal sumber tampil
+     * 60: dub urutan bawah hilang). Original Audio selalu
+     * dipertahankan walau dub sangat banyak.
+     */
+    fun selectDubs(dubs: List<Dub>, max: Int = MAX_SOURCES_SHOWN): List<Dub> {
+        val sorted = dubs.sortedBy { dubRank(it.label) }
+            .distinctBy { it.id }
+        if (sorted.size <= max) return sorted
+        val kept = sorted.take(max - 1).toMutableList()
+        val original = sorted.firstOrNull {
+            dubRank(it.label) == 3 && it !in kept
+        }
+        kept.add(original ?: sorted[max - 1])
+        return kept
+    }
+
+    /**
+     * Cocok lintas-provider: judul generik pendek provider
+     * dewasa tidak boleh menarik sumber video lain yang
+     * kebetulan berjudul sama.
+     */
+    fun canCrossMatch(detail: CatalogItem, match: CatalogItem): Boolean {
+        if (!sameTitle(
+                detail.title, detail.year, match.title, match.year,
+                detail.type, match.type,
+            )
+        ) return false
+        if (!isAdultProvider(detail.provider) &&
+            !isAdultProvider(match.provider)
+        ) return true
+        val key = titleKey(detail.title)
+        return key.length >= 16 && key.split(" ").size >= 3
+    }
 
     /** Potong per code point: emoji di batas tidak terbelah. */
     fun takeCodePoints(text: String, max: Int): String {

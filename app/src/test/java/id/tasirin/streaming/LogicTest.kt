@@ -539,6 +539,47 @@ class LogicTest {
         assertFalse(Logic.isServerUrl(Logic.SERVER_BASE + ".evil.example/x"))
     }
 
+    @Test fun dedupeDewasaGenerikDanDubTidakTerpotong24() {
+        fun adult(path: String, provider: String = "xvideos") =
+            CatalogItem(path, "Video", "movie", "", "10:00", "", "",
+                path, provider, adult = true)
+        // Judul generik sama, video berbeda: tetap dua kartu;
+        // identitas sama (halaman berikut) tetap dedupe.
+        assertEquals(
+            2,
+            Logic.mergeCatalog(
+                listOf(listOf(adult("a"), adult("b"), adult("a"))),
+            ).size,
+        )
+        assertEquals(
+            2,
+            Logic.mergeCatalog(
+                listOf(listOf(adult("a"), adult("a", "xnxx"))),
+            ).size,
+        )
+        // Cocok lintas-provider judul generik dewasa ditolak,
+        // judul panjang spesifik diterima, film normal tetap.
+        val detail = CatalogItem(
+            "1", "Video", "movie", "", "", "", "", "d", "moviebox",
+            adult = true,
+        )
+        assertFalse(Logic.canCrossMatch(detail, adult("a")))
+        val longDetail = detail.copy(
+            title = "Judul Panjang Spesifik Sekali",
+        )
+        assertTrue(Logic.canCrossMatch(
+            longDetail,
+            adult("a").copy(title = "Judul Panjang Spesifik Sekali"),
+        ))
+        // Dub maks 60 selaras sumber tampil, Original dipertahankan.
+        val dubs = (1..70).map { Dub("d$it", "Dub $it", "") } +
+            Dub("orig", "Original Audio", "")
+        val picked = Logic.selectDubs(dubs)
+        assertEquals(60, picked.size)
+        assertTrue(picked.any { it.id == "orig" })
+        assertEquals(3, Logic.selectDubs(dubs.take(3)).size)
+    }
+
     @Test fun paginationSebagianProviderGagalTidakTerlewat() {
         assertEquals("advance", Logic.paginationOutcome(10, 20, false))
         assertEquals(
