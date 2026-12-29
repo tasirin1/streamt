@@ -419,6 +419,32 @@ object Logic {
      * Sebelumnya Back di detail/pencarian/pengaturan langsung
      * keluar aplikasi + keluar room.
      */
+    /** Pencarian Mode Dewasa tidak disimpan ke riwayat permanen. */
+    fun shouldSaveSearchHistory(adultMode: Boolean): Boolean = !adultMode
+
+    /** Ekstensi stream dari meta, atau dari path URL tanpa query. */
+    fun streamExt(url: String, metaExt: String): String {
+        val clean = metaExt.trim().lowercase().removePrefix(".")
+        if (clean.isNotEmpty()) return clean
+        return url.substringBefore("?").substringBefore("#")
+            .substringAfterLast(".", "").lowercase()
+    }
+
+    /** Label tombol sumber identik diberi nomor urut ala website. */
+    fun sourceButtonLabels(sources: List<PlaySource>): List<String> {
+        val labels = sources.map { sourceLabel(it) }
+        val totals = labels.groupingBy { it }.eachCount()
+        val seen = HashMap<String, Int>()
+        return labels.map { label ->
+            if ((totals[label] ?: 0) <= 1) label
+            else {
+                val n = (seen[label] ?: 0) + 1
+                seen[label] = n
+                "$label ($n)"
+            }
+        }
+    }
+
     fun backAction(screenKind: String, sheetOpen: Boolean): String = when {
         screenKind == "player" && sheetOpen -> "close-sheet"
         screenKind == "player" -> "exit-player"

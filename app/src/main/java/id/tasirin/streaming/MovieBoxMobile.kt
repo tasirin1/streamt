@@ -109,7 +109,10 @@ class MovieBoxMobile(private val http: OkHttpClient) {
     }
 
     /** Satu request mobile; kembalikan data atau null. */
-    private fun request(path: String, method: String = "GET", body: String? = null): JSONObject? {
+    private fun request(
+        path: String, method: String = "GET", body: String? = null,
+        authRetry: Boolean = true,
+    ): JSONObject? {
         val hosts = listOf(host) + HOSTS.filter { it != host }
         for (h in hosts.take(3)) {
             val url = h + path
@@ -149,7 +152,18 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                     }
                     val message = root.optString("message")
                     if (message.contains("not available in current region", true)) {
-                        return null
+                        return@use null
+                    }
+                    // Token tamu kedaluwarsa: buang + login ulang
+                    // sekali, jangan sumber kosong selamanya.
+                    if (authRetry && bearer.isNotEmpty() &&
+                        (resp.code == 401 || resp.code == 403 ||
+                            message.contains("token", true) ||
+                            message.contains("unauthorized", true))
+                    ) {
+                        bearer = ""
+                        ensureToken()
+                        return request(path, method, body, authRetry = false)
                     }
                     null
                 }

@@ -79,7 +79,11 @@ class Api {
             } catch (_: Exception) { "" }
             throw IllegalStateException(Logic.friendlyMessage(msg))
         }
-        return JSONObject(text)
+        return try {
+            JSONObject(text)
+        } catch (_: Exception) {
+            throw IllegalStateException(Logic.GENERIC_ERROR)
+        }
     }
 
     private fun get(path: String): JSONObject =

@@ -4,6 +4,14 @@
 
 ### Fixed
 
+- Audit privasi/player: pencarian Mode Dewasa tidak disimpan
+  ke riwayat permanen; host pindah film dewasa menghentikan
+  penonton mode biasa (tidak tertinggal film lama); penonton
+  memilih sumber tidak merebut sync host; sumber gagal otomatis
+  mencoba sumber berikutnya maks 2x; label sumber identik
+  bernomor; token tamu MovieBox kedaluwarsa login ulang sekali;
+  respons server non-JSON jadi pesan ramah; subtitle .ass
+  dikenali; ekstensi stream berquery dibaca benar.
 - Audit lifecycle/race: loop anchor/ping player tidak lagi
   menumpuk tiap film diputar; sambung ulang room satu jadwal
   (tidak dobel join/toast); hasil muat katalog/pencarian/

@@ -304,6 +304,20 @@ class LogicTest {
         assertEquals("exit-app", Logic.backAction("join", false))
     }
 
+    @Test fun privasiPencarianDewasaDanLabelSumber() {
+        assertFalse(Logic.shouldSaveSearchHistory(adultMode = true))
+        assertTrue(Logic.shouldSaveSearchHistory(adultMode = false))
+        assertEquals("mpd", Logic.streamExt("https://x/y.mpd?sig=abc", ""))
+        assertEquals("m3u8", Logic.streamExt("https://x/y", ".m3u8"))
+        val a = PlaySource("https://x/a.mpd", "Indonesian Dub", 720, "", "mpd", "browser")
+        val b = PlaySource("https://x/b.mpd", "Indonesian Dub", 720, "", "mpd", "browser")
+        val c = PlaySource("https://x/c.mp4", "Original Audio", 480, "", "mp4", "browser")
+        assertEquals(
+            listOf("Dub Indonesia · 720p (1)", "Dub Indonesia · 720p (2)", "Original Audio · 480p"),
+            Logic.sourceButtonLabels(listOf(a, b, c)),
+        )
+    }
+
     @Test fun subtitleIndonesiaPertama() {
         val caps = Logic.sortCaptions(
             listOf(Caption("English", "https://x/en.srt"), Caption("Bahasa Indonesia", "https://x/id.srt")),

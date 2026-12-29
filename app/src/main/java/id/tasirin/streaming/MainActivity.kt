@@ -118,6 +118,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var playerDetailBox: View? = null
     private var playerMenuBox: View? = null
     private var nowQualityLabel = String()
+    private var nowDetail: Api.Detail? = null
+    private var nowEpisode: Episode? = null
+    private var nowSources: List<PlaySource> = emptyList()
+    private var nowSourceIndex = 0
+    private var playerErrorFallbacks = 0
     private var currentStreamUrl = ""
     private var currentCaptions: List<Caption> = emptyList()
     private var captionIndex = 0 // -1 = mati
@@ -635,12 +640,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         fun doSearch() {
             query = inputBox.text.toString().trim()
             if (query.isEmpty()) return
-            val hist = (prefs.getString("searchHistory", "") ?: "")
-                .lines().filter { it.isNotBlank() && it != query }
-            prefs.edit().putString(
-                "searchHistory",
-                (listOf(query) + hist).take(20).joinToString("\n"),
-            ).apply()
+            if (Logic.shouldSaveSearchHistory(adultMode)) {
+                val hist = (prefs.getString("searchHistory", "") ?: "")
+                    .lines().filter { it.isNotBlank() && it != query }
+                prefs.edit().putString(
+                    "searchHistory",
+                    (listOf(query) + hist).take(20).joinToString("\n"),
+                ).apply()
+            }
             historyBox.removeAllViews()
             page = 1
             ended = false
@@ -1384,7 +1391,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         val url = api.absolute(poster)
         val headers = LazyHeaders.Builder()
-            .addHeader("x-room-token", api.roomToken)
+        if (api.roomToken.isNotEmpty()) {
+            headers.addHeader("x-room-token", api.roomToken)
+        }
+        if (api.posterToken.isNotEmpty()) {
+            headers.addHeader("x-poster-token", api.posterToken)
+        }
         if (adultMode) headers.addHeader("Cookie", "csweb-adult-mode=1")
         val glideUrl = GlideUrl(url, headers.build())
         Glide.with(view).load(glideUrl).centerCrop().into(view)
@@ -1442,7 +1454,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     if (first == null) {
                         toast("Sumber kosong untuk judul ini.")
                     } else {
-                        playSource(detail, ep, first, captions)
+                        playerErrorFallbacks = 0
+                        playSource(detail, ep, first, captions, sorted)
                     }
                 }
             } catch (e: Api.RoomGateException) {
@@ -1621,11 +1634,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         } else "",
                 )
                 var first: Button? = null
-                for (source in finalSources.take(30)) {
-                    val btn = button(Logic.sourceLabel(source))
+                val shown = finalSources.take(30)
+                val labels = Logic.sourceButtonLabels(shown)
+                for ((index, source) in shown.withIndex()) {
+                    val btn = button(labels[index])
                     btn.gravity = Gravity.START or Gravity.CENTER_VERTICAL
                     btn.setOnClickListener {
-                        playSource(detail, ep, source, finalCaptions)
+                        playerErrorFallbacks = 0
+                        playSource(detail, ep, source, finalCaptions, shown)
                     }
                     box.addView(
                         btn,
@@ -1644,8 +1660,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     // ---------- player + sync ----------
 
     private fun playSource(
-        detail: Api.Detail, ep: Episode, source: PlaySource, captions: List<Caption>,
+        detail: Api.Detail, ep: Episode, source: PlaySource,
+        captions: List<Caption>,
+        sources: List<PlaySource> = listOf(source),
     ) {
+        nowDetail = detail
+        nowEpisode = ep
+        nowSources = sources
+        nowSourceIndex = sources.indexOf(source).coerceAtLeast(0)
         recordHistory(detail.item)
         nowAdult = Logic.isAdultItem(detail.item)
         nowDetailText = listOf(
@@ -1674,8 +1696,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         positionSec = 0.0,
                         playing = true,
                     )
-                    // Siarkan ke room: penonton website/aplikasi ikut.
-                    api.sendSync(
+                    // Siarkan ke room hanya bila host: penonton
+                    // yang memilih sumber sendiri tidak merebut sync.
+                    if (api.isHost) api.sendSync(
                         "url",
                         JSONObject()
                             .put("url", streamPath)
@@ -1729,8 +1752,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 Uri.parse(api.absolute(caption.url)),
             )
                 .setMimeType(
-                    if (caption.url.contains(".vtt")) MimeTypes.TEXT_VTT
-                    else MimeTypes.APPLICATION_SUBRIP,
+                    when {
+                        caption.url.contains(".vtt") -> MimeTypes.TEXT_VTT
+                        caption.url.contains(".ass") ||
+                            caption.url.contains(".ssa") -> MimeTypes.TEXT_SSA
+                        else -> MimeTypes.APPLICATION_SUBRIP
+                    },
                 )
                 .setLanguage(caption.lang)
                 .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
@@ -2023,7 +2050,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                toast("Film tidak bisa diputar. Coba sumber lain.")
+                val detail = nowDetail
+                val ep = nowEpisode
+                val next = nowSources.getOrNull(nowSourceIndex + 1)
+                if (detail != null && ep != null && next != null &&
+                    playerErrorFallbacks < 2
+                ) {
+                    playerErrorFallbacks++
+                    toast("Sumber gagal, mencoba sumber berikutnya…")
+                    playSource(detail, ep, next, currentCaptions, nowSources)
+                } else {
+                    toast("Film tidak bisa diputar. Coba sumber lain.")
+                }
             }
         })
         pv.setControllerVisibilityListener(
@@ -2338,10 +2376,20 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val url = state.optString("url")
         if (url.isEmpty()) return
         val metaAdult = state.optJSONObject("meta")?.optBoolean("adult") == true
-        if (metaAdult && !adultMode) return
+        if (metaAdult && !adultMode) {
+            // Host pindah film dewasa: penonton mode biasa berhenti,
+            // tidak tertinggal memutar film lama tanpa sync.
+            if (player != null) {
+                exitFullscreen()
+                releasePlayer()
+                showCatalog()
+                toast("Host memutar konten Mode Dewasa.")
+            }
+            return
+        }
         nowAdult = metaAdult
         val meta = state.optJSONObject("meta")
-        val ext = meta?.optString("ext") ?: url.substringAfterLast(".", "")
+        val ext = Logic.streamExt(url, meta?.optString("ext") ?: "")
         val title = state.optString("title", "Film room")
         val serverTime = state.optLong("serverTime", System.currentTimeMillis())
         var position = state.optDouble("position", 0.0)
