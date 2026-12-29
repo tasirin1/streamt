@@ -891,6 +891,15 @@ object Logic {
      * oleh anchor host tiap 5 detik; film BARU dari host (url)
      * dan stop tetap diikuti supaya room tetap bersama.
      */
+    /**
+     * Keadaan putar yang disiarkan host = niat putar
+     * (playWhenReady), bukan isPlaying: anchor 5 detik saat
+     * host buffering dulu menyiarkan playing=false dan
+     * mem-pause seluruh penonton, membatalkan perbaikan
+     * onPlayWhenReadyChanged.
+     */
+    fun syncPlaying(playWhenReady: Boolean): Boolean = playWhenReady
+
     fun shouldApplySync(action: String, followingRoom: Boolean): Boolean =
         followingRoom || action == "url" || action == "stop"
 

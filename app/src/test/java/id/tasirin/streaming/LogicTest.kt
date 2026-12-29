@@ -730,4 +730,10 @@ class LogicTest {
             Logic.orderCatalog(merged, adultMode = true).size,
         )
     }
+
+    @Test fun anchorHostBufferingTidakMempausePenonton() {
+        // Niat putar tetap disiarkan walau sedang buffering.
+        assertTrue(Logic.syncPlaying(playWhenReady = true))
+        assertFalse(Logic.syncPlaying(playWhenReady = false))
+    }
 }

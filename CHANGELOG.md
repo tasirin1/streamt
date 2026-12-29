@@ -72,6 +72,11 @@
   tombol Layar penuh/Keluar penuh di kontrol player; chat
   emoji di batas 500 tidak terbelah.
 
+- Audit loop putaran 6 (player): anchor host 5 detik kini
+  menyiarkan niat putar (playWhenReady), bukan isPlaying —
+  host yang buffering tidak lagi mem-pause seluruh penonton
+  lewat anchor.
+
 - Pagination Mode Dewasa menggabung halaman dari daftar
   mentah (bukan urutan tampil yang sudah diacak thumbnail
   lebar) dan fokus D-pad dipulihkan sesudah daftar

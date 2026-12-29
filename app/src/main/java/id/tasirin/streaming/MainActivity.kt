@@ -3299,7 +3299,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                             "anchor",
                             JSONObject()
                                 .put("position", exo.currentPosition / 1000.0)
-                                .put("playing", exo.isPlaying),
+                                .put("playing", Logic.syncPlaying(exo.playWhenReady)),
                         )
                     }
                 }
