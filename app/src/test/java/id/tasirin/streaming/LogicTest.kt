@@ -102,14 +102,14 @@ class LogicTest {
         val original = src("Original Audio")
         val english = src("English Dub")
         // Ada Dub Indonesia: paling atas.
-        assertEquals(dubIndo, Logic.sortSources(
-            listOf(english, original, subIndo, dubIndo)).first())
+        val adaDub = listOf(english, original, subIndo, dubIndo)
+        assertEquals(dubIndo, Logic.sortSources(adaDub).first())
         // Hanya Sub Indonesia (tanpa dub): di atas Original.
-        assertEquals(subIndo, Logic.sortSources(
-            listOf(english, original, subIndo)).first())
+        val hanyaSub = listOf(english, original, subIndo)
+        assertEquals(subIndo, Logic.sortSources(hanyaSub).first())
         // Tidak ada dub/sub Indonesia: Original di atas bahasa lain.
-        assertEquals(original, Logic.sortSources(
-            listOf(english, original)).first())
+        val tanpaIndo = listOf(english, original)
+        assertEquals(original, Logic.sortSources(tanpaIndo).first())
         // Tidak ada Original juga: bahasa lain tetap terpilih.
         assertEquals(english, Logic.sortSources(listOf(english)).first())
     }
