@@ -129,10 +129,30 @@ object Logic {
         if (itemCount > 0) null else error
 
     /** Error lama dibersihkan begitu sambung lagi berhasil. */
-    fun statusAfterRejoin(current: String, itemCount: Int): String =
+    fun statusAfterRejoin(
+        current: String, itemCount: Int,
+        adultMode: Boolean = false, section: String = "",
+    ): String =
         if (current == NETWORK_ERROR || current == GENERIC_ERROR) {
-            if (itemCount > 0) "$itemCount judul · MVB/MVW" else ""
+            if (itemCount > 0) {
+                catalogStatusLabel(itemCount, adultMode, section)
+            } else ""
         } else current
+
+    /**
+     * Hasil halaman berikut: sebagian provider gagal tapi ada
+     * judul baru = halaman maju TAPI wajib ditandai + bisa
+     * dicoba lagi halaman yang sama; dulu halaman provider
+     * gagal terlewat diam-diam selamanya.
+     */
+    fun paginationOutcome(
+        beforeCount: Int, afterCount: Int, hadError: Boolean,
+    ): String = when {
+        afterCount > beforeCount && hadError -> "advance-partial"
+        afterCount > beforeCount -> "advance"
+        hadError -> "retry"
+        else -> "ended"
+    }
 
     fun wsUrl(): String =
         SERVER_BASE.replaceFirst("https://", "wss://") + "/ws"

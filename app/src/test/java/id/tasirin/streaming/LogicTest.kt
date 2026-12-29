@@ -539,6 +539,25 @@ class LogicTest {
         assertFalse(Logic.isServerUrl(Logic.SERVER_BASE + ".evil.example/x"))
     }
 
+    @Test fun paginationSebagianProviderGagalTidakTerlewat() {
+        assertEquals("advance", Logic.paginationOutcome(10, 20, false))
+        assertEquals(
+            "advance-partial", Logic.paginationOutcome(10, 15, true),
+        )
+        assertEquals("retry", Logic.paginationOutcome(10, 10, true))
+        assertEquals("ended", Logic.paginationOutcome(10, 10, false))
+        // Label sesudah rejoin mengikuti mode/kategori, bukan
+        // selalu MVB/MVW.
+        assertEquals(
+            "20 judul · MVB",
+            Logic.statusAfterRejoin(Logic.NETWORK_ERROR, 20, false, "genre:1"),
+        )
+        assertTrue(
+            Logic.statusAfterRejoin(Logic.NETWORK_ERROR, 20, true)
+                .contains("Mode Dewasa"),
+        )
+    }
+
     @Test fun subtitleOpaqueBawaEkstensiDanPilihanDipertahankan() {
         // URL opaque proksi tanpa ekstensi: ext asal menentukan
         // MIME, WebVTT tidak ditebak SubRip.

@@ -92,6 +92,14 @@
   auto-next, dan anchor host; menu subtitle tidak menerapkan
   pilihan ke film yang sudah berganti dan modal layar lama
   ditutup saat pindah layar.
+- Race kategori dewasa section-vs-pencarian dihilangkan
+  (fetch snapshot section/mode/query; kategori kata kunci
+  deterministik section-lalu-pencarian tanpa peduli timing
+  daftar section); pagination sebagian provider gagal
+  ditandai "sebagian sumber gagal" + tombol coba lagi
+  halaman yang sama di katalog/pencarian; label status
+  load-more/restore/rejoin jujur per kategori/mode; chip
+  async tidak merampas fokus D-pad dan dijaga instance layar.
 
 ## [0.1.9] - 2026-12-29
 
