@@ -77,4 +77,9 @@ dependencies {
     implementation("com.github.bumptech.glide:glide:4.16.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
+    // OSV-Scanner: guava transitif 32.1.3-android kena
+    // GHSA-xxph-c9ww-hj94 (High), paksa versi perbaikan.
+    constraints {
+        implementation("com.google.guava:guava:33.7.2-android")
+    }
 }

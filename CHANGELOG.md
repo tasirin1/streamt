@@ -80,6 +80,9 @@
   film lama) dan panel chat lama tidak melayang di atas
   layar gabung room berikut.
 
+- Dependensi guava transitif dipaksa ke 33.7.2-android
+  (temuan OSV-Scanner GHSA-xxph-c9ww-hj94, High).
+
 - Tools audit Kotlin di CI: detekt 1.23.7, ktlint 1.3.1,
   Android Lint, dan Kover coverage (job audit, laporan
   artifact; temuan lama masuk baseline).
