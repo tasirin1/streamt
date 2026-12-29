@@ -206,6 +206,15 @@ object Logic {
         }
     }
 
+    /**
+     * Data MovieBox perangkat null = semua host gagal
+     * (jaringan/wilayah/token), bukan katalog kosong: lempar
+     * error supaya UI menampilkan Coba lagi, bukan "tidak ada
+     * hasil" + pagination berhenti selamanya.
+     */
+    fun <T> requireMobileData(data: T?): T =
+        data ?: throw IOException(NETWORK_ERROR)
+
     /** Gagal jaringan (timeout, DNS, koneksi ditolak, TLS). */
     fun isNetworkFailure(t: Throwable?): Boolean {
         var cur: Throwable? = t

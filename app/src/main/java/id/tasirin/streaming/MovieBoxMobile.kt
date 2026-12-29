@@ -307,10 +307,10 @@ class MovieBoxMobile(private val http: OkHttpClient) {
             .put("perPage", 50)
             .put("keyword", query.take(100))
             .toString()
-        val data = request(
+        val data = Logic.requireMobileData(request(
             "/wefeed-mobile-bff/subject-api/search/v2",
             "POST", body, adult = true,
-        )
+        ))
         return adultItems(deepSubjects(data), provider)
     }
 
@@ -370,10 +370,20 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         val items = adultItems(raw, provider).toMutableList()
         if (p == 1 || items.size < 24) {
             val seen = items.map { it.id }.toHashSet()
+            var supplementError: Exception? = null
             for (q in listOf("hentai", "vivamax", "ullu", "erotic")) {
-                for (item in adultSearch(q, p, provider)) {
-                    if (seen.add(item.id)) items.add(item)
+                try {
+                    for (item in adultSearch(q, p, provider)) {
+                        if (seen.add(item.id)) items.add(item)
+                    }
+                } catch (e: Exception) {
+                    supplementError = e
                 }
+            }
+            // Etalase gagal dan semua pelengkap gagal: error
+            // jaringan, bukan katalog kosong tanpa Coba lagi.
+            if (items.isEmpty() && supplementError != null) {
+                throw supplementError
             }
         }
         return items

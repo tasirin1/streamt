@@ -696,4 +696,15 @@ class LogicTest {
         // Muat lebih baru di layar sama: buang yang lama.
         assertFalse(Logic.shouldApplyAsync(3, 3, 7, 8))
     }
+
+    @Test fun dataMobileNullAdalahErrorBukanKosong() {
+        assertEquals("isi", Logic.requireMobileData("isi"))
+        var thrown = false
+        try {
+            Logic.requireMobileData<String>(null)
+        } catch (e: java.io.IOException) {
+            thrown = true
+        }
+        assertTrue(thrown)
+    }
 }

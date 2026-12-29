@@ -72,6 +72,11 @@
   tombol Layar penuh/Keluar penuh di kontrol player; chat
   emoji di batas 500 tidak terbelah.
 
+- Katalog/pencarian dewasa MovieBox dari perangkat yang
+  gagal total (jaringan/wilayah/token) kini error + tombol
+  Coba lagi, bukan "tidak ada hasil" yang menghentikan
+  pagination diam-diam.
+
 - Audit loop putaran 5 (katalog/detail): hasil async layar
   lama tidak lagi menimpa layar baru — detail yang selesai
   sesudah pengguna pindah ke pencarian tidak membuka di
