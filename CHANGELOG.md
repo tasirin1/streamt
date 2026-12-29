@@ -72,6 +72,16 @@
   tombol Layar penuh/Keluar penuh di kontrol player; chat
   emoji di batas 500 tidak terbelah.
 
+- Audit loop putaran 4 (verifikasi sudut berbeda): kunci
+  tanda tangan stabil tidak pernah masuk run pull_request;
+  clamp resume hanya sekali di awal (seek ke akhir film
+  tidak memutar ulang); followingRoom tidak bocor antar-room
+  dan dijaga di rejoin; film host membatalkan async lokal;
+  pending rejoin dijaga instance layar; sync host saat
+  reconnect diantrekan; join berdeadline + heartbeat ping
+  semua layar + watchdog half-open; seek buffering tidak
+  mem-pause penonton; anchor tidak seek penonton buffering.
+
 ## [0.1.9] - 2026-12-29
 
 ### Changed

@@ -148,6 +148,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var followingRoom = true
     private var playGeneration = 0
     private var appInBackground = false
+    private var resumeClampPending = false
+    private var pendingHostSync: Pair<String, JSONObject>? = null
+    private var heartbeatRunnable: Runnable? = null
     private var lastAnchorAt = 0L
     private var isFullscreen = false
     private var playerTopBar: View? = null
@@ -247,7 +250,36 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         super.onStop()
     }
 
+    /** Ping berkala di semua layar + watchdog half-open. */
+    private fun startHeartbeat() {
+        heartbeatRunnable?.let { main.removeCallbacks(it) }
+        val runnable = object : Runnable {
+            override fun run() {
+                if (manualLeave || roomCode.isEmpty()) return
+                if (api.joined) {
+                    val last = api.lastPongAtMs
+                    if (last > 0 &&
+                        System.currentTimeMillis() - last > 70_000
+                    ) {
+                        api.forceReconnect()
+                    } else {
+                        api.ping()
+                    }
+                }
+                main.postDelayed(this, 25_000)
+            }
+        }
+        heartbeatRunnable = runnable
+        main.postDelayed(runnable, 25_000)
+    }
+
+    private fun stopHeartbeat() {
+        heartbeatRunnable?.let { main.removeCallbacks(it) }
+        heartbeatRunnable = null
+    }
+
     override fun onDestroy() {
+        stopHeartbeat()
         releasePlayer()
         // Hanya keluar room bila pengguna menutup aplikasi;
         // activity dihancurkan sistem (pindah aplikasi/recreate)
@@ -466,6 +498,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 return
             }
             manualLeave = false
+            followingRoom = true
+            pendingAfterRejoin = null
             prefs.edit().putString("name", myName).putString("room", roomCode).apply()
             status.text = "Menghubungkan…"
             retry.visibility = View.GONE
@@ -843,7 +877,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun leaveRoomManual() {
         manualLeave = true
         everJoined = false
+        followingRoom = true
         pendingAfterRejoin = null
+        pendingHostSync = null
+        stopHeartbeat()
         // TV bersama: Mode Dewasa tidak diwariskan pengguna berikut.
         adultSaved = false
         adultSessionConfirmed = false
@@ -1792,7 +1829,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 // Token room mati (server redeploy): sambung ulang
                 // diam-diam lalu ulangi detail, pengguna sudah di room.
                 main.post {
-                    pendingAfterRejoin = { openDetail(item) }
+                    val instance = screenInstance
+                    pendingAfterRejoin = {
+                        if (instance == screenInstance &&
+                            !(Logic.isAdultItem(item) && !adultMode)
+                        ) openDetail(item)
+                    }
                     scheduleRejoin(immediate = true)
                 }
             } catch (e: Exception) {
@@ -1837,7 +1879,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
             } catch (e: Api.RoomGateException) {
                 main.post {
-                    pendingAfterRejoin = { directPlay(item) }
+                    val instance = screenInstance
+                    pendingAfterRejoin = {
+                        if (instance == screenInstance && adultMode) {
+                            directPlay(item)
+                        }
+                    }
                     scheduleRejoin(immediate = true)
                 }
             } catch (e: Exception) {
@@ -1857,10 +1904,25 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         toast("Koneksi room putus, menyambung lagi…")
         main.postDelayed({
             rejoinScheduled = false
+            if (api.joinInFlight) {
+                // Join sedang berjalan: jangan tutup socketnya
+                // dengan join kedua, tunggu hasil join itu.
+                scheduleRejoin()
+                return@postDelayed
+            }
             if (Logic.shouldAutoRejoin(manualLeave, roomCode.isNotEmpty()) &&
                 !api.joined
             ) {
                 api.joinRoom(myName, roomCode, this)
+                // Deadline joined: socket menggantung tanpa
+                // joined/failure tidak boleh macet selamanya.
+                main.postDelayed({
+                    if (!api.joined && api.joinInFlight &&
+                        Logic.shouldAutoRejoin(manualLeave, roomCode.isNotEmpty())
+                    ) {
+                        api.forceReconnect()
+                    }
+                }, 15_000)
             }
         }, delay)
     }
@@ -2200,8 +2262,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             }
           } catch (e: Api.RoomGateException) {
             main.post {
+                val instance = screenInstance
                 pendingAfterRejoin = {
-                    if (screenKind == "detail") loadSources(detail, ep, box)
+                    if (screenKind == "detail" &&
+                        instance == screenInstance
+                    ) loadSources(detail, ep, box)
                 }
                 scheduleRejoin(immediate = true)
                 setStatus("Koneksi room putus, menyambung lagi…")
@@ -2288,6 +2353,29 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     )
                     // Siarkan ke room hanya bila host: penonton
                     // yang memilih sumber sendiri tidak merebut sync.
+                    // Host yang sedang reconnect: url diantrekan dan
+                    // disiarkan sesudah joined, bukan hilang permanen.
+                    if (!api.isHost && !api.joined && everJoined) {
+                        pendingHostSync = "url" to JSONObject()
+                            .put("url", streamPath)
+                            .put("title", "${detail.item.title} ${Logic.episodeLabel(ep)}")
+                            .put("position", startPos)
+                            .put("playing", true)
+                            .put(
+                                "meta",
+                                JSONObject()
+                                    .put("id", detail.item.id)
+                                    .put("detailPath", detail.item.detailPath)
+                                    .put("se", ep.se).put("ep", ep.ep)
+                                    .put("label", Logic.normalizeDubLabel(source.label))
+                                    .put("quality", source.quality)
+                                    .put("ext", source.ext)
+                                    .put("captionUrl", caption?.url ?: "")
+                                    .put("captionLang", caption?.lang ?: "")
+                                    .put("adult", Logic.isAdultItem(detail.item))
+                                    .put("provider", source.provider),
+                            )
+                    }
                     if (api.isHost) api.sendSync(
                         "url",
                         JSONObject()
@@ -2363,6 +2451,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     ) {
         nowTitle = title
         currentStreamUrl = url
+        resumeClampPending = positionSec > 0
         screenKind = "player"
         // Film langsung landscape (HP sensorLandscape, TV landscape).
         applyOrientation("player")
@@ -2697,17 +2786,20 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                         "seek",
                         JSONObject()
                             .put("position", newPosition.positionMs / 1000.0)
-                            .put("playing", exo.isPlaying),
+                            .put("playing", exo.playWhenReady),
                     )
                 }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (exo !== player) return
-                if (playbackState == Player.STATE_READY) {
-                    // Resume melewati durasi versi ini (dub/sumber
-                    // lebih pendek): mulai dari awal, bukan langsung
-                    // selesai/auto-next.
+                if (playbackState == Player.STATE_READY &&
+                    resumeClampPending
+                ) {
+                    // Hanya resume awal sekali: seek manual ke 15
+                    // detik terakhir / buffering dekat akhir tidak
+                    // boleh memutar ulang film dari awal.
+                    resumeClampPending = false
                     val durSec = exo.duration / 1000.0
                     val posSec = exo.currentPosition / 1000.0
                     if (durSec > 0 && posSec > durSec - 15) {
@@ -2959,6 +3051,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         cancelAutoNext()
+        if (!keepView) wasPlayingBeforeBackground = false
         saveResumePosition()
         anchorRunnable?.let { main.removeCallbacks(it) }
         anchorRunnable = null
@@ -3068,6 +3161,13 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 }
             }
             rejoinAttempts = 0
+            startHeartbeat()
+            if (api.isHost) {
+                pendingHostSync?.let { (action, payload) ->
+                    api.sendSync(action, payload)
+                }
+                pendingHostSync = null
+            }
             saveSession(screenKind)
             val state = json.optJSONObject("state")
             if (everJoined && screenKind != "join") {
@@ -3086,7 +3186,8 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 // Film room dilanjutkan hanya bila pengguna
                 // memang sedang di player; yang sedang jelajah
                 // katalog tidak diseret masuk film tiap reconnect.
-                if (screenKind == "player" && state != null &&
+                if (screenKind == "player" && followingRoom &&
+                    state != null &&
                     state.optString("url").isNotEmpty() &&
                     Logic.shouldApplyRejoinState(api.isHost, player != null)
                 ) {
@@ -3095,6 +3196,8 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 return@post
             }
             everJoined = true
+            followingRoom = true
+            pendingAfterRejoin = null
             toast("Masuk room $roomCode (${members.size} orang)")
             val restore = restoreScreen
             val detailItem = restoreDetail
@@ -3242,6 +3345,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         val absolute = api.absolute(url)
         val exo = player
         if (exo == null || currentStreamUrl != absolute) {
+            // Film host membatalkan async lokal yang sedang jalan:
+            // hasil lama tidak menimpa film host.
+            playGeneration++
+            detailGeneration++
+            sourcesGeneration++
             // Film dari host bukan pilihan lokal: detail/sumber
             // film lama dibersihkan supaya fallback error tidak
             // memutar judul lama merebut sync.
@@ -3258,7 +3366,9 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         } else {
             applyingRemote = true
             val currentSec = exo.currentPosition / 1000.0
-            if (abs(currentSec - position) > 2.5) {
+            if (abs(currentSec - position) > 2.5 &&
+                exo.playbackState != Player.STATE_BUFFERING
+            ) {
                 exo.seekTo((position * 1000).toLong())
             }
             exo.playWhenReady = playing

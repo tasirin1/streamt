@@ -248,6 +248,10 @@ class Api {
     @Volatile var hostId: String = ""
     /** Offset jam server (ms) dari pong/joined, buat drift sync. */
     @Volatile var serverOffsetMs: Long = 0
+    @Volatile var joinInFlight: Boolean = false
+        private set
+    @Volatile var lastPongAtMs: Long = 0
+        private set
     private var ws: WebSocket? = null
     @Volatile private var joinGeneration = 0
 
@@ -257,6 +261,7 @@ class Api {
         // Identitas lama tidak dipakai selama sambung ulang:
         // isHost basi bisa menyiarkan sync sebelum joined.
         joined = false
+        joinInFlight = true
         myId = ""
         hostId = ""
         // Origin sama dengan host tujuan: server menerima origin itu
@@ -286,6 +291,7 @@ class Api {
                 val m = try { JSONObject(text) } catch (_: Exception) { return }
                 when (m.optString("type")) {
                     "pong" -> {
+                        lastPongAtMs = System.currentTimeMillis()
                         val serverTime = m.optLong("serverTime", 0)
                         val t0 = m.optLong("t0", 0)
                         if (serverTime > 0 && t0 > 0) {
@@ -296,6 +302,8 @@ class Api {
                     }
                     "joined" -> {
                         joinedOnce = true
+                        joinInFlight = false
+                        lastPongAtMs = System.currentTimeMillis()
                         val joinedServerTime = m.optLong("serverTime", 0)
                         if (joinedServerTime > 0) {
                             serverOffsetMs =
@@ -341,6 +349,7 @@ class Api {
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (generation != joinGeneration) return
+                joinInFlight = false
                 if (joinedOnce) {
                     // Sudah pernah masuk room: ini putus koneksi,
                     // bukan gagal gabung. UI menyambung ulang.
@@ -353,6 +362,7 @@ class Api {
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 if (generation != joinGeneration) return
+                joinInFlight = false
                 joined = false
                 if (joinedOnce) {
                     listener.onClosed()
@@ -394,8 +404,14 @@ class Api {
         )
     }
 
+    /** Tutup socket half-open supaya jalur reconnect jalan. */
+    fun forceReconnect() {
+        ws?.close(1001, null)
+    }
+
     fun leaveRoom() {
         joinGeneration++
+        joinInFlight = false
         ws?.close(1000, null)
         ws = null
         joined = false
