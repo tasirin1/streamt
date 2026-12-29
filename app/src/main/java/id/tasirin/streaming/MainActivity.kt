@@ -3845,7 +3845,8 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
  * 16:9 dari lebar nyata kartu, sama website aspect-ratio 16/9.
  * Mode poster film tinggi tetap dari layoutParams.
  */
-class WideThumbView(context: Context) : ImageView(context) {
+class WideThumbView(context: Context) :
+    androidx.appcompat.widget.AppCompatImageView(context) {
     var wide: Boolean = false
         set(value) {
             if (field != value) {

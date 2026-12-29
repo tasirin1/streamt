@@ -21,6 +21,18 @@ ktlint {
     android.set(true)
     baseline.set(file("$rootDir/config/ktlint/baseline.xml"))
 }
+
+// Gerbang coverage: logika murni teruji, UI Android tidak;
+// batas total konservatif supaya penurunan besar tertangkap.
+kover {
+    reports {
+        verify {
+            rule {
+                minBound(5)
+            }
+        }
+    }
+}
 android {
     namespace = "id.tasirin.streaming"
     compileSdk = 34

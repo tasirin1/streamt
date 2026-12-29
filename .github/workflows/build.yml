@@ -13,6 +13,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -63,6 +64,7 @@ jobs:
           if-no-files-found: error
   audit:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -74,10 +76,12 @@ jobs:
           gradle-version: "8.9"
       # detekt + ktlint + Android Lint + unit test/coverage:
       # temuan lama di baseline ter-commit, temuan baru merah.
+      # Unit test dijalankan di job ini juga: laporan Kover
+      # tanpa tes berjalan selalu 0% dan tidak berarti.
       - name: Audit Kotlin (detekt, ktlint, lint, coverage)
         run: |
-          gradle detekt ktlintCheck lintDebug koverXmlReport \
-            --continue --stacktrace
+          gradle detekt ktlintCheck lintDebug testDebugUnitTest \
+            koverXmlReport koverVerify --continue --stacktrace
       # Baseline ktlint berbasis nomor baris: edit kode menggeser
       # baris dan temuan lama muncul lagi. Baseline segar dibuat
       # SESUDAH cek (gerbang tidak dilemahkan) dan diunggah supaya
@@ -99,8 +103,10 @@ jobs:
           if-no-files-found: ignore
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    # Rilis hanya bila build DAN audit hijau di tag yang sama.
+    needs: [build, audit]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:

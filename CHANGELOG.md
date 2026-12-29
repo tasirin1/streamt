@@ -4,6 +4,16 @@
 
 ### Fixed
 
+- Audit loop putaran 10 (workflow/tools/baseline/rilis):
+  job rilis tag kini menunggu build DAN audit hijau (dulu
+  audit merah tetap bisa rilis); job audit menjalankan unit
+  test sebelum Kover (laporan coverage dulu selalu 0% karena
+  tes hanya jalan di job build) + gerbang `koverVerify`;
+  semua job ber-timeout; baseline lint menyusut 35→29
+  (warna tak terpakai dibuang, label dari `@string/app_name`,
+  `dataExtractionRules` tanpa backup/transfer, thumbnail
+  AppCompat); Dependabot mingguan gradle+actions sebagai PR
+  (tanpa auto-merge, PR tidak menerima kunci stabil).
 - Audit loop putaran 9 (performa/STB + sisa Rendah):
   `mergeCatalog` kini indeks hash O(n) dengan semantik dedupe
   sama (dulu O(n²) + regex judul dikompilasi ulang per

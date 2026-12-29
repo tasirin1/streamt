@@ -23,16 +23,6 @@
             column="20"/>
     </issue>
 
-    <issue
-        id="AppCompatCustomView"
-        message="This custom view should extend `androidx.appcompat.widget.AppCompatImageView` instead"
-        errorLine1="class WideThumbView(context: Context) : ImageView(context) {"
-        errorLine2="                                        ~~~~~~~~~">
-        <location
-            file="src/main/java/id/tasirin/streaming/MainActivity.kt"
-            line="3794"
-            column="41"/>
-    </issue>
 
     <issue
         id="GradleDependency"
@@ -166,16 +156,6 @@
             column="21"/>
     </issue>
 
-    <issue
-        id="DataExtractionRules"
-        message="The attribute `android:allowBackup` is deprecated from Android 12 and higher and may be removed in future versions. Consider adding the attribute `android:dataExtractionRules` specifying an `@xml` resource which configures cloud backups and device transfers on Android 12 and higher."
-        errorLine1="        android:allowBackup=&quot;false&quot;>"
-        errorLine2="                             ~~~~~">
-        <location
-            file="src/main/AndroidManifest.xml"
-            line="13"
-            column="30"/>
-    </issue>
 
     <issue
         id="NotifyDataSetChanged"
@@ -188,49 +168,9 @@
             column="17"/>
     </issue>
 
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.surface` appears to be unused"
-        errorLine1="    &lt;color name=&quot;surface&quot;>#1A1E26&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/colors.xml"
-            line="4"
-            column="12"/>
-    </issue>
 
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.surface2` appears to be unused"
-        errorLine1="    &lt;color name=&quot;surface2&quot;>#232936&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/colors.xml"
-            line="5"
-            column="12"/>
-    </issue>
 
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.accent2` appears to be unused"
-        errorLine1="    &lt;color name=&quot;accent2&quot;>#2E7D5B&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/colors.xml"
-            line="9"
-            column="12"/>
-    </issue>
 
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.app_name` appears to be unused"
-        errorLine1="&lt;resources>&lt;string name=&quot;app_name&quot;>Tasirin Streaming&lt;/string>&lt;/resources>"
-        errorLine2="                   ~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="2"
-            column="20"/>
-    </issue>
 
     <issue
         id="SetTextI18n"
