@@ -30,19 +30,30 @@ jobs:
         run: |
           cat > /tmp/locking.init.gradle <<'INIT'
           allprojects {
-              dependencyLocking { lockAllConfigurations() }
+              configurations.matching {
+                  it.name.endsWith("RuntimeClasspath")
+              }.all {
+                  resolutionStrategy.activateDependencyLocking()
+              }
           }
           INIT
           gradle :app:dependencies --write-locks \
             -I /tmp/locking.init.gradle --stacktrace
           test -s app/gradle.lockfile
-      - name: Pindai CVE dependensi
+      - name: Pindai CVE dependensi (tabel di log)
+        id: osv
+        continue-on-error: true
+        uses: google/osv-scanner-action/osv-scanner-action@v2.3.8
+        with:
+          scan-args: |-
+            --lockfile=app/gradle.lockfile
+      - name: Pindai CVE dependensi (SARIF)
         uses: google/osv-scanner-action/osv-scanner-action@v2.3.8
         with:
           scan-args: |-
             --lockfile=app/gradle.lockfile
             --format=sarif
-            --output=results.sarif
+            --output-file=results.sarif
       - name: Unggah SARIF ke code scanning
         if: always()
         uses: github/codeql-action/upload-sarif@v4

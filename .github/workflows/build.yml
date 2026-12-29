@@ -76,15 +76,8 @@ jobs:
       # temuan lama di baseline ter-commit, temuan baru merah.
       - name: Audit Kotlin (detekt, ktlint, lint, coverage)
         run: |
-          gradle detektBaseline ktlintGenerateBaseline lintDebug \
-            koverXmlReport --continue --stacktrace || true
-          echo "===BASELINE-DETEKT==="
-          cat config/detekt/baseline.xml || true
-          echo "===BASELINE-KTLINT==="
-          cat config/ktlint/baseline.xml || true
-          echo "===BASELINE-LINT==="
-          cat app/lint-baseline.xml || true
-          echo "===BASELINE-SELESAI==="
+          gradle detekt ktlintCheck lintDebug koverXmlReport \
+            --continue --stacktrace
       - name: Unggah laporan audit
         if: always()
         uses: actions/upload-artifact@v7

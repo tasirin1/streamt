@@ -1,0 +1,211 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues></ManuallySuppressedIssues>
+  <CurrentIssues>
+    <ID>ComplexCondition:MainActivity.kt$MainActivity$restore &amp;&amp; cachedCatalogItems.isNotEmpty() &amp;&amp; cachedCatalogSection == currentSection &amp;&amp; cachedCatalogAdult == adultMode</ID>
+    <ID>ComplexCondition:MainActivity.kt$MainActivity$screenKind == "player" &amp;&amp; followingRoom &amp;&amp; state != null &amp;&amp; state.optString("url").isNotEmpty() &amp;&amp; Logic.shouldApplyRejoinState(api.isHost, player != null)</ID>
+    <ID>ComplexCondition:MainActivity.kt$MainActivity.&lt;no name provided&gt;$detail != null &amp;&amp; ep != null &amp;&amp; next != null &amp;&amp; playerErrorFallbacks &lt; 2</ID>
+    <ID>ComplexCondition:MovieBoxMobile.kt$MovieBoxMobile$!(se == 0 &amp;&amp; ep == 0) &amp;&amp; code !in codes &amp;&amp; code != 0</ID>
+    <ID>ComplexCondition:MovieBoxMobile.kt$MovieBoxMobile$authRetry &amp;&amp; usedBearer.isNotEmpty() &amp;&amp; (resp.code == 401 || resp.code == 403 || message.contains("token", true) || message.contains("unauthorized", true))</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun onJoined(json: JSONObject)</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun applyRemoteState(state: JSONObject)</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun loadSources(detail: Api.Detail, ep: Episode, box: LinearLayout)</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun playNextEpisodeNow()</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun playSource( detail: Api.Detail, ep: Episode, source: PlaySource, captions: List&lt;Caption&gt;, sources: List&lt;PlaySource&gt; = listOf(source), )</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun showCatalog(restore: Boolean = false)</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun showDetail(detail: Api.Detail)</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun showHistory()</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun showJoin()</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun showSearch()</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun showSettings()</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun startPlayer( url: String, title: String, ext: String, positionSec: Double, playing: Boolean, )</ID>
+    <ID>CyclomaticComplexMethod:MovieBoxMobile.kt$MovieBoxMobile$fun adultCatalog( page: Int, provider: String = "moviebox", ): List&lt;CatalogItem&gt;</ID>
+    <ID>CyclomaticComplexMethod:MovieBoxMobile.kt$MovieBoxMobile$fun sources( detailId: String, dubs: List&lt;Dub&gt;, se: Int, ep: Int, adult: Boolean = false, provider: String = "moviebox", ): Pair&lt;List&lt;PlaySource&gt;, List&lt;Caption&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
+    <ID>LargeClass:LogicTest.kt$LogicTest</ID>
+    <ID>LargeClass:MainActivity.kt$MainActivity : AppCompatActivityRoomListener</ID>
+    <ID>LongMethod:Api.kt$Api.&lt;no name provided&gt;$override fun onMessage(webSocket: WebSocket, text: String)</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$fun doSearch()</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$fun loadFirst()</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$fun loadMore(retryPage: Int? = null)</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$override fun onJoined(json: JSONObject)</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$private fun applyRemoteState(state: JSONObject)</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$private fun playSource( detail: Api.Detail, ep: Episode, source: PlaySource, captions: List&lt;Caption&gt;, sources: List&lt;PlaySource&gt; = listOf(source), )</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$private fun showCatalog(restore: Boolean = false)</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$private fun showDetail(detail: Api.Detail)</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$private fun showHistory()</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$private fun showJoin()</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$private fun showSearch()</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$private fun showSettings()</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$private fun startPlayer( url: String, title: String, ext: String, positionSec: Double, playing: Boolean, )</ID>
+    <ID>LongMethod:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
+    <ID>LongParameterList:Logic.kt$Logic$( titleA: String, yearA: String, titleB: String, yearB: String, typeA: String = "", typeB: String = "", )</ID>
+    <ID>LongParameterList:MovieBoxMobile.kt$MovieBoxMobile$( detailId: String, dubs: List&lt;Dub&gt;, se: Int, ep: Int, adult: Boolean = false, provider: String = "moviebox", )</ID>
+    <ID>LoopWithTooManyJumpStatements:MovieBoxMobile.kt$MovieBoxMobile$for</ID>
+    <ID>MagicNumber:Api.kt$Api$1000</ID>
+    <ID>MagicNumber:Api.kt$Api$1001</ID>
+    <ID>MagicNumber:Api.kt$Api$60</ID>
+    <ID>MagicNumber:Api.kt$Api$8</ID>
+    <ID>MagicNumber:Logic.kt$Logic$10.0</ID>
+    <ID>MagicNumber:Logic.kt$Logic$1000.0</ID>
+    <ID>MagicNumber:Logic.kt$Logic$1000L</ID>
+    <ID>MagicNumber:Logic.kt$Logic$12</ID>
+    <ID>MagicNumber:Logic.kt$Logic$14</ID>
+    <ID>MagicNumber:Logic.kt$Logic$15.0</ID>
+    <ID>MagicNumber:Logic.kt$Logic$15_000L</ID>
+    <ID>MagicNumber:Logic.kt$Logic$16</ID>
+    <ID>MagicNumber:Logic.kt$Logic$200</ID>
+    <ID>MagicNumber:Logic.kt$Logic$3</ID>
+    <ID>MagicNumber:Logic.kt$Logic$30</ID>
+    <ID>MagicNumber:Logic.kt$Logic$30000L</ID>
+    <ID>MagicNumber:Logic.kt$Logic$32</ID>
+    <ID>MagicNumber:Logic.kt$Logic$3600</ID>
+    <ID>MagicNumber:Logic.kt$Logic$4</ID>
+    <ID>MagicNumber:Logic.kt$Logic$401</ID>
+    <ID>MagicNumber:Logic.kt$Logic$48</ID>
+    <ID>MagicNumber:Logic.kt$Logic$5</ID>
+    <ID>MagicNumber:Logic.kt$Logic$500</ID>
+    <ID>MagicNumber:Logic.kt$Logic$502</ID>
+    <ID>MagicNumber:Logic.kt$Logic$503</ID>
+    <ID>MagicNumber:Logic.kt$Logic$504</ID>
+    <ID>MagicNumber:Logic.kt$Logic$560</ID>
+    <ID>MagicNumber:Logic.kt$Logic$6</ID>
+    <ID>MagicNumber:Logic.kt$Logic$60</ID>
+    <ID>MagicNumber:Logic.kt$Logic$6000L</ID>
+    <ID>MagicNumber:Logic.kt$Logic$7</ID>
+    <ID>MagicNumber:Logic.kt$Logic$7000L</ID>
+    <ID>MagicNumber:Logic.kt$Logic$8</ID>
+    <ID>MagicNumber:Logic.kt$Logic$9</ID>
+    <ID>MagicNumber:Logic.kt$Logic$90</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$0.55f</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$0.82f</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$10</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$100</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$1000</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$1000.0</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$112</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$11f</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$12</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$120</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$13f</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$14</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$14f</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$15</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$1500</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$154</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$15_000</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$15f</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$16</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$163</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$16f</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$17</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$178</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$18</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$180</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$18f</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$2.5</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$20</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$200</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$206</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$20f</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$21</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$216</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$235</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$24</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$240</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$242</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$244</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$248</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$24f</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$25_000</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$26</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$28</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$3</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$30</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$30f</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$32</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$320</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$340</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$36</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$360</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$38</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$4</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$4000</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$420</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$44</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$460</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$48</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$4f</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$5</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$50</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$5000</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$52</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$520</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$56</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$6</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$64</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$7</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$8</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$80</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$800</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$90</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$98</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.&lt;no name provided&gt;$1000</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.&lt;no name provided&gt;$1000.0</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.&lt;no name provided&gt;$15</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.&lt;no name provided&gt;$25_000</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.&lt;no name provided&gt;$5000</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.&lt;no name provided&gt;$70_000</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.&lt;no name provided&gt;$800</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.CatalogAdapter$128</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.CatalogAdapter$12f</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.CatalogAdapter$13f</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.CatalogAdapter$154</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.CatalogAdapter$163</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.CatalogAdapter$178</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.CatalogAdapter$210</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.CatalogAdapter$35</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.CatalogAdapter$4</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.CatalogAdapter$41</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.CatalogAdapter$54</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.CatalogAdapter$6</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.CatalogAdapter$8</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$10</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$100</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$10000</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$102400</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$20</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$24</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$3</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$4</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$401</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$403</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$50</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$500</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$50020134</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$6</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$7</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$8</ID>
+    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$9</ID>
+    <ID>NestedBlockDepth:MovieBoxMobile.kt$MovieBoxMobile$fun adultCatalog( page: Int, provider: String = "moviebox", ): List&lt;CatalogItem&gt;</ID>
+    <ID>NestedBlockDepth:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
+    <ID>ReturnCount:Api.kt$Api.&lt;no name provided&gt;$override fun onMessage(webSocket: WebSocket, text: String)</ID>
+    <ID>ReturnCount:Logic.kt$Logic$fun canCrossMatch(detail: CatalogItem, match: CatalogItem): Boolean</ID>
+    <ID>ReturnCount:Logic.kt$Logic$fun orderCatalog( items: List&lt;CatalogItem&gt;, adultMode: Boolean, ): List&lt;CatalogItem&gt;</ID>
+    <ID>ReturnCount:Logic.kt$Logic$fun sameTitle( titleA: String, yearA: String, titleB: String, yearB: String, typeA: String = "", typeB: String = "", ): Boolean</ID>
+    <ID>ReturnCount:MainActivity.kt$MainActivity$override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean</ID>
+    <ID>ReturnCount:MainActivity.kt$MainActivity$private fun flyDanmaku(msg: String)</ID>
+    <ID>ReturnCount:MainActivity.kt$MainActivity$private fun maybeAutoNext()</ID>
+    <ID>ReturnCount:MainActivity.kt$MainActivity$private fun playNextEpisodeNow()</ID>
+    <ID>ReturnCount:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
+    <ID>SwallowedException:LogicTest.kt$LogicTest$e: java.io.IOException</ID>
+    <ID>SwallowedException:MainActivity.kt$MainActivity$e: Api.RoomGateException</ID>
+    <ID>ThrowsCount:Api.kt$Api$private fun readJson(response: Response): JSONObject</ID>
+    <ID>TooGenericExceptionCaught:MainActivity.kt$MainActivity$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MovieBoxMobile.kt$MovieBoxMobile$e: Exception</ID>
+    <ID>TooManyFunctions:Api.kt$Api</ID>
+    <ID>TooManyFunctions:Logic.kt$Logic</ID>
+    <ID>TooManyFunctions:MainActivity.kt$MainActivity : AppCompatActivityRoomListener</ID>
+    <ID>TooManyFunctions:MovieBoxMobile.kt$MovieBoxMobile</ID>
+  </CurrentIssues>
+</SmellBaseline>
