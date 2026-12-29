@@ -96,6 +96,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var pendingAfterRejoin: (() -> Unit)? = null
     private var rejoinScheduled = false
     private var catalogGeneration = 0
+    private var screenInstance = 0
+    private var cachedCatalogItems: List<CatalogItem> = emptyList()
+    private var cachedCatalogPage = 1
+    private var cachedCatalogEnded = false
+    private var cachedCatalogSection = ""
+    private var cachedCatalogAdult = false
+    private var cachedCatalogScroll = 0
     private var searchGeneration = 0
     private var sourcesGeneration = 0
     private var detailGeneration = 0
@@ -376,14 +383,34 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         main.post { statusView?.text = msg }
     }
 
+    /** Hasil fetch paralel + penanda error (error != kosong). */
+    private data class FetchResult(
+        val pages: List<List<CatalogItem>>,
+        val hadError: Boolean,
+        val roomGate: Boolean,
+    )
+
     /** Fetch provider paralel: katalog dewasa 6 provider tidak serial. */
     private fun parallelItems(
         jobs: List<() -> List<CatalogItem>>,
-    ): List<List<CatalogItem>> {
+    ): FetchResult {
         val futures = jobs.map { job -> io.submit<List<CatalogItem>> { job() } }
-        return futures.map { f ->
-            runCatching { f.get() }.getOrDefault(emptyList())
+        var hadError = false
+        var roomGate = false
+        val pages = futures.map { f ->
+            try {
+                f.get()
+            } catch (e: Exception) {
+                hadError = true
+                var cause: Throwable? = e
+                while (cause != null) {
+                    if (cause is Api.RoomGateException) roomGate = true
+                    cause = cause.cause
+                }
+                emptyList()
+            }
         }
+        return FetchResult(pages, hadError, roomGate)
     }
 
     // ---------- layar gabung room ----------
@@ -555,6 +582,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /** Layar pencarian penuh + riwayat pencarian, ala website. */
     private fun showSearch() {
+        val instance = ++screenInstance
         screenKind = "search"
         applyOrientation("catalog")
         val rootCol = LinearLayout(this).apply {
@@ -567,7 +595,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         val back = button("‹")
         back.contentDescription = "Kembali"
-        back.setOnClickListener { showCatalog() }
+        back.setOnClickListener { showCatalog(restore = true) }
         row.addView(back, chipParams())
         val inputBox = input("Cari film / series…")
         row.addView(
@@ -581,6 +609,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             .apply { setPadding(0, dp(10), 0, dp(4)) }
         statusView = status
         rootCol.addView(status)
+        var retryAction: (() -> Unit)? = null
+        val retrySearchBtn = button("Coba lagi", accent = true).apply {
+            visibility = View.GONE
+            setOnClickListener { retryAction?.invoke() }
+        }
+        rootCol.addView(retrySearchBtn)
         val historyBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -638,7 +672,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 )
             }
         }
-        fun fetch(pg: Int): List<List<CatalogItem>> {
+        fun fetch(pg: Int): FetchResult {
             val jobs = ArrayList<() -> List<CatalogItem>>()
             // Pencarian dewasa MovieBox dari perangkat cukup
             // sekali (MVB): jalur MVW identik persis dan hanya
@@ -650,18 +684,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
             for (provider in filmProviders) {
                 jobs.add {
-                    runCatching {
-                        if (adultMode) mobile.adultSearch(query, pg, provider)
-                        else api.search(provider, query, pg)
-                    }.getOrDefault(emptyList())
+                    if (adultMode) mobile.adultSearch(query, pg, provider)
+                    else api.search(provider, query, pg)
                 }
             }
             if (adultMode) {
                 for (provider in Logic.ADULT_PROVIDERS) {
-                    jobs.add {
-                        runCatching { api.search(provider, query, pg) }
-                            .getOrDefault(emptyList())
-                    }
+                    jobs.add { api.search(provider, query, pg) }
                 }
             }
             return parallelItems(jobs)
@@ -673,21 +702,45 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val generation = searchGeneration
             setStatus("Memuat lagi…")
             io.execute {
-                val pages = fetch(next)
+                val result = fetch(next)
                 main.post {
                     if (!Logic.isCurrentGeneration(generation, searchGeneration)) {
                         return@post
                     }
                     loading = false
                     val before = adapter.currentItems()
-                    val merged = Logic.appendCatalog(before, pages)
+                    val merged = Logic.appendCatalog(before, result.pages)
+                    if (result.roomGate) {
+                        pendingAfterRejoin = {
+                            if (screenKind == "search" &&
+                                instance == screenInstance
+                            ) loadMore()
+                        }
+                        scheduleRejoin(immediate = true)
+                    }
                     if (Logic.pageEnded(before.size, merged.size)) {
-                        ended = true
-                        setStatus("${before.size} hasil · sudah semua")
+                        if (result.hadError) {
+                            // Halaman gagal bukan "sudah semua".
+                            setStatus("Gagal memuat lagi. Coba lagi.")
+                            retryAction = { loadMore() }
+                            retrySearchBtn.visibility = View.VISIBLE
+                        } else {
+                            ended = true
+                            setStatus("${before.size} hasil · sudah semua")
+                        }
                     } else {
                         page = next
+                        retrySearchBtn.visibility = View.GONE
                         adapter.submit(Logic.orderCatalog(merged, adultMode))
                         setStatus("${merged.size} hasil")
+                        grid.post {
+                            val lm = grid.layoutManager as? GridLayoutManager
+                            if (lm != null && Logic.shouldLoadMore(
+                                    lm.findLastVisibleItemPosition(),
+                                    adapter.itemCount, loading, ended,
+                                )
+                            ) loadMore()
+                        }
                     }
                 }
             }
@@ -719,23 +772,46 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             loading = true
             val generation = ++searchGeneration
             setStatus("Mencari \u201c$query\u201d…")
+            retrySearchBtn.visibility = View.GONE
             io.execute {
-                val merged = Logic.mergeCatalog(fetch(1))
+                val result = fetch(1)
+                val merged = Logic.mergeCatalog(result.pages)
                 main.post {
                     if (!Logic.isCurrentGeneration(generation, searchGeneration)) {
                         return@post
                     }
                     loading = false
-                    if (Logic.shouldRetryAfterRejoin(merged.size, api.joined)) {
-                        pendingAfterRejoin = { if (screenKind == "search") doSearch() }
+                    if (result.roomGate ||
+                        Logic.shouldRetryAfterRejoin(merged.size, api.joined)
+                    ) {
+                        pendingAfterRejoin = {
+                            if (screenKind == "search" &&
+                                instance == screenInstance
+                            ) doSearch()
+                        }
                         scheduleRejoin(immediate = true)
                     }
-                    ended = merged.isEmpty()
+                    ended = merged.isEmpty() && !result.hadError
                     adapter.submit(Logic.orderCatalog(merged, adultMode))
-                    setStatus(
-                        if (merged.isEmpty()) "Tidak ada hasil untuk \u201c$query\u201d."
-                        else "${merged.size} hasil",
-                    )
+                    if (merged.isEmpty() && result.hadError) {
+                        setStatus(Logic.NETWORK_ERROR)
+                        retryAction = { doSearch() }
+                        retrySearchBtn.visibility = View.VISIBLE
+                    } else {
+                        setStatus(
+                            if (merged.isEmpty()) {
+                                "Tidak ada hasil untuk \u201c$query\u201d."
+                            } else "${merged.size} hasil",
+                        )
+                        grid.post {
+                            val lm = grid.layoutManager as? GridLayoutManager
+                            if (lm != null && Logic.shouldLoadMore(
+                                    lm.findLastVisibleItemPosition(),
+                                    adapter.itemCount, loading, ended,
+                                )
+                            ) loadMore()
+                        }
+                    }
                 }
             }
         }
@@ -1121,7 +1197,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     // ---------- katalog ----------
 
-    private fun showCatalog() {
+    private fun showCatalog(restore: Boolean = false) {
+        val instance = ++screenInstance
         screenKind = "catalog"
         applyOrientation("catalog")
         if (roomCode.isNotEmpty()) saveSession("catalog")
@@ -1203,6 +1280,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         statusView = status
         col.addView(status)
+        var retryAction: (() -> Unit)? = null
+        val retryCatalogBtn = button("Coba lagi", accent = true).apply {
+            visibility = View.GONE
+            setOnClickListener { retryAction?.invoke() }
+        }
+        col.addView(
+            retryCatalogBtn,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { marginStart = dp(16) },
+        )
 
         val grid = RecyclerView(this)
         val span = if (isTv) 6 else 4
@@ -1231,7 +1320,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         show(col)
         attachChatPanel()
 
-        fun fetchPage(page: Int): List<List<CatalogItem>> {
+        fun fetchPage(page: Int): FetchResult {
             // Paralel: satu provider gagal (mis. sertifikat
             // R34) tidak mengosongkan provider lain.
             val jobs = ArrayList<() -> List<CatalogItem>>()
@@ -1246,19 +1335,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 // ter-dedupe judul sama.
                 for (provider in listOf("moviebox")) {
                     jobs.add {
-                        runCatching {
-                            if (keyword == null) {
-                                mobile.adultCatalog(page, provider)
-                            } else {
-                                mobile.adultSearch(keyword, page, provider)
-                            }
-                        }.getOrDefault(emptyList())
+                        if (keyword == null) {
+                            mobile.adultCatalog(page, provider)
+                        } else {
+                            mobile.adultSearch(keyword, page, provider)
+                        }
                     }
                 }
                 for (provider in Logic.ADULT_PROVIDERS) {
                     jobs.add {
-                        runCatching {
-                            when {
+                        when {
                                 keyword == null ->
                                     api.home(provider, "", page)
                                 adultSectionKeys[provider]
@@ -1272,31 +1358,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                                             api.search(provider, keyword, page)
                                         }
                                 else -> api.search(provider, keyword, page)
-                            }
-                        }.getOrDefault(emptyList())
+                        }
                     }
                 }
             } else if (catalogQuery.isEmpty()) {
-                jobs.add {
-                    runCatching { api.home("moviebox", currentSection, page) }
-                        .getOrDefault(emptyList())
-                }
+                jobs.add { api.home("moviebox", currentSection, page) }
                 if (currentSection.isEmpty()) {
-                    jobs.add {
-                        runCatching { api.home("moviebox-web", "", page) }
-                            .getOrDefault(emptyList())
-                    }
+                    jobs.add { api.home("moviebox-web", "", page) }
                 }
             } else {
-                jobs.add {
-                    runCatching { api.search("moviebox", catalogQuery, page) }
-                        .getOrDefault(emptyList())
-                }
-                jobs.add {
-                    runCatching {
-                        api.search("moviebox-web", catalogQuery, page)
-                    }.getOrDefault(emptyList())
-                }
+                jobs.add { api.search("moviebox", catalogQuery, page) }
+                jobs.add { api.search("moviebox-web", catalogQuery, page) }
             }
             return parallelItems(jobs)
         }
@@ -1310,34 +1382,60 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 if (catalogQuery.isEmpty()) "Memuat katalog…"
                 else "Mencari \u201c$catalogQuery\u201d…",
             )
+            retryCatalogBtn.visibility = View.GONE
             io.execute {
-                val pages = fetchPage(1)
-                val merged = Logic.mergeCatalog(pages)
+                val result = fetchPage(1)
+                val merged = Logic.mergeCatalog(result.pages)
                 main.post {
                     if (!Logic.isCurrentGeneration(generation, catalogGeneration)) {
                         return@post
                     }
                     catalogLoading = false
-                    if (Logic.shouldRetryAfterRejoin(merged.size, api.joined)) {
+                    if (result.roomGate ||
+                        Logic.shouldRetryAfterRejoin(merged.size, api.joined)
+                    ) {
                         pendingAfterRejoin = {
-                            if (screenKind == "catalog") loadFirst()
+                            if (screenKind == "catalog" &&
+                                instance == screenInstance
+                            ) loadFirst()
                         }
                         scheduleRejoin(immediate = true)
                     }
-                    catalogEnded = merged.isEmpty()
+                    catalogEnded = merged.isEmpty() && !result.hadError
                     adapter.submit(Logic.orderCatalog(merged, adultMode))
-                    // Sukses muat membersihkan error lama.
-                    setStatus(Logic.statusAfterSuccess(
-                        when {
-                            merged.isEmpty() && catalogQuery.isEmpty() ->
-                                "Katalog kosong, coba lagi."
-                            merged.isEmpty() ->
-                                "Tidak ada hasil untuk \u201c$catalogQuery\u201d."
-                            catalogQuery.isEmpty() ->
-                                Logic.catalogStatusLabel(merged.size, adultMode)
-                            else -> "${merged.size} hasil"
-                        },
-                    ))
+                    cachedCatalogItems = merged
+                    cachedCatalogPage = 1
+                    cachedCatalogEnded = catalogEnded
+                    cachedCatalogSection = currentSection
+                    cachedCatalogAdult = adultMode
+                    if (merged.isEmpty() && result.hadError) {
+                        // Error ditampilkan sebagai error, bukan
+                        // "katalog kosong" tanpa jalan coba lagi.
+                        setStatus(Logic.NETWORK_ERROR)
+                        retryAction = { loadFirst() }
+                        retryCatalogBtn.visibility = View.VISIBLE
+                    } else {
+                        setStatus(Logic.statusAfterSuccess(
+                            when {
+                                merged.isEmpty() && catalogQuery.isEmpty() ->
+                                    "Katalog kosong, coba lagi."
+                                merged.isEmpty() ->
+                                    "Tidak ada hasil untuk \u201c$catalogQuery\u201d."
+                                catalogQuery.isEmpty() ->
+                                    Logic.catalogStatusLabel(merged.size, adultMode)
+                                else -> "${merged.size} hasil"
+                            },
+                        ))
+                        grid.post {
+                            val lm = grid.layoutManager as? GridLayoutManager
+                            if (lm != null && Logic.shouldLoadMore(
+                                    lm.findLastVisibleItemPosition(),
+                                    adapter.itemCount, catalogLoading,
+                                    catalogEnded,
+                                )
+                            ) loadMore()
+                        }
+                    }
                     if (isTv) grid.post { grid.getChildAt(0)?.requestFocus() }
                 }
             }
@@ -1350,23 +1448,49 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val generation = catalogGeneration
             setStatus("Memuat lagi…")
             io.execute {
-                val pages = fetchPage(next)
+                val result = fetchPage(next)
                 main.post {
                     if (!Logic.isCurrentGeneration(generation, catalogGeneration)) {
                         return@post
                     }
                     catalogLoading = false
                     val before = adapter.currentItems()
-                    val merged = Logic.appendCatalog(before, pages)
+                    val merged = Logic.appendCatalog(before, result.pages)
+                    if (result.roomGate) {
+                        pendingAfterRejoin = {
+                            if (screenKind == "catalog" &&
+                                instance == screenInstance
+                            ) loadMore()
+                        }
+                        scheduleRejoin(immediate = true)
+                    }
                     if (Logic.pageEnded(before.size, merged.size)) {
-                        // Habis/duplikat semua: berhenti bersih,
-                        // yang sudah tampil tidak dihapus.
-                        catalogEnded = true
-                        setStatus("${before.size} judul · sudah semua")
+                        if (result.hadError) {
+                            setStatus("Gagal memuat lagi. Coba lagi.")
+                            retryAction = { loadMore() }
+                            retryCatalogBtn.visibility = View.VISIBLE
+                        } else {
+                            catalogEnded = true
+                            cachedCatalogEnded = true
+                            setStatus("${before.size} judul · sudah semua")
+                        }
                     } else {
                         catalogPage = next
+                        retryCatalogBtn.visibility = View.GONE
                         adapter.submit(Logic.orderCatalog(merged, adultMode))
+                        cachedCatalogItems = merged
+                        cachedCatalogPage = next
+                        cachedCatalogEnded = false
                         setStatus(Logic.catalogStatusLabel(merged.size, adultMode))
+                        grid.post {
+                            val lm = grid.layoutManager as? GridLayoutManager
+                            if (lm != null && Logic.shouldLoadMore(
+                                    lm.findLastVisibleItemPosition(),
+                                    adapter.itemCount, catalogLoading,
+                                    catalogEnded,
+                                )
+                            ) loadMore()
+                        }
                     }
                 }
             }
@@ -1376,6 +1500,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 val lm = recyclerView.layoutManager as? GridLayoutManager
                     ?: return
+                cachedCatalogScroll = lm.findFirstVisibleItemPosition()
                 if (Logic.shouldLoadMore(
                         lm.findLastVisibleItemPosition(),
                         adapter.itemCount, catalogLoading, catalogEnded,
@@ -1443,7 +1568,26 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
             }
         }
-        loadHome(currentSection)
+        if (restore && cachedCatalogItems.isNotEmpty() &&
+            cachedCatalogSection == currentSection &&
+            cachedCatalogAdult == adultMode
+        ) {
+            // Kembali dari detail/pencarian: katalog, halaman,
+            // dan posisi scroll dipulihkan, bukan halaman 1 lagi.
+            catalogPage = cachedCatalogPage
+            catalogEnded = cachedCatalogEnded
+            catalogLoading = false
+            adapter.submit(Logic.orderCatalog(cachedCatalogItems, adultMode))
+            setStatus(
+                Logic.catalogStatusLabel(cachedCatalogItems.size, adultMode),
+            )
+            grid.post {
+                (grid.layoutManager as? GridLayoutManager)
+                    ?.scrollToPositionWithOffset(cachedCatalogScroll, 0)
+            }
+        } else {
+            loadHome(currentSection)
+        }
     }
 
     private inner class CatalogAdapter(
@@ -1693,7 +1837,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             setPadding(dp(16), dp(12), dp(16), dp(24))
         }
         val back = button("‹ Kembali")
-        back.setOnClickListener { showCatalog() }
+        back.setOnClickListener { showCatalog(restore = true) }
         col.addView(back)
         val titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1830,12 +1974,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         var sources = fromDevice.first
         var captions = fromDevice.second
         if (sources.none { it.ext == "mpd" || it.ext == "m3u8" }) {
-            val fromServer = runCatching {
+            // 401 server tidak ditelan jadi "sumber kosong":
+            // pemanggil menyambung ulang lalu mengulang.
+            val fromServer = try {
                 api.serverSources(
                     detail.item.provider, detail.item.id,
                     detail.item.detailPath, ep.se, ep.ep,
                 )
-            }.getOrDefault(emptyList<PlaySource>() to emptyList())
+            } catch (e: Api.RoomGateException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList<PlaySource>() to emptyList()
+            }
             sources = Logic.sortSources(sources + fromServer.first)
             captions = Logic.sortCaptions(captions + fromServer.second)
         }
@@ -1950,6 +2100,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         }
 
         io.execute {
+          try {
             // Fase 1: sumber provider sendiri tampil dulu
             // (parsial cepat ala website), fase 2 provider lain
             // menyusul tanpa mengosongkan yang sudah tampil.
@@ -1967,6 +2118,15 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     render(mergedSources, mergedCaptions, collecting = false)
                 }
             }
+          } catch (e: Api.RoomGateException) {
+            main.post {
+                pendingAfterRejoin = {
+                    if (screenKind == "detail") loadSources(detail, ep, box)
+                }
+                scheduleRejoin(immediate = true)
+                setStatus("Koneksi room putus, menyambung lagi…")
+            }
+          }
         }
     }
 
@@ -3045,7 +3205,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     return true
                 }
                 "catalog" -> {
-                    showCatalog()
+                    showCatalog(restore = true)
                     return true
                 }
             }

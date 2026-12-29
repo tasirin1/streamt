@@ -31,6 +31,16 @@
   tidak menggandakan kartu; episode dinormalisasi urut dan
   tanpa duplikat.
 
+- Error katalog/pencarian tidak lagi ditelan jadi "kosong":
+  401 memicu sambung ulang + ulang otomatis, error lain
+  menampilkan pesan jaringan + tombol Coba lagi; halaman
+  berikut yang gagal bukan "sudah semua" dan bisa dicoba
+  lagi; auto-muat mengecek ulang sesudah muat selesai
+  (hasil satu layar tidak macet); kembali dari detail/
+  pencarian memulihkan katalog + halaman + posisi scroll;
+  pending sesudah rejoin tidak memakai layar lama; 401
+  sumber detail menyambung ulang lalu mengulang.
+
 ## [0.1.9] - 2026-12-29
 
 ### Changed
