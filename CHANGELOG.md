@@ -80,6 +80,12 @@
   film lama) dan panel chat lama tidak melayang di atas
   layar gabung room berikut.
 
+- Semua action CI naik ke rilis Node 24 (checkout v7,
+  setup-java v6, setup-gradle v6, cache v6,
+  upload-artifact v7, download-artifact v8, codeql-action
+  v4, gitleaks-action v3); annotation deprecation Node 20
+  hilang.
+
 - Tools audit keamanan CI: CodeQL (java-kotlin), gitleaks
   (allowlist hanya kunci publik MovieBox), dan OSV-Scanner
   atas gradle.lockfile yang dibuat di CI.
