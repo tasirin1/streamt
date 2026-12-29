@@ -1158,19 +1158,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         fun fetchPage(page: Int): List<List<CatalogItem>> =
             if (catalogQuery.isEmpty()) {
                 val adultSection = Logic.parseAdultSection(currentSection)
+                // Paralel: satu provider gagal (mis. sertifikat
+                // R34) tidak mengosongkan provider lain.
+                val jobs = ArrayList<() -> List<CatalogItem>>()
                 if (adultMode && adultSection != null) {
                     // Chip kategori provider dewasa: hanya provider
                     // itu, section aslinya, adult=1 lewat Api.
                     val (provider, key) = adultSection
-                    return listOf(
+                    jobs.add {
                         runCatching { api.home(provider, key, page) }
-                            .getOrDefault(emptyList()),
-                    )
-                }
-                // Paralel: satu provider gagal (mis. sertifikat
-                // R34) tidak mengosongkan provider lain.
-                val jobs = ArrayList<() -> List<CatalogItem>>()
-                jobs.add {
+                            .getOrDefault(emptyList())
+                    }
+                } else jobs.add {
                     runCatching { api.home("moviebox", currentSection, page) }
                         .getOrDefault(emptyList())
                 }
