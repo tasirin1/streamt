@@ -183,7 +183,7 @@ class LogicTest {
         assertEquals(2, Logic.danmakuLane(lanes, 1000))
         // Semua sibuk: lane paling cepat kosong dipilih.
         val busy = longArrayOf(9000, 3000, 8000, 7000, 6000, 5000)
-        assertEquals(1, Logic.danmakuLane(busy, 1000))
+        assertEquals(-1, Logic.danmakuLane(busy, 1000))
         assertEquals(7000L, Logic.danmakuFlyMs(1))
         assertTrue(Logic.danmakuFlyMs(140) > Logic.danmakuFlyMs(14))
         assertEquals(30000L, Logic.danmakuFlyMs(10000))
@@ -541,6 +541,25 @@ class LogicTest {
             "xvideos:trending",
             Logic.sectionForMode("xvideos:trending", adultMode = true),
         )
+    }
+
+    @Test fun riwayatEpisodeDanKodeRoom() {
+        val item = CatalogItem(
+            "1", "Series", "series", "", "2024", "", "", "dark", "moviebox",
+        )
+        val raw = Logic.encodeHistory(
+            listOf(item), mapOf(Logic.historyKey(item) to Episode(2, 5, "")),
+        )
+        assertEquals(5, Logic.decodeHistoryEpisodes(raw)[Logic.historyKey(item)]?.ep)
+        assertEquals("series", Logic.decodeHistory(raw)[0].type)
+        assertTrue(Logic.validRoomCode("AMW9VL"))
+        assertFalse(Logic.validRoomCode("AB&CD"))
+        assertFalse(Logic.validRoomCode("ABC"))
+        // Emoji di batas chat tidak terbelah.
+        val chat = Logic.cleanChatInput("x".repeat(499) + "🎬🎬")
+        assertEquals(500, chat.codePointCount(0, chat.length))
+        // Danmaku lane penuh = lewati, bukan tumpuk.
+        assertEquals(-1, Logic.danmakuLane(longArrayOf(9999, 9999), 100))
     }
 
     @Test fun subtitleIndonesiaPertama() {

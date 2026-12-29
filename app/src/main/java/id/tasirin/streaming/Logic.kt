@@ -95,15 +95,10 @@ object Logic {
     const val DANMAKU_MAX_ON_SCREEN = 12
 
     /** Lane bebas pertama; semua sibuk = lane paling cepat kosong. */
-    fun danmakuLane(laneFreeAt: LongArray, nowMs: Long): Int {
-        val free = laneFreeAt.indexOfFirst { it <= nowMs }
-        if (free >= 0) return free
-        var best = 0
-        for (i in laneFreeAt.indices) {
-            if (laneFreeAt[i] < laneFreeAt[best]) best = i
-        }
-        return best
-    }
+    /** Lane bebas pertama; semua sibuk = -1 (pesan dilewati,
+     * bukan ditumpuk di lane yang masih terisi). */
+    fun danmakuLane(laneFreeAt: LongArray, nowMs: Long): Int =
+        laneFreeAt.indexOfFirst { it <= nowMs }
 
     /** Durasi meluncur ikut panjang teks terbaca (~14 char/dtk). */
     fun danmakuFlyMs(textLength: Int): Long =
@@ -435,24 +430,46 @@ object Logic {
 
     // Riwayat terakhir ditonton lokal: satu baris per judul,
     // kolom dipisah tab, terbaru di atas, maks 30.
-    fun encodeHistory(items: List<CatalogItem>): String =
+    fun encodeHistory(
+        items: List<CatalogItem>,
+        episodes: Map<String, Episode> = emptyMap(),
+    ): String =
         items.take(30).joinToString("\n") { item ->
+            val ep = episodes[historyKey(item)]
             listOf(
                 item.provider, item.detailPath, item.id,
                 item.title.replace("\t", " ").replace("\n", " "),
                 item.poster, item.year, if (isAdultItem(item)) "1" else "0",
+                (ep?.se ?: 0).toString(), (ep?.ep ?: 0).toString(),
+                item.type,
             ).joinToString("\t")
         }
+
+    fun historyKey(item: CatalogItem): String =
+        "${item.provider}|${item.detailPath}"
+
+    fun decodeHistoryEpisodes(raw: String): Map<String, Episode> =
+        raw.lines().mapNotNull { line ->
+            val c = line.split("\t")
+            if (c.size < 9) null
+            else {
+                val se = c[7].toIntOrNull() ?: 0
+                val ep = c[8].toIntOrNull() ?: 0
+                if (se == 0 && ep == 0) null
+                else "${c[0]}|${c[1]}" to Episode(se, ep, "")
+            }
+        }.toMap()
 
     fun decodeHistory(raw: String): List<CatalogItem> =
         raw.lines().mapNotNull { line ->
             val c = line.split("\t")
             if (c.size < 4 || c[1].isEmpty() || c[3].isEmpty()) null
             else CatalogItem(
-                id = c[2], title = c[3], type = "movie",
+                id = c[2], title = c[3],
                 poster = c.getOrElse(4) { "" }, year = c.getOrElse(5) { "" },
                 genre = "", rating = "", detailPath = c[1], provider = c[0],
                 adult = c.getOrElse(6) { "0" } == "1",
+                type = c.getOrElse(9) { "movie" }.ifEmpty { "movie" },
             )
         }
 
@@ -595,8 +612,23 @@ object Logic {
     /** Sumber tampil maks 60 (dulu 30, dub/resolusi bawah hilang). */
     const val MAX_SOURCES_SHOWN = 60
 
+    /** Potong per code point: emoji di batas tidak terbelah. */
+    fun takeCodePoints(text: String, max: Int): String {
+        if (text.codePointCount(0, text.length) <= max) return text
+        return text.substring(0, text.offsetByCodePoints(0, max))
+    }
+
     /** Pesan chat dipotong 500 karakter sebelum dikirim. */
-    fun cleanChatInput(text: String): String = text.trim().take(500)
+    fun cleanChatInput(text: String): String =
+        takeCodePoints(text.trim(), 500)
+
+    fun cleanName(text: String): String = takeCodePoints(text.trim(), 32)
+
+    /** Kode room aman untuk tautan undangan + server. */
+    fun validRoomCode(code: String): Boolean =
+        code.length in 4..32 && code.all {
+            it.isLetterOrDigit() || it == '-' || it == '_'
+        }
 
     /** Hasil muat lama tidak boleh menimpa muat yang lebih baru. */
     fun isCurrentGeneration(generation: Int, current: Int): Boolean =

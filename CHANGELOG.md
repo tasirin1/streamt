@@ -60,6 +60,18 @@
   stabil. Izin workflow minimal (tulis hanya job rilis tag)
   dan tag wajib sama dengan versionName.
 
+- Riwayat menyimpan episode terakhir (lanjut series tidak
+  mulai E1), tombol hapus riwayat terjangkau walau isinya
+  hanya dewasa dan ikut menghapus pencarian/resume/detail;
+  resume melewati durasi versi mulai dari awal; fokus D-pad
+  terlihat di baris Mode Dewasa/logo dan tidak dirampas fase
+  sumber/katalog; modal subtitle bisa digeser + fokus awal;
+  kode room divalidasi dan undangan di-encode; keluar room
+  mematikan Mode Dewasa; layar menyala hanya saat player;
+  danmaku tidak terbang saat pause dan tidak menumpuk lane;
+  tombol Layar penuh/Keluar penuh di kontrol player; chat
+  emoji di batas 500 tidak terbelah.
+
 ## [0.1.9] - 2026-12-29
 
 ### Changed
