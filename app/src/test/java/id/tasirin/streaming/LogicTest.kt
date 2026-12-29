@@ -44,6 +44,37 @@ class LogicTest {
         assertEquals("Keluar penuh", Logic.fullscreenLabel(true))
     }
 
+    @Test fun autoMuatHalamanBerikutDanBerhentiSaatHabis() {
+        // Dekat bawah + tidak memuat + belum habis: muat lagi.
+        assertTrue(Logic.shouldLoadMore(14, 16, loading = false, ended = false))
+        assertFalse(Logic.shouldLoadMore(5, 16, loading = false, ended = false))
+        assertFalse(Logic.shouldLoadMore(15, 16, loading = true, ended = false))
+        assertFalse(Logic.shouldLoadMore(15, 16, loading = false, ended = true))
+        assertFalse(Logic.shouldLoadMore(0, 0, loading = false, ended = false))
+        // Halaman duplikat semua = habis, katalog tampil utuh.
+        fun item(t: String) = CatalogItem("1", t, "movie", "", "2024", "", "", t, "moviebox")
+        val before = listOf(item("A"), item("B"))
+        val dup = Logic.appendCatalog(before, listOf(listOf(item("A"), item("B"))))
+        assertEquals(2, dup.size)
+        assertTrue(Logic.pageEnded(before.size, dup.size))
+        val more = Logic.appendCatalog(before, listOf(listOf(item("B"), item("C"))))
+        assertEquals(listOf("A", "B", "C"), more.map { it.title })
+        assertFalse(Logic.pageEnded(before.size, more.size))
+    }
+
+    @Test fun riwayatTerbaruDiAtasTanpaDuplikat() {
+        fun item(t: String) = CatalogItem(t, t, "movie", "p$t", "2024", "", "", "d$t", "moviebox")
+        var h = Logic.pushHistory(emptyList(), item("A"))
+        h = Logic.pushHistory(h, item("B"))
+        h = Logic.pushHistory(h, item("A"))
+        assertEquals(listOf("A", "B"), h.map { it.title })
+        val round = Logic.decodeHistory(Logic.encodeHistory(h))
+        assertEquals(listOf("A", "B"), round.map { it.title })
+        assertEquals("dA", round[0].detailPath)
+        assertTrue(Logic.decodeHistory("").isEmpty())
+        assertTrue(Logic.decodeHistory("rusak").isEmpty())
+    }
+
     @Test fun teksChipTerpilihGelapDiAtasPutih() {
         // Bug 0.1.1: chip "Semua" aktif putih, teks ikut putih.
         assertEquals(Logic.CHIP_TEXT_SELECTED, Logic.chipTextColor(true, false))

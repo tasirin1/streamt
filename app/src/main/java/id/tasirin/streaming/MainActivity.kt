@@ -81,6 +81,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var retryBtn: Button? = null
     private var catalogAdapter: CatalogAdapter? = null
     private var currentSection = ""
+    private var catalogPage = 1
+    private var catalogLoading = false
+    private var catalogEnded = false
+    private var catalogQuery = ""
+    private var focusSearchOnCatalog = false
     private var screenKind = "join"
     private var manualLeave = false
     private var everJoined = false
@@ -375,6 +380,227 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         nameInput.requestFocus()
     }
 
+
+    // ---------- bar bawah + riwayat + pengaturan ----------
+
+    /** Tombol ikon buatan sendiri (vektor), ramah D-pad. */
+    private fun iconButton(iconRes: Int, label: String): Button =
+        button("").apply {
+            contentDescription = label
+            setCompoundDrawablesWithIntrinsicBounds(iconRes, 0, 0, 0)
+            minWidth = dp(48)
+            minimumWidth = dp(48)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+
+    private fun leaveRoomManual() {
+        manualLeave = true
+        everJoined = false
+        pendingAfterRejoin = null
+        // Keluar manual: sesi tidak dipulihkan lagi.
+        getSharedPreferences("tasirin", MODE_PRIVATE).edit()
+            .putBoolean("inRoom", false).apply()
+        api.leaveRoom()
+        chatLines.clear()
+        showJoin()
+    }
+
+    /**
+     * Bar bawah ala website: Beranda/Cari/Chat/Riwayat/Anda.
+     * Di HP sentuh, di TV item bisa difokus D-pad.
+     */
+    private fun bottomBar(active: String): View {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.rgb(22, 26, 34))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        fun item(key: String, label: String, iconRes: Int, action: () -> Unit) {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isFocusable = true
+                isClickable = true
+                setPadding(dp(4), dp(6), dp(4), dp(6))
+                if (key == active) {
+                    setBackgroundResource(R.drawable.bg_card)
+                }
+            }
+            val icon = ImageView(this).apply {
+                setImageResource(iconRes)
+                layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
+                if (key != active) alpha = 0.65f
+            }
+            cell.addView(icon)
+            cell.addView(
+                text(
+                    label, 12f,
+                    if (key == active) Color.WHITE
+                    else Color.rgb(154, 163, 178),
+                    bold = key == active,
+                ),
+            )
+            cell.setOnClickListener { action() }
+            bar.addView(
+                cell,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
+        }
+        item("beranda", "Beranda", R.drawable.ic_nav_home) { showCatalog() }
+        item("cari", "Cari", R.drawable.ic_nav_search) {
+            focusSearchOnCatalog = true
+            showCatalog()
+        }
+        item("chat", "Chat", R.drawable.ic_nav_chat) { toggleChat() }
+        item("riwayat", "Riwayat", R.drawable.ic_nav_history) { showHistory() }
+        item("anda", "Anda", R.drawable.ic_nav_user) { showSettings() }
+        return bar
+    }
+
+    private fun recordHistory(item: CatalogItem) {
+        val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
+        val existing = Logic.decodeHistory(prefs.getString("history", "") ?: "")
+        prefs.edit()
+            .putString("history", Logic.encodeHistory(Logic.pushHistory(existing, item)))
+            .apply()
+    }
+
+    private fun showHistory() {
+        screenKind = "history"
+        applyOrientation("catalog")
+        val rootCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(24))
+        }
+        col.addView(text("Riwayat", 24f, bold = true))
+        val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
+        val items = Logic.decodeHistory(prefs.getString("history", "") ?: "")
+        if (items.isEmpty()) {
+            col.addView(
+                text(
+                    "Belum ada tontonan. Film yang kamu putar akan muncul di sini.",
+                    15f, Color.rgb(154, 163, 178),
+                ).apply { setPadding(0, dp(16), 0, 0) },
+            )
+        } else {
+            for (item in items) {
+                val btn = button(
+                    "${item.title} · ${Logic.providerInitial(item.provider)}" +
+                        if (item.year.isNotEmpty()) " · ${item.year}" else "",
+                )
+                btn.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                btn.setOnClickListener { openDetail(item) }
+                col.addView(
+                    btn,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ).apply { topMargin = dp(8) },
+                )
+            }
+            val clear = button("Hapus riwayat")
+            clear.setOnClickListener {
+                prefs.edit().remove("history").apply()
+                showHistory()
+            }
+            col.addView(
+                clear,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(16) },
+            )
+        }
+        val scroll = ScrollView(this).apply { addView(col) }
+        rootCol.addView(
+            scroll,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
+        )
+        rootCol.addView(bottomBar("riwayat"))
+        show(rootCol)
+        attachChatPanel()
+    }
+
+    /** Pengaturan ala website; Keluar room hanya di sini. */
+    private fun showSettings() {
+        screenKind = "settings"
+        applyOrientation("catalog")
+        val rootCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(24))
+        }
+        col.addView(text("Pengaturan", 24f, bold = true))
+        fun row(label: String, value: String) {
+            col.addView(
+                text(label, 13f, Color.rgb(154, 163, 178))
+                    .apply { setPadding(0, dp(16), 0, dp(2)) },
+            )
+            col.addView(text(value, 16f))
+        }
+        row("Nama", myName.ifEmpty { "-" })
+        row("Kode room", roomCode.ifEmpty { "-" })
+        val role = if (api.isHost) "Host" else "Penonton"
+        row(
+            "Anggota room",
+            if (members.isEmpty()) "$role · 1 orang"
+            else "$role · ${members.size} orang: ${members.joinToString(", ")}",
+        )
+        val invite = "${Api.BASE}/?room=$roomCode"
+        val copyBtn = button("Salin undangan")
+        copyBtn.setOnClickListener {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE)
+                as android.content.ClipboardManager
+            cm.setPrimaryClip(
+                android.content.ClipData.newPlainText("undangan", invite),
+            )
+            toast("Undangan disalin: $invite")
+        }
+        col.addView(
+            copyBtn,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(16) },
+        )
+        val historyBtn = button("Riwayat tontonan")
+        historyBtn.setOnClickListener { showHistory() }
+        col.addView(
+            historyBtn,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) },
+        )
+        val version = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull() ?: "-"
+        row("Versi aplikasi", version)
+        val leaveBtn = button("Keluar room", accent = true)
+        leaveBtn.setOnClickListener { leaveRoomManual() }
+        col.addView(
+            leaveBtn,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(24) },
+        )
+        val scroll = ScrollView(this).apply { addView(col) }
+        rootCol.addView(
+            scroll,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
+        )
+        rootCol.addView(bottomBar("anda"))
+        show(rootCol)
+        attachChatPanel()
+        copyBtn.requestFocus()
+    }
+
     // ---------- katalog ----------
 
     private fun showCatalog() {
@@ -399,22 +625,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
-        val chatBtn = button("Chat")
-        chatBtn.setOnClickListener { toggleChat() }
-        val leaveBtn = button("Keluar")
-        leaveBtn.setOnClickListener {
-            manualLeave = true
-            everJoined = false
-            pendingAfterRejoin = null
-            // Keluar manual: sesi tidak dipulihkan lagi.
-            getSharedPreferences("tasirin", MODE_PRIVATE).edit()
-                .putBoolean("inRoom", false).apply()
-            api.leaveRoom()
-            chatLines.clear()
-            showJoin()
-        }
-        headerRow.addView(chatBtn, chipParams())
-        headerRow.addView(leaveBtn)
+        // Header ramping ala website: judul kiri, ikon cari +
+        // gear Pengaturan kanan. Chat lewat bar bawah, Keluar
+        // hanya di halaman Pengaturan.
+        val searchIconBtn = iconButton(R.drawable.ic_nav_search, "Cari")
+        val gearBtn = iconButton(R.drawable.ic_nav_gear, "Pengaturan")
+        gearBtn.setOnClickListener { showSettings() }
+        headerRow.addView(searchIconBtn, chipParams())
+        headerRow.addView(gearBtn)
         header.addView(headerRow)
         header.addView(
             text(
@@ -436,6 +654,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         )
         searchRow.addView(searchBtn)
         col.addView(searchRow)
+        searchIconBtn.setOnClickListener { searchInput.requestFocus() }
 
         val chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val chipsScroll = HorizontalScrollView(this).apply {
@@ -466,52 +685,110 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
             ),
         )
+        col.addView(bottomBar("beranda"))
         show(col)
         attachChatPanel()
+        if (focusSearchOnCatalog) {
+            focusSearchOnCatalog = false
+            searchInput.requestFocus()
+        }
 
-        fun loadHome(section: String = "") {
-            currentSection = section
-            setStatus("Memuat katalog…")
-            io.execute {
-                try {
-                    val mvb = runCatching { api.home("moviebox", section) }
+        fun fetchPage(page: Int): List<List<CatalogItem>> =
+            if (catalogQuery.isEmpty()) {
+                val mvb = runCatching {
+                    api.home("moviebox", currentSection, page)
+                }.getOrDefault(emptyList())
+                val mvw = if (currentSection.isEmpty()) {
+                    runCatching { api.home("moviebox-web", "", page) }
                         .getOrDefault(emptyList())
-                    val mvw = if (section.isEmpty()) {
-                        runCatching { api.home("moviebox-web") }.getOrDefault(emptyList())
-                    } else emptyList()
-                    val merged = Logic.mergeCatalog(listOf(mvb, mvw))
-                    main.post {
-                        adapter.submit(merged)
-                        setStatus(
-                            if (merged.isEmpty()) "Katalog kosong, coba lagi."
-                            else "${merged.size} judul · MVB/MVW",
-                        )
-                        if (isTv) grid.post { grid.getChildAt(0)?.requestFocus() }
-                    }
-                } catch (e: Exception) {
-                    setStatus(Logic.friendlyError(e))
+                } else emptyList()
+                listOf(mvb, mvw)
+            } else {
+                val mvb = runCatching {
+                    api.search("moviebox", catalogQuery, page)
+                }.getOrDefault(emptyList())
+                val mvw = runCatching {
+                    api.search("moviebox-web", catalogQuery, page)
+                }.getOrDefault(emptyList())
+                listOf(mvb, mvw)
+            }
+
+        fun loadFirst() {
+            catalogPage = 1
+            catalogEnded = false
+            catalogLoading = true
+            setStatus(
+                if (catalogQuery.isEmpty()) "Memuat katalog…"
+                else "Mencari \u201c$catalogQuery\u201d…",
+            )
+            io.execute {
+                val pages = fetchPage(1)
+                val merged = Logic.mergeCatalog(pages)
+                main.post {
+                    catalogLoading = false
+                    catalogEnded = merged.isEmpty()
+                    adapter.submit(merged)
+                    setStatus(
+                        when {
+                            merged.isEmpty() && catalogQuery.isEmpty() ->
+                                "Katalog kosong, coba lagi."
+                            merged.isEmpty() ->
+                                "Tidak ada hasil untuk \u201c$catalogQuery\u201d."
+                            catalogQuery.isEmpty() ->
+                                "${merged.size} judul · MVB/MVW"
+                            else -> "${merged.size} hasil · MVB/MVW"
+                        },
+                    )
+                    if (isTv) grid.post { grid.getChildAt(0)?.requestFocus() }
                 }
             }
         }
-        fun loadSearch() {
-            val q = searchInput.text.toString().trim()
-            if (q.isEmpty()) {
-                loadHome(currentSection)
-                return
-            }
-            setStatus("Mencari “$q”…")
+
+        fun loadMore() {
+            if (catalogLoading || catalogEnded) return
+            catalogLoading = true
+            val next = catalogPage + 1
+            setStatus("Memuat lagi…")
             io.execute {
-                val mvb = runCatching { api.search("moviebox", q) }.getOrDefault(emptyList())
-                val mvw = runCatching { api.search("moviebox-web", q) }.getOrDefault(emptyList())
-                val merged = Logic.mergeCatalog(listOf(mvb, mvw))
+                val pages = fetchPage(next)
                 main.post {
-                    adapter.submit(merged)
-                    setStatus(
-                        if (merged.isEmpty()) "Tidak ada hasil untuk “$q”."
-                        else "${merged.size} hasil · MVB/MVW",
-                    )
+                    catalogLoading = false
+                    val before = adapter.currentItems()
+                    val merged = Logic.appendCatalog(before, pages)
+                    if (Logic.pageEnded(before.size, merged.size)) {
+                        // Habis/duplikat semua: berhenti bersih,
+                        // yang sudah tampil tidak dihapus.
+                        catalogEnded = true
+                        setStatus("${before.size} judul · sudah semua")
+                    } else {
+                        catalogPage = next
+                        adapter.submit(merged)
+                        setStatus("${merged.size} judul · MVB/MVW")
+                    }
                 }
             }
+        }
+
+        grid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                val lm = recyclerView.layoutManager as? GridLayoutManager
+                    ?: return
+                if (Logic.shouldLoadMore(
+                        lm.findLastVisibleItemPosition(),
+                        adapter.itemCount, catalogLoading, catalogEnded,
+                    )
+                ) loadMore()
+            }
+        })
+
+        fun loadHome(section: String = "") {
+            currentSection = section
+            catalogQuery = ""
+            loadFirst()
+        }
+        fun loadSearch() {
+            catalogQuery = searchInput.text.toString().trim()
+            loadFirst()
         }
         searchBtn.setOnClickListener { loadSearch() }
         searchInput.setOnEditorActionListener { _, _, _ -> loadSearch(); true }
@@ -546,6 +823,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             items = list
             notifyDataSetChanged()
         }
+
+        fun currentItems(): List<CatalogItem> = items
 
         inner class Holder(val view: LinearLayout) : RecyclerView.ViewHolder(view) {
             val poster: ImageView = view.getChildAt(0) as ImageView
@@ -736,7 +1015,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         col.addView(text("Sumber putar", 16f, bold = true))
         col.addView(sourcesBox)
         val scroll = ScrollView(this).apply { addView(col) }
-        show(scroll)
+        val rootCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        rootCol.addView(
+            scroll,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
+        )
+        rootCol.addView(bottomBar("beranda"))
+        show(rootCol)
         attachChatPanel()
         loadSources(detail, selected, sourcesBox)
         back.requestFocus()
@@ -803,6 +1090,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun playSource(
         detail: Api.Detail, ep: Episode, source: PlaySource, captions: List<Caption>,
     ) {
+        recordHistory(detail.item)
         setStatus("Menyiapkan putar…")
         io.execute {
             try {

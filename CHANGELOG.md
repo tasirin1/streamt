@@ -13,6 +13,16 @@
   "Layar penuh"/"Keluar penuh" immersive, bar atas (CC/chat)
   mengikuti kontrol player, tombol Back keluar dari layar penuh
   dulu. D-pad TV tetap bisa.
+- Bar bawah ala website (Beranda/Cari/Chat/Riwayat/Anda, ikon
+  buatan sendiri) dan header atas dirampingkan: judul kiri, ikon
+  cari + gear Pengaturan kanan. Tombol Chat/Keluar di header
+  dihapus; Keluar hanya di halaman Pengaturan (profil, anggota/
+  peran, kode room + salin undangan, riwayat, versi). Riwayat
+  terakhir ditonton tersimpan lokal.
+- Katalog/kategori/pencarian tidak auto muat lagi: scroll ke
+  bawah kini memuat halaman berikutnya (dedupe judul gabungan
+  MVB/MVW), berhenti bersih saat habis, yang sudah tampil tidak
+  hilang bila halaman berikut gagal/kosong.
 - Player tidak auto-rotate: film diputar langsung landscape
   (HP sensorLandscape), keluar player kembali portrait.
   Katalog/detail/gabung room tetap portrait di HP, TV landscape.

@@ -104,14 +104,18 @@ class Api {
         }
     }
 
-    fun home(provider: String, section: String = ""): List<CatalogItem> {
-        val q = if (section.isEmpty()) "" else "?section=${enc(section)}"
+    fun home(
+        provider: String, section: String = "", page: Int = 1,
+    ): List<CatalogItem> {
+        val q = if (section.isEmpty()) "?page=$page"
+        else "?section=${enc(section)}&page=$page"
         return parseItems(get("/api/provider/$provider/home$q").optJSONArray("items"), provider)
     }
 
-    fun search(provider: String, query: String): List<CatalogItem> =
+    fun search(provider: String, query: String, page: Int = 1): List<CatalogItem> =
         parseItems(
-            get("/api/provider/$provider/search?q=${enc(query)}").optJSONArray("items"),
+            get("/api/provider/$provider/search?q=${enc(query)}&page=$page")
+                .optJSONArray("items"),
             provider,
         )
 

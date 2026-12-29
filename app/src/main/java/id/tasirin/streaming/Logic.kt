@@ -214,6 +214,53 @@ object Logic {
         else -> "CSM"
     }
 
+    /** Auto muat halaman berikut saat scroll mendekati bawah. */
+    fun shouldLoadMore(
+        lastVisible: Int, total: Int, loading: Boolean, ended: Boolean,
+    ): Boolean = !loading && !ended && total > 0 && lastVisible >= total - 6
+
+    /**
+     * Halaman berikut dianggap habis bila tidak ada judul baru
+     * (kosong atau semua duplikat judul yang sudah tampil).
+     */
+    fun pageEnded(beforeCount: Int, afterCount: Int): Boolean =
+        afterCount <= beforeCount
+
+    /** Gabung halaman baru ke katalog tampil, dedupe judul sama. */
+    fun appendCatalog(
+        existing: List<CatalogItem>, pages: List<List<CatalogItem>>,
+    ): List<CatalogItem> = mergeCatalog(listOf(existing) + pages)
+
+    // Riwayat terakhir ditonton lokal: satu baris per judul,
+    // kolom dipisah tab, terbaru di atas, maks 30.
+    fun encodeHistory(items: List<CatalogItem>): String =
+        items.take(30).joinToString("\n") { item ->
+            listOf(
+                item.provider, item.detailPath, item.id,
+                item.title.replace("\t", " ").replace("\n", " "),
+                item.poster, item.year,
+            ).joinToString("\t")
+        }
+
+    fun decodeHistory(raw: String): List<CatalogItem> =
+        raw.lines().mapNotNull { line ->
+            val c = line.split("\t")
+            if (c.size < 4 || c[1].isEmpty() || c[3].isEmpty()) null
+            else CatalogItem(
+                id = c[2], title = c[3], type = "movie",
+                poster = c.getOrElse(4) { "" }, year = c.getOrElse(5) { "" },
+                genre = "", rating = "", detailPath = c[1], provider = c[0],
+            )
+        }
+
+    /** Judul yang baru diputar naik ke atas riwayat, tanpa duplikat. */
+    fun pushHistory(
+        existing: List<CatalogItem>, item: CatalogItem,
+    ): List<CatalogItem> =
+        (listOf(item) + existing.filter {
+            it.detailPath != item.detailPath || it.provider != item.provider
+        }).take(30)
+
     fun episodeLabel(episode: Episode): String =
         if (episode.se > 0) "S${episode.se} E${episode.ep}" else "Film"
 }
