@@ -277,10 +277,13 @@ class LogicTest {
         assertEquals(null, Logic.parseAdultSection("trending"))
         assertEquals("", Logic.sectionForMode("xvideos:trending", false))
         assertEquals("trending", Logic.sectionForMode("trending", false))
+        // Kunci ber-prefix lama (0.1.7) bermigrasi ke Semua
+        // dewasa; section provider dewasa kini key polos.
         assertEquals(
-            "xvideos:trending",
+            "adult:9",
             Logic.sectionForMode("xvideos:trending", true),
         )
+        assertEquals("indonesia", Logic.sectionForMode("indonesia", true))
     }
 
     @Test fun headerTanpaGearPengaturanLewatAnda() {
