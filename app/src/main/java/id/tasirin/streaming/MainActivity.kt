@@ -1962,6 +1962,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
             } catch (e: Exception) {
                 toast(Logic.friendlyError(e))
+                setStatus(Logic.friendlyError(e))
             }
         }
     }
@@ -1995,6 +1996,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     val first = sorted.firstOrNull()
                     if (first == null) {
                         toast("Sumber kosong untuk judul ini.")
+                        setStatus(
+                            "Sumber kosong untuk judul ini. " +
+                                "Klik judul lain atau coba lagi.",
+                        )
                     } else {
                         playerErrorFallbacks = 0
                         playSource(detail, ep, first, captions, sorted)
@@ -2012,6 +2017,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
             } catch (e: Exception) {
                 toast(Logic.friendlyError(e))
+                setStatus(Logic.friendlyError(e))
             }
         }
     }

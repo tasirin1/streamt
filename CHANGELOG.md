@@ -115,6 +115,8 @@
   header terlihat, riwayat/katalog restore berfokus awal di
   TV; callback room antre sesudah keluar manual tidak
   menghidupkan sesi.
+- Error detail/direct-play tidak meninggalkan status macet
+  "Memuat…/Menyiapkan…" sesudah toast error.
 
 ## [0.1.9] - 2026-12-29
 
