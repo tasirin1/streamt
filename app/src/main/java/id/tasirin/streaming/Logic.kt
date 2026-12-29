@@ -65,6 +65,30 @@ object Logic {
     fun rejoinDelayMs(attempt: Int): Long =
         minOf(1000L shl attempt.coerceIn(0, 4), 15_000L)
 
+    /**
+     * Sesi room dipulihkan otomatis sesudah proses dibunuh Android
+     * (pindah aplikasi): hanya bila pengguna belum keluar manual
+     * (penanda inRoom tersimpan) dan nama+kode room lengkap.
+     * Keluar room hanya lewat tombol Keluar.
+     */
+    fun shouldRestoreSession(inRoom: Boolean, name: String, room: String): Boolean =
+        inRoom && name.isNotBlank() && room.trim().length >= 4
+
+    /**
+     * Orientasi per layar: TV selalu landscape; HP katalog/detail/
+     * gabung portrait, player sensorLandscape (ikut arah pegang,
+     * film langsung melebar tanpa menunggu kunci rotasi dibuka).
+     */
+    fun orientationMode(screen: String, isTv: Boolean): String = when {
+        isTv -> "landscape"
+        screen == "player" -> "sensorLandscape"
+        else -> "portrait"
+    }
+
+    /** Label tombol layar penuh player mengikuti keadaannya. */
+    fun fullscreenLabel(isFullscreen: Boolean): String =
+        if (isFullscreen) "Keluar penuh" else "Layar penuh"
+
     fun wsUrl(): String =
         SERVER_BASE.replaceFirst("https://", "wss://") + "/ws"
 

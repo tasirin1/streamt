@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.1.3] - 2026-12-29
+
+### Fixed
+
+- Keluar sendiri saat pindah aplikasi: sesi room kini tersimpan
+  dan dipulihkan otomatis (nama, kode room, layar terakhir),
+  koneksi yang putus di latar disambung ulang saat kembali, dan
+  film yang jalan dilanjutkan di posisi sync. Keluar room hanya
+  lewat tombol Keluar.
+- Player tidak ada tombol layar penuh: kini ada tombol
+  "Layar penuh"/"Keluar penuh" immersive, bar atas (CC/chat)
+  mengikuti kontrol player, tombol Back keluar dari layar penuh
+  dulu. D-pad TV tetap bisa.
+- Player tidak auto-rotate: film diputar langsung landscape
+  (HP sensorLandscape), keluar player kembali portrait.
+  Katalog/detail/gabung room tetap portrait di HP, TV landscape.
+
 ## [0.1.2] - 2026-12-29
 
 ### Fixed

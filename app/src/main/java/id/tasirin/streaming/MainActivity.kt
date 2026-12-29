@@ -28,6 +28,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -93,6 +96,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var captionIndex = 0 // -1 = mati
     private var applyingRemote = false
     private var lastAnchorAt = 0L
+    private var isFullscreen = false
+    private var playerTopBar: View? = null
+    private var fullscreenBtn: Button? = null
+    private var wasPlayingBeforeBackground = false
+    // Layar terakhir sebelum proses dibunuh (pindah aplikasi).
+    private var restoreScreen = ""
+    private var restoreDetail: CatalogItem? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,14 +110,96 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         root = FrameLayout(this)
         root.setBackgroundColor(Color.rgb(15, 17, 21))
         setContentView(root)
-        showJoin()
+        // Pulihkan sesi room bila pengguna belum keluar manual:
+        // pindah aplikasi (proses bisa dibunuh Android) tidak
+        // boleh melempar kembali ke layar gabung room.
+        val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
+        myName = prefs.getString("name", "") ?: ""
+        roomCode = prefs.getString("room", "") ?: ""
+        if (Logic.shouldRestoreSession(
+                prefs.getBoolean("inRoom", false), myName, roomCode,
+            )
+        ) {
+            manualLeave = false
+            restoreScreen = prefs.getString("screen", "catalog") ?: "catalog"
+            val detailPath = prefs.getString("detailPath", "") ?: ""
+            if (restoreScreen == "detail" && detailPath.isNotEmpty()) {
+                restoreDetail = CatalogItem(
+                    id = prefs.getString("detailId", "") ?: "",
+                    title = prefs.getString("detailTitle", "") ?: "",
+                    type = "movie", poster = "", year = "", genre = "",
+                    rating = "", detailPath = detailPath,
+                    provider = prefs.getString("detailProvider", "moviebox")
+                        ?: "moviebox",
+                )
+            }
+            showCatalog()
+            setStatus("Menyambung lagi ke room $roomCode…")
+            api.joinRoom(myName, roomCode, this)
+        } else {
+            showJoin()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Kembali dari aplikasi lain: WS yang putus di latar
+        // disambung ulang, film yang tadi jalan dilanjutkan.
+        if (everJoined && !api.joined &&
+            Logic.shouldAutoRejoin(manualLeave, roomCode.isNotEmpty())
+        ) {
+            scheduleRejoin(immediate = true)
+        }
+        val exo = player
+        if (exo != null && wasPlayingBeforeBackground) {
+            wasPlayingBeforeBackground = false
+            applyingRemote = true
+            exo.play()
+            main.postDelayed({ applyingRemote = false }, 800)
+        }
+    }
+
+    override fun onStop() {
+        // Pindah aplikasi: jeda film tanpa menyiarkan pause ke
+        // room, dan JANGAN keluar room.
+        val exo = player
+        if (exo != null && exo.isPlaying) {
+            wasPlayingBeforeBackground = true
+            applyingRemote = true
+            exo.pause()
+            main.postDelayed({ applyingRemote = false }, 800)
+        }
+        super.onStop()
     }
 
     override fun onDestroy() {
         releasePlayer()
-        api.leaveRoom()
+        // Hanya keluar room bila pengguna menutup aplikasi;
+        // activity dihancurkan sistem (pindah aplikasi/recreate)
+        // sesi tersimpan dipulihkan di onCreate berikutnya.
+        if (isFinishing) api.leaveRoom()
         io.shutdownNow()
         super.onDestroy()
+    }
+
+    /** Simpan keadaan sesi supaya pulih sesudah proses dibunuh. */
+    private fun saveSession(screen: String) {
+        val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean("inRoom", !manualLeave && roomCode.isNotEmpty())
+            .putString("name", myName)
+            .putString("room", roomCode)
+            .putString("screen", screen)
+            .apply()
+    }
+
+    /** Orientasi mengikuti layar: player landscape, lain portrait. */
+    private fun applyOrientation(screen: String) {
+        requestedOrientation = when (Logic.orientationMode(screen, isTv)) {
+            "landscape" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            "sensorLandscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
     }
 
     // ---------- util UI ----------
@@ -201,6 +293,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private fun showJoin() {
         screenKind = "join"
+        applyOrientation("join")
         releasePlayer()
         val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
         val col = LinearLayout(this).apply {
@@ -286,6 +379,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private fun showCatalog() {
         screenKind = "catalog"
+        applyOrientation("catalog")
+        if (roomCode.isNotEmpty()) saveSession("catalog")
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         // Dua baris: judul + tombol utuh, info room di bawahnya.
         // Satu baris mendorong tombol kanan keluar layar HP 360dp.
@@ -311,6 +406,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             manualLeave = true
             everJoined = false
             pendingAfterRejoin = null
+            // Keluar manual: sesi tidak dipulihkan lagi.
+            getSharedPreferences("tasirin", MODE_PRIVATE).edit()
+                .putBoolean("inRoom", false).apply()
             api.leaveRoom()
             chatLines.clear()
             showJoin()
@@ -550,7 +648,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private fun showDetail(detail: Api.Detail) {
         screenKind = "detail"
+        applyOrientation("detail")
         val item = detail.item
+        saveSession("detail")
+        getSharedPreferences("tasirin", MODE_PRIVATE).edit()
+            .putString("detailId", item.id)
+            .putString("detailTitle", item.title)
+            .putString("detailPath", item.detailPath)
+            .putString("detailProvider", item.provider)
+            .apply()
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(24))
@@ -786,9 +892,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     ) {
         nowTitle = title
         currentStreamUrl = url
-        if (isTv) {
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        }
+        screenKind = "player"
+        // Film langsung landscape (HP sensorLandscape, TV landscape).
+        applyOrientation("player")
+        saveSession("player")
         val frame = FrameLayout(this)
         val pv = PlayerView(this).apply {
             useController = true
@@ -817,8 +924,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     JSONObject().put("position", 0).put("playing", false),
                 )
             }
+            exitFullscreen()
             releasePlayer()
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             showCatalog()
         }
         topBar.addView(back)
@@ -835,6 +942,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val chatBtn = button("Chat")
         chatBtn.setOnClickListener { toggleChat() }
         topBar.addView(chatBtn)
+        val fsBtn = button(Logic.fullscreenLabel(isFullscreen))
+        fullscreenBtn = fsBtn
+        fsBtn.setOnClickListener { toggleFullscreen() }
+        topBar.addView(fsBtn)
+        playerTopBar = topBar
         frame.addView(
             topBar,
             FrameLayout.LayoutParams(
@@ -884,8 +996,40 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 toast("Film tidak bisa diputar. Coba sumber lain.")
             }
         })
+        pv.setControllerVisibilityListener(
+            PlayerView.ControllerVisibilityListener { visibility ->
+                // Di layar penuh bar atas ikut tampil/sembunyi
+                // bersama kontrol player; CC/chat tetap terjangkau.
+                if (isFullscreen) playerTopBar?.visibility = visibility
+            },
+        )
         pv.requestFocus()
         scheduleAnchor()
+    }
+
+    /** Layar penuh immersive: bar sistem sembunyi, film melebar. */
+    private fun toggleFullscreen() {
+        if (isFullscreen) exitFullscreen() else enterFullscreen()
+    }
+
+    private fun enterFullscreen() {
+        isFullscreen = true
+        fullscreenBtn?.text = Logic.fullscreenLabel(true)
+        applyOrientation("player")
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        playerView?.showController()
+    }
+
+    private fun exitFullscreen() {
+        if (!isFullscreen) return
+        isFullscreen = false
+        fullscreenBtn?.text = Logic.fullscreenLabel(false)
+        playerTopBar?.visibility = View.VISIBLE
+        WindowCompat.getInsetsController(window, window.decorView)
+            .show(WindowInsetsCompat.Type.systemBars())
     }
 
     private fun cycleCaption(ext: String) {
@@ -1023,19 +1167,33 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
             }
             rejoinAttempts = 0
+            saveSession(screenKind)
+            val state = json.optJSONObject("state")
             if (everJoined && screenKind != "join") {
                 toast("Tersambung lagi ke room $roomCode")
                 val pending = pendingAfterRejoin
                 pendingAfterRejoin = null
                 pending?.invoke()
+                // Film room yang jalan dilanjutkan di posisi sync.
+                if (state != null && state.optString("url").isNotEmpty()) {
+                    applyRemoteState(state)
+                }
                 return@post
             }
             everJoined = true
             toast("Masuk room $roomCode (${members.size} orang)")
+            val restore = restoreScreen
+            val detailItem = restoreDetail
+            restoreScreen = ""
+            restoreDetail = null
             showCatalog()
-            val state = json.optJSONObject("state")
-            if (state != null && state.optString("url").isNotEmpty()) {
-                applyRemoteState(state)
+            when {
+                state != null && state.optString("url").isNotEmpty() &&
+                    restore == "player" -> applyRemoteState(state)
+                restore == "detail" && detailItem != null ->
+                    openDetail(detailItem)
+                state != null && state.optString("url").isNotEmpty() ->
+                    applyRemoteState(state)
             }
         }
     }
@@ -1057,9 +1215,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             when (action) {
                 "stop" -> {
                     if (player != null) {
+                        exitFullscreen()
                         releasePlayer()
-                        requestedOrientation =
-                            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                         showCatalog()
                         toast("Host menghentikan film.")
                     }
@@ -1122,8 +1279,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK && player != null) {
+            if (isFullscreen) {
+                exitFullscreen()
+                return true
+            }
             releasePlayer()
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             showCatalog()
             return true
         }

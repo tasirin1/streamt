@@ -23,6 +23,27 @@ class LogicTest {
         assertEquals(15000L, Logic.rejoinDelayMs(9))
     }
 
+    @Test fun sesiRoomDipulihkanSesudahPindahAplikasi() {
+        // Bug 0.1.2: pindah aplikasi lalu kembali, aplikasi
+        // melempar ke layar gabung room padahal belum keluar.
+        assertTrue(Logic.shouldRestoreSession(true, "tasirin", "AMW9VL"))
+        // Keluar manual menghapus penanda: tidak dipulihkan.
+        assertFalse(Logic.shouldRestoreSession(false, "tasirin", "AMW9VL"))
+        assertFalse(Logic.shouldRestoreSession(true, "", "AMW9VL"))
+        assertFalse(Logic.shouldRestoreSession(true, "tasirin", "ABC"))
+    }
+
+    @Test fun orientasiPlayerLandscapeKatalogPortrait() {
+        assertEquals("sensorLandscape", Logic.orientationMode("player", isTv = false))
+        assertEquals("portrait", Logic.orientationMode("catalog", isTv = false))
+        assertEquals("portrait", Logic.orientationMode("detail", isTv = false))
+        assertEquals("portrait", Logic.orientationMode("join", isTv = false))
+        assertEquals("landscape", Logic.orientationMode("catalog", isTv = true))
+        assertEquals("landscape", Logic.orientationMode("player", isTv = true))
+        assertEquals("Layar penuh", Logic.fullscreenLabel(false))
+        assertEquals("Keluar penuh", Logic.fullscreenLabel(true))
+    }
+
     @Test fun teksChipTerpilihGelapDiAtasPutih() {
         // Bug 0.1.1: chip "Semua" aktif putih, teks ikut putih.
         assertEquals(Logic.CHIP_TEXT_SELECTED, Logic.chipTextColor(true, false))
