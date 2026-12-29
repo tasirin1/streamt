@@ -41,6 +41,16 @@
   pending sesudah rejoin tidak memakai layar lama; 401
   sumber detail menyambung ulang lalu mengulang.
 
+- Semua dub dikumpulkan paralel (dulu potong 12 + berhenti
+  60, Original Audio bisa hilang) dan sumber server selalu
+  digabung; fallback error melompat ke URL berbeda, bukan
+  manifest DASH sama per resolusi; sumber provider lain
+  hanya judul+tipe sama dan provider dewasa hanya judul
+  dewasa; subtitle berkode id diprioritaskan, label dobel
+  bernomor, menu subtitle tidak crash; poster holder daur
+  ulang dibersihkan; chip section dewasa ber-prefix provider
+  tidak bertabrakan; label kategori normal jujur MVB.
+
 ## [0.1.9] - 2026-12-29
 
 ### Changed

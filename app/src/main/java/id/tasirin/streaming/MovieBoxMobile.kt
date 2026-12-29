@@ -385,33 +385,40 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         provider: String = "moviebox",
     ): Pair<List<PlaySource>, List<Caption>> {
         ensureToken(adult)
+        // Semua dub tampil seperti website: potong 12 dulu
+        // membuang Original Audio pada judul banyak dub.
         val wanted = dubs.ifEmpty {
             listOf(Dub(detailId, "Original Audio", ""))
-        }.sortedBy { Logic.dubRank(it.label) }.distinctBy { it.id }.take(12)
+        }.sortedBy { Logic.dubRank(it.label) }.distinctBy { it.id }.take(24)
 
-        val out = ArrayList<PlaySource>()
-        val captions = ArrayList<Caption>()
-        fun add(url: String, quality: Int, label: String, codec: String, signCookie: String = "") {
-            if (!url.startsWith("https://")) return
-            val lower = url.lowercase()
-            if (lower.contains("placeholder") || lower.contains("anti_piracy") ||
-                lower.contains("macdn.aoneroom.com/other/")
-            ) return
-            val ext = lower.substringBefore("?").substringAfterLast(".", "")
-            // Provider asal ikut tercatat: register-source dan
-            // label meta sync tidak selalu moviebox.
-            val source = PlaySource(
-                url, label, quality, codec, ext, "browser",
-                signCookie, provider,
-            )
-            if (out.none {
-                    it.url == source.url && it.quality == source.quality &&
-                        it.label == source.label
-                }
-            ) out.add(source)
-        }
-
-        for (dub in wanted) {
+        val out = java.util.Collections.synchronizedList(ArrayList<PlaySource>())
+        val captions = java.util.Collections.synchronizedList(ArrayList<Caption>())
+        // Dub diproses paralel (4 jalur): serial 24 dub x 2
+        // request membuat sumber lama sekali tampil.
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        val futures = wanted.map { dub ->
+          pool.submit {
+            val localOut = ArrayList<PlaySource>()
+            val localCaps = ArrayList<Caption>()
+            fun addLocal(
+                url: String, quality: Int, label: String,
+                codec: String, signCookie: String = "",
+            ) {
+                if (!url.startsWith("https://")) return
+                val lower = url.lowercase()
+                if (lower.contains("placeholder") ||
+                    lower.contains("anti_piracy") ||
+                    lower.contains("macdn.aoneroom.com/other/")
+                ) return
+                val ext = lower.substringBefore("?")
+                    .substringAfterLast(".", "")
+                localOut.add(
+                    PlaySource(
+                        url, label, quality, codec, ext, "browser",
+                        signCookie, provider,
+                    ),
+                )
+            }
             // play-info/v2: DASH hevc + signCookie.
             val play = request(
                 "/wefeed-mobile-bff/subject-api/play-info/v2?subjectId=${enc(dub.id)}&se=$se&ep=$ep",
@@ -425,9 +432,9 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                     val qualities = s.optString("resolutions").split(",")
                         .mapNotNull { it.trim().toIntOrNull() }.filter { it > 0 }
                     for (q in qualities.ifEmpty { listOf(0) }) {
-                        add(url, q, dub.label, s.optString("codecName"), s.optString("signCookie"))
+                        addLocal(url, q, dub.label, s.optString("codecName"), s.optString("signCookie"))
                     }
-                    addCaptions(s.optJSONArray("extCaptions"), captions)
+                    addCaptions(s.optJSONArray("extCaptions"), localCaps)
                 }
             }
             // resource/v2: mp4 + extCaptions episode ini.
@@ -442,20 +449,21 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                     val item = list.optJSONObject(i) ?: continue
                     val code = item.optInt("episode", -1)
                     if (!(se == 0 && ep == 0) && code !in codes && code != 0) continue
-                    add(
+                    addLocal(
                         item.optString("resourceLink").ifEmpty { item.optString("url") },
                         item.optInt("resolution"),
                         dub.label,
                         "",
                     )
-                    addCaptions(item.optJSONArray("extCaptions"), captions)
+                    addCaptions(item.optJSONArray("extCaptions"), localCaps)
                 }
             }
-            // Dub prioritas sudah dapat DASH: dub lain tetap dikumpulkan
-            // (semua dub tampil seperti website), tapi berhenti bila
-            // daftar sudah sangat panjang.
-            if (out.size >= 60) break
+            synchronized(out) { out.addAll(localOut) }
+            synchronized(captions) { captions.addAll(localCaps) }
+          }
         }
+        futures.forEach { runCatching { it.get() } }
+        pool.shutdown()
         return Logic.sortSources(out) to Logic.sortCaptions(captions)
     }
 }

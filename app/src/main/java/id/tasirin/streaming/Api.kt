@@ -207,7 +207,9 @@ class Api {
         val captions = (0 until caps.length()).mapNotNull { i ->
             val c = caps.optJSONObject(i) ?: return@mapNotNull null
             val url = c.optString("url")
-            if (url.isEmpty()) null else Caption(c.optString("lang", "Subtitle"), url)
+            if (url.isEmpty()) null else Caption(
+                c.optString("lang").ifEmpty { "Subtitle" }, url,
+            )
         }
         return sources to captions
     }

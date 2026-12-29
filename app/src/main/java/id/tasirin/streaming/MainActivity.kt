@@ -1329,11 +1329,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 // katalog dewasa dari perangkat (Midnight
                 // tabId=9 / pencarian dewasa), BUKAN film normal
                 // server; thumbnail provider dewasa dari server.
+                val parsedSection = Logic.parseAdultSection(currentSection)
                 val keyword = Logic.adultKeyword(currentSection)
                 // Sekali saja dari perangkat (MVB): katalog MVW
                 // dewasa jalur identik, dulu ter-fetch dobel lalu
                 // ter-dedupe judul sama.
-                for (provider in listOf("moviebox")) {
+                for (provider in if (parsedSection == null) {
+                    listOf("moviebox")
+                } else emptyList()) {
                     jobs.add {
                         if (keyword == null) {
                             mobile.adultCatalog(page, provider)
@@ -1345,19 +1348,21 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 for (provider in Logic.ADULT_PROVIDERS) {
                     jobs.add {
                         when {
-                                keyword == null ->
-                                    api.home(provider, "", page)
-                                adultSectionKeys[provider]
-                                    ?.contains(currentSection) == true ->
-                                    api.home(provider, currentSection, page)
-                                adultSectionKeys.isEmpty() ->
-                                    // Sections belum tiba: coba
-                                    // section, kosong -> kata cari.
-                                    api.home(provider, currentSection, page)
-                                        .ifEmpty {
-                                            api.search(provider, keyword, page)
-                                        }
-                                else -> api.search(provider, keyword, page)
+                            parsedSection != null ->
+                                if (parsedSection.first == provider) {
+                                    api.home(provider, parsedSection.second, page)
+                                } else emptyList()
+                            keyword == null ->
+                                api.home(provider, "", page)
+                            adultSectionKeys[provider]
+                                ?.contains(currentSection) == true ->
+                                api.home(provider, currentSection, page)
+                            adultSectionKeys.isEmpty() ->
+                                api.home(provider, currentSection, page)
+                                    .ifEmpty {
+                                        api.search(provider, keyword, page)
+                                    }
+                            else -> api.search(provider, keyword, page)
                         }
                     }
                 }
@@ -1423,7 +1428,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                                 merged.isEmpty() ->
                                     "Tidak ada hasil untuk \u201c$catalogQuery\u201d."
                                 catalogQuery.isEmpty() ->
-                                    Logic.catalogStatusLabel(merged.size, adultMode)
+                                    Logic.catalogStatusLabel(
+                                        merged.size, adultMode, currentSection,
+                                    )
                                 else -> "${merged.size} hasil"
                             },
                         ))
@@ -1539,6 +1546,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         if (adultMode) {
             renderChips(Logic.adultChips(emptyList()))
+            adultSectionKeys = emptyMap()
             io.execute {
                 val byProvider = Logic.ADULT_PROVIDERS.associateWith { provider ->
                     runCatching { api.sections(provider) }
@@ -1547,8 +1555,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 adultSectionKeys = byProvider.mapValues { (_, sections) ->
                     sections.map { it.first }.toSet()
                 }
+                // Chip section ber-prefix provider: kunci sama
+                // antar-provider tidak bertabrakan/terbuang.
                 val merged = Logic.adultChips(
-                    Logic.ADULT_PROVIDERS.flatMap { byProvider[it].orEmpty() },
+                    Logic.ADULT_PROVIDERS.flatMap { provider ->
+                        byProvider[provider].orEmpty().map { (key, name) ->
+                            Logic.adultSectionKey(provider, key) to
+                                "${Logic.providerInitial(provider)} $name"
+                        }
+                    },
                 )
                 main.post {
                     if (screenKind == "catalog" && adultMode) {
@@ -1690,10 +1705,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     private fun loadPoster(view: ImageView, poster: String, wide: Boolean = false) {
-        if (poster.isEmpty()) {
-            view.setImageDrawable(null)
-            return
-        }
+        // Batalkan request Glide holder daur ulang: poster film
+        // lama tidak menempel ke kartu baru berposter kosong.
+        Glide.with(view).clear(view)
+        view.setImageDrawable(null)
+        if (poster.isEmpty()) return
         val url = Logic.posterUrl(poster)
         val headers = LazyHeaders.Builder()
         if (api.roomToken.isNotEmpty()) {
@@ -1964,18 +1980,23 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun fetchSourcesFor(
         detail: Api.Detail, ep: Episode,
     ): Pair<List<PlaySource>, List<Caption>> {
-        val fromDevice = if (Logic.isAdultProvider(detail.item.provider)) {
-            emptyList<PlaySource>() to emptyList()
-        } else runCatching {
-            mobile.sources(
-                detail.item.id, detail.dubs, ep.se, ep.ep,
-                adult = Logic.isAdultItem(detail.item),
-                provider = detail.item.provider,
-            )
-        }.getOrDefault(emptyList<PlaySource>() to emptyList())
-        var sources = fromDevice.first
-        var captions = fromDevice.second
-        if (sources.none { it.ext == "mpd" || it.ext == "m3u8" }) {
+        // Perangkat + server selalu digabung paralel: server
+        // dilewati bila ada DASH dulu membuang dub/caption yang
+        // hanya ada di server.
+        val deviceFuture = io.submit<Pair<List<PlaySource>, List<Caption>>> {
+            if (Logic.isAdultProvider(detail.item.provider)) {
+                emptyList<PlaySource>() to emptyList()
+            } else runCatching {
+                mobile.sources(
+                    detail.item.id, detail.dubs, ep.se, ep.ep,
+                    adult = Logic.isAdultItem(detail.item),
+                    provider = detail.item.provider,
+                )
+            }.getOrDefault(emptyList<PlaySource>() to emptyList())
+        }
+        var sources = emptyList<PlaySource>()
+        var captions = emptyList<Caption>()
+        run {
             // 401 server tidak ditelan jadi "sumber kosong":
             // pemanggil menyambung ulang lalu mengulang.
             val fromServer = try {
@@ -1991,6 +2012,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             sources = Logic.sortSources(sources + fromServer.first)
             captions = Logic.sortCaptions(captions + fromServer.second)
         }
+        val fromDevice = runCatching { deviceFuture.get() }
+            .getOrDefault(emptyList<PlaySource>() to emptyList())
+        sources = Logic.sortSources(sources + fromDevice.first)
+        captions = Logic.sortCaptions(captions + fromDevice.second)
         return sources to captions
     }
 
@@ -2004,7 +2029,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         detail: Api.Detail, ep: Episode,
     ): Pair<List<PlaySource>, List<Caption>> {
         val own = detail.item.provider
-        val providers = if (adultMode) {
+        // Provider dewasa hanya untuk judul dewasa; film normal
+        // di Mode Dewasa tidak mengumpulkan sumber dewasa.
+        val providers = if (Logic.isAdultItem(detail.item)) {
             listOf("moviebox", "moviebox-web") + Logic.ADULT_PROVIDERS
         } else {
             listOf("moviebox", "moviebox-web")
@@ -2029,6 +2056,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         Logic.sameTitle(
                             detail.item.title, detail.item.year,
                             it.title, it.year,
+                            detail.item.type, it.type,
                         )
                     } ?: return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     val other = api.detail(
@@ -2633,7 +2661,10 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 if (exo !== player) return
                 val detail = nowDetail
                 val ep = nowEpisode
-                val next = nowSources.getOrNull(nowSourceIndex + 1)
+                val nextIndex = Logic.nextFallbackIndex(
+                    nowSources, nowSourceIndex,
+                )
+                val next = nowSources.getOrNull(nextIndex)
                 if (detail != null && ep != null && next != null &&
                     playerErrorFallbacks < 2
                 ) {
@@ -2734,9 +2765,10 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         exo.playWhenReady = wasPlaying
         exo.prepare()
         main.postDelayed({ applyingRemote = false }, 800)
+        val chosen = currentCaptions.getOrNull(captionIndex)
         toast(
-            if (captionIndex < 0) "Subtitle mati"
-            else "Subtitle ${currentCaptions[captionIndex].lang}",
+            if (captionIndex < 0 || chosen == null) "Subtitle mati"
+            else "Subtitle ${chosen.lang}",
         )
     }
 

@@ -247,8 +247,23 @@ object Logic {
 
     fun sortCaptions(captions: List<Caption>): List<Caption> =
         captions.distinctBy { it.url }.sortedBy {
-            if (it.lang.contains("indonesia", true) || it.lang.contains("bahasa", true)) 0 else 1
+            val lang = it.lang.trim().lowercase()
+            if (lang.contains("indonesia") || lang.contains("bahasa") ||
+                lang in setOf("id", "ind", "indo", "in")
+            ) 0 else 1
         }
+
+    /**
+     * Fallback error melompat ke URL berbeda: manifest DASH yang
+     * sama dipecah per resolusi, mencoba resolusi berikut URL
+     * identik hanya menghabiskan jatah fallback.
+     */
+    fun nextFallbackIndex(sources: List<PlaySource>, current: Int): Int {
+        val currentUrl = sources.getOrNull(current)?.url ?: return -1
+        return sources.indices.firstOrNull {
+            it > current && sources[it].url != currentUrl
+        } ?: -1
+    }
 
     /**
      * Gabungan katalog ala mesin pencari: judul sama satu kartu.
@@ -327,11 +342,16 @@ object Logic {
     }
 
     /** Label status katalog menyebut semua sumber gabungan. */
-    fun catalogStatusLabel(count: Int, adultMode: Boolean): String =
+    fun catalogStatusLabel(
+        count: Int, adultMode: Boolean, section: String = "",
+    ): String =
         if (adultMode) {
             "$count judul · MVB/XVD/NX/PNH/R34 · Mode Dewasa"
-        } else {
+        } else if (section.isEmpty()) {
             "$count judul · MVB/MVW"
+        } else {
+            // Kategori normal hanya dari MVB, label jujur.
+            "$count judul · MVB"
         }
 
     /** Kunci kategori tersimpan per mode, sama website browse:*:1/0. */
@@ -400,6 +420,7 @@ object Logic {
         if (adultMode) {
             when {
                 isAdultCategory(section) -> section
+                parseAdultSection(section) != null -> section
                 // Section provider dewasa: key polos tanpa
                 // prefix section normal MovieBox.
                 section.isNotEmpty() && !section.contains(":") -> section
@@ -558,9 +579,14 @@ object Logic {
      */
     fun sameTitle(
         titleA: String, yearA: String, titleB: String, yearB: String,
+        typeA: String = "", typeB: String = "",
     ): Boolean {
         val key = titleKey(titleA)
         if (key.length < 2 || key != titleKey(titleB)) return false
+        // Film dan series berjudul sama bukan judul yang sama.
+        if (typeA.isNotEmpty() && typeB.isNotEmpty() && typeA != typeB) {
+            return false
+        }
         val ya = yearA.trim().take(4)
         val yb = yearB.trim().take(4)
         return ya.isEmpty() || yb.isEmpty() || ya == yb
@@ -644,8 +670,19 @@ object Logic {
     }
 
     /** Pilihan menu subtitle: Mati di atas, lalu bahasa tersedia. */
-    fun subtitleChoices(captions: List<Caption>): List<String> =
-        listOf("Mati") + captions.map { it.lang }
+    fun subtitleChoices(captions: List<Caption>): List<String> {
+        val labels = captions.map { it.lang.ifBlank { "Subtitle" } }
+        val totals = labels.groupingBy { it }.eachCount()
+        val seen = HashMap<String, Int>()
+        return listOf("Mati") + labels.map { label ->
+            if ((totals[label] ?: 0) <= 1) label
+            else {
+                val n = (seen[label] ?: 0) + 1
+                seen[label] = n
+                "$label ($n)"
+            }
+        }
+    }
 
     /**
      * Penonton yang keluar player manual tidak diseret balik

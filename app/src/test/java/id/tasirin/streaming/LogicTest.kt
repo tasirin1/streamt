@@ -513,6 +513,36 @@ class LogicTest {
         assertFalse(Logic.captionNeedsRegister("/api/stream/abc"))
     }
 
+    @Test fun fallbackLompatUrlSamaDanCaptionKode() {
+        fun src(url: String, q: Int) =
+            PlaySource(url, "Dub Indonesia", q, "", "mpd", "browser")
+        val sources = listOf(
+            src("https://x/m.mpd", 1080), src("https://x/m.mpd", 720),
+            src("https://x/m.mpd", 480), src("https://x/v.mp4", 720),
+        )
+        assertEquals(3, Logic.nextFallbackIndex(sources, 0))
+        assertEquals(-1, Logic.nextFallbackIndex(sources, 3))
+        // Subtitle berkode id diprioritaskan, label dobel bernomor.
+        val caps = Logic.sortCaptions(
+            listOf(Caption("en", "https://x/en"), Caption("id", "https://x/id")),
+        )
+        assertEquals("id", caps[0].lang)
+        assertEquals(
+            listOf("Mati", "English (1)", "English (2)"),
+            Logic.subtitleChoices(
+                listOf(Caption("English", "a"), Caption("English", "b")),
+            ),
+        )
+        // Film vs series judul sama tidak cocok.
+        assertFalse(
+            Logic.sameTitle("Dark", "2017", "Dark", "2017", "movie", "series"),
+        )
+        assertEquals(
+            "xvideos:trending",
+            Logic.sectionForMode("xvideos:trending", adultMode = true),
+        )
+    }
+
     @Test fun subtitleIndonesiaPertama() {
         val caps = Logic.sortCaptions(
             listOf(Caption("English", "https://x/en.srt"), Caption("Bahasa Indonesia", "https://x/id.srt")),
