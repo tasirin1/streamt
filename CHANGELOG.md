@@ -4,6 +4,12 @@
 
 ### Fixed
 
+- Tampilan disamakan website: grid poster 4/baris di HP, klik
+  judul berhenti + pulang, layar pencarian penuh + riwayat
+  pencarian, fokus nonton player + kolom chat + pil Detail
+  toggle, modal konfirmasi buatan sendiri, Mode Dewasa samar di
+  ujung Pengaturan (tempat disiapkan, provider tahap berikut).
+
 - Keluar sendiri saat pindah aplikasi: sesi room kini tersimpan
   dan dipulihkan otomatis (nama, kode room, layar terakhir),
   koneksi yang putus di latar disambung ulang saat kembali, dan
