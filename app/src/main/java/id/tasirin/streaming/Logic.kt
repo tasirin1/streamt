@@ -89,6 +89,54 @@ object Logic {
     fun fullscreenLabel(isFullscreen: Boolean): String =
         if (isFullscreen) "Keluar penuh" else "Layar penuh"
 
+    // Danmaku ala website: 6 lane di paruh atas video, lane
+    // dilacak sampai kosong supaya pesan tidak bertabrakan.
+    const val DANMAKU_LANES = 6
+    const val DANMAKU_MAX_ON_SCREEN = 12
+
+    /** Lane bebas pertama; semua sibuk = lane paling cepat kosong. */
+    fun danmakuLane(laneFreeAt: LongArray, nowMs: Long): Int {
+        val free = laneFreeAt.indexOfFirst { it <= nowMs }
+        if (free >= 0) return free
+        var best = 0
+        for (i in laneFreeAt.indices) {
+            if (laneFreeAt[i] < laneFreeAt[best]) best = i
+        }
+        return best
+    }
+
+    /** Durasi meluncur ikut panjang teks terbaca (~14 char/dtk). */
+    fun danmakuFlyMs(textLength: Int): Long =
+        (6000L + textLength * 1000L / 14).coerceIn(7000L, 30000L)
+
+    /** Posisi vertikal lane: 6% + 14% per lane (paruh atas saja). */
+    fun danmakuLaneTopPercent(lane: Int): Int = 6 + lane.coerceIn(0, 5) * 14
+
+    fun danmakuShouldFly(
+        enabled: Boolean, playing: Boolean, system: Boolean, onScreen: Int,
+    ): Boolean = enabled && playing && !system && onScreen < DANMAKU_MAX_ON_SCREEN
+
+    /**
+     * Status sesudah muat/sambung berhasil: pesan sukses selalu
+     * menang, error lama tidak boleh tertinggal di samping
+     * katalog yang sudah tampil (bug screenshot 0.1.3).
+     */
+    fun statusAfterSuccess(success: String): String = success
+
+    /**
+     * Error baru saat konten sudah tampil: status katalog
+     * dipertahankan (null = jangan timpa), error cukup toast.
+     * Belum ada konten: error ditampilkan sebagai status.
+     */
+    fun statusOnError(itemCount: Int, error: String): String? =
+        if (itemCount > 0) null else error
+
+    /** Error lama dibersihkan begitu sambung lagi berhasil. */
+    fun statusAfterRejoin(current: String, itemCount: Int): String =
+        if (current == NETWORK_ERROR || current == GENERIC_ERROR) {
+            if (itemCount > 0) "$itemCount judul · MVB/MVW" else ""
+        } else current
+
     fun wsUrl(): String =
         SERVER_BASE.replaceFirst("https://", "wss://") + "/ws"
 

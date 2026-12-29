@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.1.4] - 2026-12-29
+
+### Fixed
+
+- Player auto fullscreen: film diputar langsung layar penuh
+  immersive landscape, panel chat samping dan judul "Diputar
+  buat room" permanen dihapus (memakan ±40% layar). Kontrol
+  kecil muncul saat tap/D-pad lalu sembunyi sendiri; chat dan
+  Detail jadi lembar sementara dari kontrol, Back menutup
+  lembar dulu kembali fullscreen bersih.
+- Chat lewat di video (danmaku) seperti website: pesan baru
+  meluncur kanan-ke-kiri 6 lane paruh atas, termasuk pesan
+  sendiri, bisa dimatikan di Pengaturan / menu gear player.
+  Riwayat chat tetap di lembar chat.
+- Banner "Tidak bisa terhubung ke server" tertinggal padahal
+  katalog tampil dan room tersambung lagi: error lama kini
+  dibersihkan begitu muat/sambung berhasil, error baru saat
+  konten tampil tidak menimpa status katalog.
+- Katalog tanpa kolom cari permanen (dobel bar bawah Cari),
+  sama website: ikon cari membuka layar pencarian penuh.
+  Judul kartu dipotong elipsis, tidak dipecah tengah kata.
+  Tombol pil player diperkecil.
+
 ## [0.1.3] - 2026-12-29
 
 ### Fixed

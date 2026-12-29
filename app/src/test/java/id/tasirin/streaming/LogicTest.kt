@@ -176,6 +176,45 @@ class LogicTest {
         )
     }
 
+    @Test fun danmakuLaneBebasDanDurasiTerbaca() {
+        val lanes = longArrayOf(0, 0, 0, 0, 0, 0)
+        assertEquals(0, Logic.danmakuLane(lanes, 1000))
+        lanes[0] = 5000; lanes[1] = 5000
+        assertEquals(2, Logic.danmakuLane(lanes, 1000))
+        // Semua sibuk: lane paling cepat kosong dipilih.
+        val busy = longArrayOf(9000, 3000, 8000, 7000, 6000, 5000)
+        assertEquals(1, Logic.danmakuLane(busy, 1000))
+        assertEquals(7000L, Logic.danmakuFlyMs(1))
+        assertTrue(Logic.danmakuFlyMs(140) > Logic.danmakuFlyMs(14))
+        assertEquals(30000L, Logic.danmakuFlyMs(10000))
+        // Lane hanya paruh atas, tidak menutupi tengah berlebihan.
+        assertEquals(6, Logic.danmakuLaneTopPercent(0))
+        assertEquals(76, Logic.danmakuLaneTopPercent(5))
+        assertTrue(Logic.danmakuShouldFly(true, true, false, 0))
+        assertFalse(Logic.danmakuShouldFly(false, true, false, 0))
+        assertFalse(Logic.danmakuShouldFly(true, false, false, 0))
+        assertFalse(Logic.danmakuShouldFly(true, true, true, 0))
+        assertFalse(Logic.danmakuShouldFly(true, true, false, 12))
+    }
+
+    @Test fun errorLamaBersihBegituSukses() {
+        // Bug screenshot 0.1.3: katalog 20 poster tampil tapi
+        // banner gagal tertinggal + toast tersambung lagi.
+        assertEquals("20 judul · MVB/MVW", Logic.statusAfterSuccess("20 judul · MVB/MVW"))
+        assertEquals(
+            "20 judul · MVB/MVW",
+            Logic.statusAfterRejoin(Logic.NETWORK_ERROR, 20),
+        )
+        assertEquals("", Logic.statusAfterRejoin(Logic.NETWORK_ERROR, 0))
+        assertEquals(
+            "Memuat katalog…",
+            Logic.statusAfterRejoin("Memuat katalog…", 20),
+        )
+        // Error baru saat konten tampil tidak menimpa status.
+        assertEquals(null, Logic.statusOnError(20, Logic.NETWORK_ERROR))
+        assertEquals(Logic.NETWORK_ERROR, Logic.statusOnError(0, Logic.NETWORK_ERROR))
+    }
+
     @Test fun subtitleIndonesiaPertama() {
         val caps = Logic.sortCaptions(
             listOf(Caption("English", "https://x/en.srt"), Caption("Bahasa Indonesia", "https://x/id.srt")),

@@ -85,7 +85,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var catalogLoading = false
     private var catalogEnded = false
     private var catalogQuery = ""
-    private var focusSearchOnCatalog = false
     private var screenKind = "join"
     private var manualLeave = false
     private var everJoined = false
@@ -98,6 +97,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var nowTitle = ""
     private var nowDetailText = ""
     private var playerSideCol: View? = null
+    private var danmakuLayer: FrameLayout? = null
+    private val danmakuLaneFreeAt = LongArray(Logic.DANMAKU_LANES)
+    private var danmakuOn = true
+    private var playerChatSheet: View? = null
+    private var playerDetailBox: View? = null
+    private var playerMenuBox: View? = null
+    private var nowQualityLabel = String()
     private var currentStreamUrl = ""
     private var currentCaptions: List<Caption> = emptyList()
     private var captionIndex = 0 // -1 = mati
@@ -105,7 +111,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var lastAnchorAt = 0L
     private var isFullscreen = false
     private var playerTopBar: View? = null
-    private var fullscreenBtn: Button? = null
     private var wasPlayingBeforeBackground = false
     // Layar terakhir sebelum proses dibunuh (pindah aplikasi).
     private var restoreScreen = ""
@@ -122,6 +127,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // boleh melempar kembali ke layar gabung room.
         val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
         myName = prefs.getString("name", "") ?: ""
+        danmakuOn = prefs.getString("danmaku", "on") != "off"
         roomCode = prefs.getString("room", "") ?: ""
         if (Logic.shouldRestoreSession(
                 prefs.getBoolean("inRoom", false), myName, roomCode,
@@ -236,6 +242,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             minHeight = dp(44)
             setPadding(dp(14), dp(8), dp(14), dp(8))
         }
+
+    /** Pil kecil kontrol player (tombol pil lama terlalu besar). */
+    private fun smallButton(label: String): Button = button(label).apply {
+        textSize = 13f
+        minHeight = dp(36)
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+    }
 
     /** Chip pilihan: terpilih latar putih teks gelap, fokus merah teks terang. */
     private fun chip(label: String, selected: Boolean = false): Button =
@@ -782,6 +795,24 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             packageManager.getPackageInfo(packageName, 0).versionName
         }.getOrNull() ?: "-"
         row("Versi aplikasi", version)
+        val danmakuBtn = button(
+            "Chat lewat di video: " + if (danmakuOn) "Nyala" else "Mati",
+        )
+        danmakuBtn.setOnClickListener {
+            danmakuOn = !danmakuOn
+            getSharedPreferences("tasirin", MODE_PRIVATE).edit()
+                .putString("danmaku", if (danmakuOn) "on" else "off").apply()
+            danmakuBtn.text =
+                "Chat lewat di video: " + if (danmakuOn) "Nyala" else "Mati"
+            if (!danmakuOn) danmakuLayer?.removeAllViews()
+        }
+        col.addView(
+            danmakuBtn,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(16) },
+        )
         // Mode Dewasa samar di ujung Pengaturan ala website;
         // provider dewasa tahap berikutnya.
         val adultRow = text("Mode Dewasa", 13f, Color.rgb(90, 98, 112))
@@ -864,18 +895,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         )
         col.addView(header)
 
-        val searchRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(16), dp(4), dp(16), dp(4))
-        }
-        val searchInput = input("Cari film / series…")
-        val searchBtn = button("Cari", accent = true)
-        searchRow.addView(
-            searchInput,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        searchRow.addView(searchBtn)
-        col.addView(searchRow)
+        // Katalog tanpa kolom cari permanen ala website: ikon
+        // cari / bar bawah Cari membuka layar pencarian penuh.
         searchIconBtn.setOnClickListener { showSearch() }
 
         val chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -896,7 +917,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val grid = RecyclerView(this)
         val span = if (isTv) 6 else 4
         grid.layoutManager = GridLayoutManager(this, span)
-        grid.setPadding(dp(12), dp(4), dp(12), dp(16))
+        grid.setPadding(dp(8), dp(4), dp(8), dp(16))
         grid.clipToPadding = false
         val adapter = CatalogAdapter { item -> openDetail(item) }
         catalogAdapter = adapter
@@ -910,10 +931,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         col.addView(bottomBar("beranda"))
         show(col)
         attachChatPanel()
-        if (focusSearchOnCatalog) {
-            focusSearchOnCatalog = false
-            searchInput.requestFocus()
-        }
 
         fun fetchPage(page: Int): List<List<CatalogItem>> =
             if (catalogQuery.isEmpty()) {
@@ -950,7 +967,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     catalogLoading = false
                     catalogEnded = merged.isEmpty()
                     adapter.submit(merged)
-                    setStatus(
+                    // Sukses muat membersihkan error lama.
+                    setStatus(Logic.statusAfterSuccess(
                         when {
                             merged.isEmpty() && catalogQuery.isEmpty() ->
                                 "Katalog kosong, coba lagi."
@@ -960,7 +978,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                                 "${merged.size} judul · MVB/MVW"
                             else -> "${merged.size} hasil · MVB/MVW"
                         },
-                    )
+                    ))
                     if (isTv) grid.post { grid.getChildAt(0)?.requestFocus() }
                 }
             }
@@ -1008,13 +1026,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             catalogQuery = ""
             loadFirst()
         }
-        fun loadSearch() {
-            catalogQuery = searchInput.text.toString().trim()
-            loadFirst()
-        }
-        searchBtn.setOnClickListener { loadSearch() }
-        searchInput.setOnEditorActionListener { _, _, _ -> loadSearch(); true }
-
         io.execute {
             val sections = runCatching { api.sections("moviebox") }.getOrDefault(emptyList())
             main.post {
@@ -1074,8 +1085,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 )
             }
             col.addView(poster)
-            col.addView(text("", 14f, bold = true).apply {
+            col.addView(text("", 13f, bold = true).apply {
+                // Judul panjang dipotong elipsis, bukan dipecah
+                // tengah kata (screenshot pemilik: "Wednesda y").
                 maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(0, dp(6), 0, 0)
             })
             col.addView(text("", 12f, Color.rgb(154, 163, 178)))
@@ -1331,6 +1345,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 main.post {
                     currentCaptions = captions
                     captionIndex = if (captions.isEmpty()) -1 else 0
+                    nowQualityLabel = Logic.sourceLabel(source)
                     startPlayer(
                         api.absolute(streamPath),
                         "${detail.item.title} ${Logic.episodeLabel(ep)}",
@@ -1412,7 +1427,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // Film langsung landscape (HP sensorLandscape, TV landscape).
         applyOrientation("player")
         saveSession("player")
+        // Auto fullscreen ala perintah pemilik: film langsung
+        // layar penuh immersive landscape, TANPA panel chat
+        // samping / judul "Diputar buat room" permanen yang
+        // memakan layar. Chat = danmaku melayang + lembar
+        // sementara dari kontrol; Detail dari kontrol/menu.
         val frame = FrameLayout(this)
+        frame.setBackgroundColor(Color.BLACK)
         val pv = PlayerView(this).apply {
             useController = true
             controllerShowTimeoutMs = 4000
@@ -1426,101 +1447,49 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 ViewGroup.LayoutParams.MATCH_PARENT,
             ),
         )
-        val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            setBackgroundColor(Color.argb(140, 0, 0, 0))
+        // Lapisan danmaku di atas video, tidak menangkap sentuh.
+        val danmaku = FrameLayout(this).apply {
+            isClickable = false
+            isFocusable = false
         }
-        val back = button("‹ Katalog")
-        back.setOnClickListener {
-            if (api.isHost) {
-                api.sendSync(
-                    "stop",
-                    JSONObject().put("position", 0).put("playing", false),
-                )
-            }
-            exitFullscreen()
-            releasePlayer()
-            showCatalog()
-        }
-        topBar.addView(back)
-        topBar.addView(
-            text(title, 16f, bold = true).apply {
-                setPadding(dp(12), 0, dp(12), 0)
-                maxLines = 1
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        val ccBtn = button("CC")
-        ccBtn.setOnClickListener { cycleCaption(ext) }
-        topBar.addView(ccBtn)
-        val chatBtn = button("Chat")
-        chatBtn.setOnClickListener {
-            val side = playerSideCol
-            if (side != null) {
-                side.visibility =
-                    if (side.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            } else toggleChat()
-        }
-        topBar.addView(chatBtn)
-        val fsBtn = button(Logic.fullscreenLabel(isFullscreen))
-        fullscreenBtn = fsBtn
-        fsBtn.setOnClickListener { toggleFullscreen() }
-        topBar.addView(fsBtn)
-        playerTopBar = topBar
+        danmakuLayer = danmaku
         frame.addView(
-            topBar,
+            danmaku,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP,
+                ViewGroup.LayoutParams.MATCH_PARENT,
             ),
         )
-        // Fokus nonton ala website: player + judul + pil Detail
-        // toggle + kolom chat. Landscape: chat kolom samping.
-        val sideCol = LinearLayout(this).apply {
+        // Lembar chat sementara (kanan), tertutup secara bawaan.
+        val chatSheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(15, 17, 21))
+            setBackgroundColor(Color.argb(235, 15, 17, 21))
             setPadding(dp(12), dp(10), dp(12), dp(10))
+            visibility = View.GONE
         }
-        playerSideCol = sideCol
-        val titleRow = LinearLayout(this).apply {
+        playerChatSheet = chatSheet
+        playerSideCol = chatSheet
+        val chatHead = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        titleRow.addView(
-            text("Diputar buat room: $title", 15f, bold = true).apply {
-                maxLines = 2
-            },
+        chatHead.addView(
+            text("Chat room $roomCode", 15f, bold = true),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
-        val detailBox = text(
-            nowDetailText.ifEmpty { title }, 14f, Color.rgb(200, 206, 216),
-        ).apply {
-            visibility = View.GONE
-            setPadding(0, dp(8), 0, dp(8))
+        val chatClose = smallButton("Tutup")
+        chatClose.setOnClickListener {
+            chatSheet.visibility = View.GONE
+            pv.requestFocus()
         }
-        val detailPill = chip("Detail")
-        detailPill.setOnClickListener {
-            val open = detailBox.visibility != View.VISIBLE
-            detailBox.visibility = if (open) View.VISIBLE else View.GONE
-            detailPill.text = if (open) "Tutup detail" else "Detail"
-            detailPill.isSelected = open
-        }
-        titleRow.addView(detailPill)
-        sideCol.addView(titleRow)
-        sideCol.addView(detailBox)
-        sideCol.addView(
-            text("Chat room $roomCode", 15f, bold = true)
-                .apply { setPadding(0, dp(10), 0, dp(4)) },
-        )
+        chatHead.addView(chatClose)
+        chatSheet.addView(chatHead)
         val chatList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
         chatListView = chatList
         val chatScroll = ScrollView(this).apply { addView(chatList) }
-        sideCol.addView(
+        chatSheet.addView(
             chatScroll,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
         )
@@ -1528,7 +1497,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             orientation = LinearLayout.HORIZONTAL
         }
         val chatInput = input("Tulis pesan…")
-        val chatSend = button("Kirim", accent = true)
+        val chatSend = smallButton("Kirim")
         fun doSendChat() {
             val msg = chatInput.text.toString().trim()
             if (msg.isNotEmpty()) {
@@ -1543,24 +1512,153 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
         chatRow.addView(chatSend)
-        sideCol.addView(chatRow)
-
-        val watchRoot = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        watchRoot.addView(
-            frame,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f),
-        )
-        watchRoot.addView(
-            sideCol,
-            LinearLayout.LayoutParams(
+        chatSheet.addView(chatRow)
+        frame.addView(
+            chatSheet,
+            FrameLayout.LayoutParams(
                 dp(if (isTv) 420 else 320),
                 ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.END,
             ),
         )
-        show(watchRoot)
+        // Kotak detail sementara dari kontrol, bukan panel permanen.
+        val detailBox = ScrollView(this).apply {
+            setBackgroundColor(Color.argb(235, 15, 17, 21))
+            visibility = View.GONE
+            addView(
+                text(
+                    nowDetailText.ifEmpty { title }, 14f,
+                    Color.rgb(200, 206, 216),
+                ).apply { setPadding(dp(16), dp(14), dp(16), dp(14)) },
+            )
+        }
+        playerDetailBox = detailBox
+        frame.addView(
+            detailBox,
+            FrameLayout.LayoutParams(
+                dp(if (isTv) 460 else 340),
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.END,
+            ),
+        )
+        // Menu gear/kualitas sementara.
+        val menuBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.argb(240, 26, 30, 38))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            visibility = View.GONE
+        }
+        playerMenuBox = menuBox
+        if (nowQualityLabel.isNotEmpty()) {
+            menuBox.addView(
+                text(nowQualityLabel, 14f, Color.rgb(154, 163, 178))
+                    .apply { setPadding(0, 0, 0, dp(8)) },
+            )
+        }
+        val menuSub = smallButton("Subtitle (CC)")
+        menuSub.setOnClickListener { cycleCaption(ext) }
+        menuBox.addView(menuSub)
+        val menuDanmaku = smallButton(
+            "Chat lewat: " + if (danmakuOn) "Nyala" else "Mati",
+        )
+        menuDanmaku.setOnClickListener {
+            danmakuOn = !danmakuOn
+            getSharedPreferences("tasirin", MODE_PRIVATE).edit()
+                .putString("danmaku", if (danmakuOn) "on" else "off").apply()
+            menuDanmaku.text = "Chat lewat: " + if (danmakuOn) "Nyala" else "Mati"
+            if (!danmakuOn) danmakuLayer?.removeAllViews()
+        }
+        menuBox.addView(
+            menuDanmaku,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) },
+        )
+        frame.addView(
+            menuBox,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.END or Gravity.TOP,
+            ).apply { topMargin = dp(52); marginEnd = dp(12) },
+        )
+        // Bar kontrol atas kecil: kembali, judul, CC, Chat,
+        // Detail, gear. Muncul/sembunyi mengikuti kontrol player.
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setBackgroundColor(Color.argb(120, 0, 0, 0))
+        }
+        val back = smallButton("‹")
+        back.contentDescription = "Kembali ke katalog"
+        back.setOnClickListener {
+            if (api.isHost) {
+                api.sendSync(
+                    "stop",
+                    JSONObject().put("position", 0).put("playing", false),
+                )
+            }
+            exitFullscreen()
+            releasePlayer()
+            showCatalog()
+        }
+        topBar.addView(back)
+        topBar.addView(
+            text(title, 15f, bold = true).apply {
+                setPadding(dp(10), 0, dp(10), 0)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        val ccBtn = smallButton("CC")
+        ccBtn.setOnClickListener { cycleCaption(ext) }
+        topBar.addView(ccBtn)
+        val chatBtn = smallButton("Chat")
+        chatBtn.setOnClickListener {
+            detailBox.visibility = View.GONE
+            menuBox.visibility = View.GONE
+            chatSheet.visibility =
+                if (chatSheet.visibility == View.VISIBLE) View.GONE
+                else View.VISIBLE
+            if (chatSheet.visibility == View.VISIBLE) renderChat()
+        }
+        topBar.addView(chatBtn)
+        val detailPill = smallButton("Detail")
+        detailPill.setOnClickListener {
+            chatSheet.visibility = View.GONE
+            menuBox.visibility = View.GONE
+            val open = detailBox.visibility != View.VISIBLE
+            detailBox.visibility = if (open) View.VISIBLE else View.GONE
+            detailPill.text = if (open) "Tutup detail" else "Detail"
+        }
+        topBar.addView(detailPill)
+        val gearBtn = smallButton("").apply {
+            contentDescription = "Pengaturan player"
+            setCompoundDrawablesWithIntrinsicBounds(
+                R.drawable.ic_nav_gear, 0, 0, 0,
+            )
+        }
+        gearBtn.setOnClickListener {
+            menuBox.visibility =
+                if (menuBox.visibility == View.VISIBLE) View.GONE
+                else View.VISIBLE
+        }
+        topBar.addView(gearBtn)
+        playerTopBar = topBar
+        frame.addView(
+            topBar,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP,
+            ),
+        )
+        show(frame)
         renderChat()
+        enterFullscreen()
 
         releasePlayer(keepView = true)
         val exo = buildPlayer()
@@ -1602,9 +1700,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         })
         pv.setControllerVisibilityListener(
             PlayerView.ControllerVisibilityListener { visibility ->
-                // Di layar penuh bar atas ikut tampil/sembunyi
-                // bersama kontrol player; CC/chat tetap terjangkau.
-                if (isFullscreen) playerTopBar?.visibility = visibility
+                // Bar atas ikut tampil/sembunyi bersama kontrol
+                // player (tap/D-pad), lalu sembunyi sendiri.
+                playerTopBar?.visibility = visibility
+                if (visibility != View.VISIBLE) {
+                    playerMenuBox?.visibility = View.GONE
+                }
             },
         )
         pv.requestFocus()
@@ -1612,28 +1713,22 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     /** Layar penuh immersive: bar sistem sembunyi, film melebar. */
-    private fun toggleFullscreen() {
-        if (isFullscreen) exitFullscreen() else enterFullscreen()
-    }
-
     private fun enterFullscreen() {
+        // Auto fullscreen sejak film diputar: immersive landscape,
+        // video memenuhi layar, panel hanya sementara dari kontrol.
         isFullscreen = true
-        fullscreenBtn?.text = Logic.fullscreenLabel(true)
         applyOrientation("player")
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.systemBars())
-        playerSideCol?.visibility = View.GONE
         playerView?.showController()
     }
 
     private fun exitFullscreen() {
         if (!isFullscreen) return
         isFullscreen = false
-        fullscreenBtn?.text = Logic.fullscreenLabel(false)
         playerTopBar?.visibility = View.VISIBLE
-        playerSideCol?.visibility = View.VISIBLE
         WindowCompat.getInsetsController(window, window.decorView)
             .show(WindowInsetsCompat.Type.systemBars())
     }
@@ -1685,7 +1780,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun releasePlayer(keepView: Boolean = false) {
         player?.release()
         player = null
-        if (!keepView) playerView = null
+        if (!keepView) {
+            playerView = null
+            danmakuLayer = null
+            playerChatSheet = null
+            playerDetailBox = null
+            playerMenuBox = null
+            playerSideCol = null
+        }
     }
 
     // ---------- chat ----------
@@ -1776,6 +1878,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             saveSession(screenKind)
             val state = json.optJSONObject("state")
             if (everJoined && screenKind != "join") {
+                // Error lama dibersihkan: jangan tampilkan banner
+                // gagal bersamaan toast/katalog yang sudah jalan.
+                statusView?.let {
+                    it.text = Logic.statusAfterRejoin(
+                        it.text.toString(),
+                        catalogAdapter?.itemCount ?: 0,
+                    )
+                }
                 toast("Tersambung lagi ke room $roomCode")
                 val pending = pendingAfterRejoin
                 pendingAfterRejoin = null
@@ -1808,6 +1918,49 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         main.post {
             chatLines.add(if (system) text else "$name: $text")
             renderChat()
+            // Chat lewat melayang di video seperti website,
+            // termasuk pesan sendiri (server menyiarkan ke semua).
+            if (Logic.danmakuShouldFly(
+                    danmakuOn, player != null, system,
+                    danmakuLayer?.childCount ?: 0,
+                )
+            ) {
+                flyDanmaku("$name: $text")
+            }
+        }
+    }
+
+    /** Satu pesan danmaku meluncur kanan-ke-kiri di lane bebas. */
+    private fun flyDanmaku(msg: String) {
+        val layer = danmakuLayer ?: return
+        val width = layer.width
+        if (width <= 0) return
+        val now = System.currentTimeMillis()
+        val lane = Logic.danmakuLane(danmakuLaneFreeAt, now)
+        val flyMs = Logic.danmakuFlyMs(msg.length)
+        danmakuLaneFreeAt[lane] = now + flyMs
+        val tv = text(msg, 15f, Color.WHITE, bold = true).apply {
+            maxLines = 1
+            setShadowLayer(4f, 0f, 1f, Color.BLACK)
+            isClickable = false
+            isFocusable = false
+        }
+        val top = layer.height * Logic.danmakuLaneTopPercent(lane) / 100
+        layer.addView(
+            tv,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = top },
+        )
+        tv.post {
+            tv.translationX = width.toFloat()
+            tv.animate()
+                .translationX(-(tv.width + dp(24)).toFloat())
+                .setDuration(flyMs)
+                .setInterpolator(android.view.animation.LinearInterpolator())
+                .withEndAction { layer.removeView(tv) }
+                .start()
         }
     }
 
@@ -1852,6 +2005,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             )
             captionIndex = 0
         }
+        val q = meta?.optInt("quality", 0) ?: 0
+        val lbl = meta?.optString("label").orEmpty()
+        nowQualityLabel = if (q > 0 && lbl.isNotEmpty()) {
+            "$lbl · ${q}p"
+        } else lbl
         val absolute = api.absolute(url)
         val exo = player
         if (exo == null || currentStreamUrl != absolute) {
@@ -1871,8 +2029,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     override fun onError(message: String) {
         main.post {
-            statusView?.text = message
-            retryBtn?.visibility = View.VISIBLE
+            // Konten sudah tampil: status katalog dipertahankan,
+            // error cukup toast (bukan banner tertinggal).
+            val shown = Logic.statusOnError(
+                catalogAdapter?.itemCount ?: 0, message,
+            )
+            if (shown != null) {
+                statusView?.text = shown
+                retryBtn?.visibility = View.VISIBLE
+            }
             toast(message)
         }
     }
@@ -1885,10 +2050,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK && player != null) {
-            if (isFullscreen) {
-                exitFullscreen()
+            // Back menutup lembar sementara dulu; fullscreen
+            // bersih lagi. Back berikutnya keluar player.
+            val openSheet = listOf(playerChatSheet, playerDetailBox, playerMenuBox)
+                .firstOrNull { it?.visibility == View.VISIBLE }
+            if (openSheet != null) {
+                openSheet.visibility = View.GONE
+                playerView?.requestFocus()
                 return true
             }
+            exitFullscreen()
             releasePlayer()
             showCatalog()
             return true
