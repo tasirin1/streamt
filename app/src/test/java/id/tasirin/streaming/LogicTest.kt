@@ -745,4 +745,19 @@ class LogicTest {
         // Durasi belum diketahui: posisi tengah tetap disimpan.
         assertEquals("save", Logic.resumeAction(600.0, 0.0))
     }
+
+    @Test fun autoNextDilanjutkanSesudahKembaliDariLatar() {
+        assertTrue(Logic.shouldRestartAutoNext(
+            ended = true, isHost = true, suppressed = false,
+        ))
+        assertFalse(Logic.shouldRestartAutoNext(
+            ended = true, isHost = true, suppressed = true,
+        ))
+        assertFalse(Logic.shouldRestartAutoNext(
+            ended = true, isHost = false, suppressed = false,
+        ))
+        assertFalse(Logic.shouldRestartAutoNext(
+            ended = false, isHost = true, suppressed = false,
+        ))
+    }
 }

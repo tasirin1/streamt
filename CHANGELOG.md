@@ -72,6 +72,11 @@
   tombol Layar penuh/Keluar penuh di kontrol player; chat
   emoji di batas 500 tidak terbelah.
 
+- Episode berikut otomatis dilanjutkan hitung mundurnya
+  saat host kembali dari aplikasi lain sesudah film
+  selesai (dulu dibatalkan ke latar dan room macet),
+  kecuali host memang menekan Batal.
+
 - Resume basi dihapus saat posisi kembali ke awal atau
   mepet akhir film (seek ke akhir lalu Back tidak lagi
   melompat ke resume tengah lama saat putar ulang).

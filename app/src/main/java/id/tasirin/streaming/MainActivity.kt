@@ -107,6 +107,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var autoNextRunnable: Runnable? = null
     private var autoNextBox: View? = null
     private var autoNextText: TextView? = null
+    private var autoNextSuppressedKey = ""
 
     // Keadaan putar
     private var player: ExoPlayer? = null
@@ -230,7 +231,22 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 )
             }
         }
-        if (screenKind == "player") enterFullscreen()
+        if (screenKind == "player") {
+            enterFullscreen()
+            // Film selesai lalu aplikasi ke latar: hitung
+            // mundur auto-next yang dibatalkan onStop
+            // dilanjutkan, room tidak macet di film selesai.
+            val ep = nowEpisode
+            if (Logic.shouldRestartAutoNext(
+                    exo?.playbackState == Player.STATE_ENDED,
+                    api.isHost,
+                    ep != null && autoNextSuppressedKey ==
+                        "${ep.se}|${ep.ep}",
+                )
+            ) {
+                maybeAutoNext()
+            }
+        }
     }
 
     override fun onStop() {
@@ -2892,7 +2908,12 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         nextNow.setOnClickListener { playNextEpisodeNow() }
         nextRow.addView(nextNow)
         val nextCancel = smallButton("Batal")
-        nextCancel.setOnClickListener { cancelAutoNext() }
+        nextCancel.setOnClickListener {
+            nowEpisode?.let {
+                autoNextSuppressedKey = "${it.se}|${it.ep}"
+            }
+            cancelAutoNext()
+        }
         nextRow.addView(
             nextCancel,
             LinearLayout.LayoutParams(

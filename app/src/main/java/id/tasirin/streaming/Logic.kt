@@ -947,6 +947,16 @@ object Logic {
         return if (drift in 0.0..15.0) drift else 0.0
     }
 
+    /**
+     * Hitung mundur episode berikut yang dibatalkan ke latar
+     * (onStop) dilanjutkan saat host kembali ke player film
+     * yang sudah selesai, kecuali pengguna memang menekan
+     * Batal untuk episode itu.
+     */
+    fun shouldRestartAutoNext(
+        ended: Boolean, isHost: Boolean, suppressed: Boolean,
+    ): Boolean = ended && isHost && !suppressed
+
     fun backAction(screenKind: String, sheetOpen: Boolean): String = when {
         // Panel chat terbuka di layar mana pun: Back menutup
         // panel dulu, bukan keluar aplikasi dari katalog.
