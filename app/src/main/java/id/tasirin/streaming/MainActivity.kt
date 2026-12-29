@@ -472,6 +472,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         screenKind = "join"
         applyOrientation("join")
         releasePlayer()
+        // Panel chat layar lama menempel di root terpisah dari
+        // layar: tidak boleh melayang di atas layar gabung.
+        chatPanel?.let { root.removeView(it) }
+        chatPanel = null
+        chatListView = null
         val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -970,6 +975,23 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             .putBoolean("inRoom", false).apply()
         api.leaveRoom()
         chatLines.clear()
+        // Residu room lama tidak diwariskan room berikut di
+        // perangkat/TV bersama: anggota, cache katalog
+        // (termasuk dewasa), detail/sumber/subtitle film lama.
+        members = emptyList()
+        cachedCatalogItems = emptyList()
+        cachedCatalogPage = 1
+        cachedCatalogEnded = false
+        nowDetail = null
+        nowEpisode = null
+        nowSources = emptyList()
+        nowSourceIndex = 0
+        currentCaptions = emptyList()
+        captionIndex = -1
+        currentStreamUrl = ""
+        nowAdult = false
+        nowTitle = ""
+        nowDetailText = ""
         showJoin()
     }
 

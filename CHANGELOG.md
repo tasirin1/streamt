@@ -72,6 +72,11 @@
   tombol Layar penuh/Keluar penuh di kontrol player; chat
   emoji di batas 500 tidak terbelah.
 
+- Keluar room membersihkan residu room lama (anggota,
+  cache katalog termasuk dewasa, detail/sumber/subtitle
+  film lama) dan panel chat lama tidak melayang di atas
+  layar gabung room berikut.
+
 - Audit loop putaran 7 (room/layar): layar Riwayat,
   Pengaturan, dan Gabung kini instance layar baru seperti
   katalog/pencarian/detail/player — hasil async lama tidak
