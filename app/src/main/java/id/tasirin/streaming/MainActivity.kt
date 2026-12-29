@@ -1,0 +1,1021 @@
+package id.tasirin.streaming
+
+import android.app.UiModeManager
+import android.content.Context
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.PlayerView
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.bumptech.glide.Glide
+import com.bumptech.glide.load.model.GlideUrl
+import com.bumptech.glide.load.model.LazyHeaders
+import org.json.JSONObject
+import java.util.concurrent.Executors
+import kotlin.math.abs
+
+/**
+ * Tasirin Streaming native (bukan WebView): katalog, detail, player,
+ * room, dan chat dari server website pemilik. HP sentuh + STB/TV
+ * D-pad satu APK, Android 6 ke atas.
+ */
+class MainActivity : AppCompatActivity(), Api.RoomListener {
+
+    private val api = Api()
+    private val mobile = MovieBoxMobile(api.http)
+    private val io = Executors.newCachedThreadPool()
+    private val main = Handler(Looper.getMainLooper())
+
+    private val isTv: Boolean by lazy {
+        val uiMode = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
+        uiMode.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+            !packageManager.hasSystemFeature("android.hardware.touchscreen")
+    }
+
+    private lateinit var root: FrameLayout
+    private var screen: View? = null
+
+    // Keadaan room/katalog
+    private var myName = ""
+    private var roomCode = ""
+    private var members: List<String> = emptyList()
+    private val chatLines = ArrayList<String>()
+    private var chatListView: LinearLayout? = null
+    private var chatPanel: View? = null
+    private var statusView: TextView? = null
+    private var catalogAdapter: CatalogAdapter? = null
+    private var currentSection = ""
+
+    // Keadaan putar
+    private var player: ExoPlayer? = null
+    private var playerView: PlayerView? = null
+    private var nowTitle = ""
+    private var currentStreamUrl = ""
+    private var currentCaptions: List<Caption> = emptyList()
+    private var captionIndex = 0 // -1 = mati
+    private var applyingRemote = false
+    private var lastAnchorAt = 0L
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        root = FrameLayout(this)
+        root.setBackgroundColor(Color.rgb(15, 17, 21))
+        setContentView(root)
+        showJoin()
+    }
+
+    override fun onDestroy() {
+        releasePlayer()
+        api.leaveRoom()
+        io.shutdownNow()
+        super.onDestroy()
+    }
+
+    // ---------- util UI ----------
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun text(
+        s: String, size: Float = 16f, color: Int = Color.rgb(242, 244, 248),
+        bold: Boolean = false,
+    ): TextView = TextView(this).apply {
+        text = s
+        textSize = size
+        setTextColor(color)
+        if (bold) setTypeface(typeface, Typeface.BOLD)
+    }
+
+    private fun button(label: String, accent: Boolean = false): Button =
+        Button(this).apply {
+            text = label
+            isFocusable = true
+            setTextColor(if (accent) Color.WHITE else Color.rgb(242, 244, 248))
+            setBackgroundResource(R.drawable.bg_chip)
+            minHeight = dp(44)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+
+    private fun input(hintText: String, value: String = ""): EditText =
+        EditText(this).apply {
+            hint = hintText
+            setText(value)
+            setTextColor(Color.rgb(242, 244, 248))
+            setHintTextColor(Color.rgb(154, 163, 178))
+            setBackgroundResource(R.drawable.bg_card)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            inputType = InputType.TYPE_CLASS_TEXT
+            isFocusable = true
+            minHeight = dp(48)
+        }
+
+    private fun show(view: View) {
+        screen?.let { root.removeView(it) }
+        screen = view
+        root.addView(
+            view,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+    }
+
+    private fun toast(msg: String) {
+        main.post { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+    }
+
+    private fun setStatus(msg: String) {
+        main.post { statusView?.text = msg }
+    }
+
+    // ---------- layar gabung room ----------
+
+    private fun showJoin() {
+        releasePlayer()
+        val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(32), dp(24), dp(32))
+        }
+        col.addView(text("Tasirin Streaming", 30f, bold = true))
+        col.addView(
+            text(
+                if (isTv) "Mode TV · pakai remote D-pad" else "Nonton bareng satu room",
+                15f, Color.rgb(154, 163, 178),
+            ).apply { setPadding(0, dp(6), 0, dp(24)) },
+        )
+        val nameInput = input("Nama kamu", prefs.getString("name", "") ?: "")
+        val roomInput = input(
+            "Kode room (min. 4 karakter)",
+            prefs.getString("room", "") ?: "",
+        )
+        val width = if (isTv) dp(520) else ViewGroup.LayoutParams.MATCH_PARENT
+        col.addView(nameInput, LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT))
+        col.addView(
+            roomInput,
+            LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(12)
+            },
+        )
+        val joinBtn = button("Buat / Gabung Room", accent = true)
+        val randomBtn = button("Kode Acak")
+        val status = text("", 14f, Color.rgb(154, 163, 178))
+        statusView = status
+        randomBtn.setOnClickListener {
+            roomInput.setText(
+                (1..6).map { "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".random() }
+                    .joinToString(""),
+            )
+        }
+        joinBtn.setOnClickListener {
+            myName = nameInput.text.toString().trim()
+            roomCode = roomInput.text.toString().trim().uppercase()
+            if (myName.isEmpty() || roomCode.length < 4) {
+                status.text = "Nama dan kode room (min. 4 karakter) wajib diisi."
+                return@setOnClickListener
+            }
+            prefs.edit().putString("name", myName).putString("room", roomCode).apply()
+            status.text = "Menghubungkan…"
+            joinBtn.isEnabled = false
+            api.joinRoom(myName, roomCode, this)
+            main.postDelayed({ joinBtn.isEnabled = true }, 4000)
+        }
+        col.addView(
+            joinBtn,
+            LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(16)
+            },
+        )
+        col.addView(
+            randomBtn,
+            LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(8)
+            },
+        )
+        col.addView(status.apply { setPadding(0, dp(16), 0, 0) })
+        val scroll = ScrollView(this).apply { addView(col) }
+        show(scroll)
+        nameInput.requestFocus()
+    }
+
+    // ---------- katalog ----------
+
+    private fun showCatalog() {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(8))
+        }
+        header.addView(text("Tasirin Streaming", 20f, bold = true))
+        val roomLabel = text(
+            "  ·  Room $roomCode · ${members.size} orang",
+            14f, Color.rgb(154, 163, 178),
+        )
+        header.addView(roomLabel)
+        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val chatBtn = button("Chat")
+        chatBtn.setOnClickListener { toggleChat() }
+        val leaveBtn = button("Keluar")
+        leaveBtn.setOnClickListener {
+            api.leaveRoom()
+            chatLines.clear()
+            showJoin()
+        }
+        header.addView(chatBtn)
+        header.addView(leaveBtn)
+        col.addView(header)
+
+        val searchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(4), dp(16), dp(4))
+        }
+        val searchInput = input("Cari film / series…")
+        val searchBtn = button("Cari", accent = true)
+        searchRow.addView(
+            searchInput,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        searchRow.addView(searchBtn)
+        col.addView(searchRow)
+
+        val chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val chipsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chipsRow)
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+        }
+        col.addView(chipsScroll)
+
+        val status = text("Memuat katalog…", 14f, Color.rgb(154, 163, 178)).apply {
+            setPadding(dp(16), dp(4), dp(16), dp(4))
+        }
+        statusView = status
+        col.addView(status)
+
+        val grid = RecyclerView(this)
+        val span = if (isTv) 6 else 3
+        grid.layoutManager = GridLayoutManager(this, span)
+        grid.setPadding(dp(12), dp(4), dp(12), dp(16))
+        grid.clipToPadding = false
+        val adapter = CatalogAdapter { item -> openDetail(item) }
+        catalogAdapter = adapter
+        grid.adapter = adapter
+        col.addView(
+            grid,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
+            ),
+        )
+        show(col)
+        attachChatPanel()
+
+        fun loadHome(section: String = "") {
+            currentSection = section
+            setStatus("Memuat katalog…")
+            io.execute {
+                try {
+                    val mvb = runCatching { api.home("moviebox", section) }
+                        .getOrDefault(emptyList())
+                    val mvw = if (section.isEmpty()) {
+                        runCatching { api.home("moviebox-web") }.getOrDefault(emptyList())
+                    } else emptyList()
+                    val merged = Logic.mergeCatalog(listOf(mvb, mvw))
+                    main.post {
+                        adapter.submit(merged)
+                        setStatus(
+                            if (merged.isEmpty()) "Katalog kosong, coba lagi."
+                            else "${merged.size} judul · MVB/MVW",
+                        )
+                        if (isTv) grid.post { grid.getChildAt(0)?.requestFocus() }
+                    }
+                } catch (e: Exception) {
+                    setStatus("Gagal memuat: ${e.message}")
+                }
+            }
+        }
+        fun loadSearch() {
+            val q = searchInput.text.toString().trim()
+            if (q.isEmpty()) {
+                loadHome(currentSection)
+                return
+            }
+            setStatus("Mencari “$q”…")
+            io.execute {
+                val mvb = runCatching { api.search("moviebox", q) }.getOrDefault(emptyList())
+                val mvw = runCatching { api.search("moviebox-web", q) }.getOrDefault(emptyList())
+                val merged = Logic.mergeCatalog(listOf(mvb, mvw))
+                main.post {
+                    adapter.submit(merged)
+                    setStatus(
+                        if (merged.isEmpty()) "Tidak ada hasil untuk “$q”."
+                        else "${merged.size} hasil · MVB/MVW",
+                    )
+                }
+            }
+        }
+        searchBtn.setOnClickListener { loadSearch() }
+        searchInput.setOnEditorActionListener { _, _, _ -> loadSearch(); true }
+
+        io.execute {
+            val sections = runCatching { api.sections("moviebox") }.getOrDefault(emptyList())
+            main.post {
+                chipsRow.removeAllViews()
+                val all = button("Semua")
+                all.isSelected = true
+                all.setOnClickListener { loadHome("") }
+                chipsRow.addView(all)
+                for ((key, name) in sections.take(20)) {
+                    val chip = button(name)
+                    chip.setOnClickListener { loadHome(key) }
+                    chipsRow.addView(chip)
+                }
+            }
+        }
+        loadHome("")
+    }
+
+    private inner class CatalogAdapter(
+        val onClick: (CatalogItem) -> Unit,
+    ) : RecyclerView.Adapter<CatalogAdapter.Holder>() {
+        private var items: List<CatalogItem> = emptyList()
+
+        fun submit(list: List<CatalogItem>) {
+            items = list
+            notifyDataSetChanged()
+        }
+
+        inner class Holder(val view: LinearLayout) : RecyclerView.ViewHolder(view) {
+            val poster: ImageView = view.getChildAt(0) as ImageView
+            val title: TextView = view.getChildAt(1) as TextView
+            val meta: TextView = view.getChildAt(2) as TextView
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+            val col = LinearLayout(parent.context).apply {
+                orientation = LinearLayout.VERTICAL
+                isFocusable = true
+                isClickable = true
+                setBackgroundResource(R.drawable.bg_card)
+                setPadding(dp(6), dp(6), dp(6), dp(8))
+                layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
+            }
+            val poster = ImageView(parent.context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundColor(Color.rgb(35, 41, 54))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(if (isTv) 210 else 170),
+                )
+            }
+            col.addView(poster)
+            col.addView(text("", 14f, bold = true).apply {
+                maxLines = 2
+                setPadding(0, dp(6), 0, 0)
+            })
+            col.addView(text("", 12f, Color.rgb(154, 163, 178)))
+            return Holder(col)
+        }
+
+        override fun getItemCount(): Int = items.size
+
+        override fun onBindViewHolder(holder: Holder, position: Int) {
+            val item = items[position]
+            holder.title.text = item.title
+            holder.meta.text = listOf(
+                item.year,
+                Logic.providerInitial(item.provider),
+                if (item.rating.isNotEmpty()) "★ ${item.rating}" else "",
+            ).filter { it.isNotEmpty() }.joinToString(" · ")
+            loadPoster(holder.poster, item.poster)
+            holder.view.setOnClickListener { onClick(item) }
+        }
+    }
+
+    private fun loadPoster(view: ImageView, poster: String) {
+        if (poster.isEmpty()) {
+            view.setImageDrawable(null)
+            return
+        }
+        val url = api.absolute(poster)
+        val glideUrl = GlideUrl(
+            url,
+            LazyHeaders.Builder()
+                .addHeader("x-room-token", api.roomToken)
+                .build(),
+        )
+        Glide.with(view).load(glideUrl).centerCrop().into(view)
+    }
+
+    // ---------- detail + sumber ----------
+
+    private fun openDetail(item: CatalogItem) {
+        setStatus("Memuat detail…")
+        io.execute {
+            try {
+                val detail = api.detail(item.provider, item.detailPath)
+                main.post { showDetail(detail) }
+            } catch (e: Exception) {
+                toast("Detail gagal: ${e.message}")
+            }
+        }
+    }
+
+    private fun showDetail(detail: Api.Detail) {
+        val item = detail.item
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(24))
+        }
+        val back = button("‹ Kembali")
+        back.setOnClickListener { showCatalog() }
+        col.addView(back)
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(12), 0, 0)
+        }
+        val poster = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = LinearLayout.LayoutParams(dp(120), dp(180))
+        }
+        loadPoster(poster, item.poster)
+        titleRow.addView(poster)
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), 0, 0, 0)
+        }
+        info.addView(text(item.title, 24f, bold = true))
+        info.addView(
+            text(
+                listOf(item.year, detail.country, item.genre,
+                    if (item.rating.isNotEmpty()) "★ ${item.rating}" else "",
+                    Logic.providerInitial(item.provider))
+                    .filter { it.isNotEmpty() }.joinToString(" · "),
+                14f, Color.rgb(154, 163, 178),
+            ).apply { setPadding(0, dp(6), 0, 0) },
+        )
+        if (detail.description.isNotEmpty()) {
+            info.addView(
+                text(detail.description, 14f).apply {
+                    maxLines = 6
+                    setPadding(0, dp(10), 0, 0)
+                },
+            )
+        }
+        titleRow.addView(info)
+        col.addView(titleRow)
+
+        val status = text("", 14f, Color.rgb(154, 163, 178)).apply {
+            setPadding(0, dp(14), 0, dp(6))
+        }
+        statusView = status
+        val sourcesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        val episodes = detail.episodes.ifEmpty { listOf(Episode(0, 0, "Film")) }
+        var selected = episodes.first()
+        if (episodes.size > 1 || selected.se > 0) {
+            col.addView(text("Episode", 16f, bold = true).apply {
+                setPadding(0, dp(16), 0, dp(6))
+            })
+            val epRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val epScroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(epRow)
+            }
+            col.addView(epScroll)
+            for (ep in episodes.take(200)) {
+                val chip = button(Logic.episodeLabel(ep))
+                chip.setOnClickListener {
+                    selected = ep
+                    loadSources(detail, ep, sourcesBox)
+                }
+                epRow.addView(chip)
+            }
+        }
+        col.addView(status)
+        col.addView(text("Sumber putar", 16f, bold = true))
+        col.addView(sourcesBox)
+        val scroll = ScrollView(this).apply { addView(col) }
+        show(scroll)
+        attachChatPanel()
+        loadSources(detail, selected, sourcesBox)
+        back.requestFocus()
+    }
+
+    private fun loadSources(detail: Api.Detail, ep: Episode, box: LinearLayout) {
+        box.removeAllViews()
+        val loading = ProgressBar(this)
+        box.addView(loading)
+        setStatus("Mencari sumber ${Logic.episodeLabel(ep)}…")
+        io.execute {
+            val fromDevice = runCatching {
+                mobile.sources(detail.item.id, detail.dubs, ep.se, ep.ep)
+            }.getOrDefault(emptyList<PlaySource>() to emptyList())
+            var sources = fromDevice.first
+            var captions = fromDevice.second
+            if (sources.none { it.ext == "mpd" || it.ext == "m3u8" }) {
+                val fromServer = runCatching {
+                    api.serverSources(
+                        detail.item.provider, detail.item.id,
+                        detail.item.detailPath, ep.se, ep.ep,
+                    )
+                }.getOrDefault(emptyList<PlaySource>() to emptyList())
+                sources = Logic.sortSources(sources + fromServer.first)
+                captions = Logic.sortCaptions(captions + fromServer.second)
+            }
+            val finalSources = sources
+            val finalCaptions = captions
+            main.post {
+                box.removeAllViews()
+                if (finalSources.isEmpty()) {
+                    setStatus("Sumber kosong untuk episode ini. Coba episode lain.")
+                    return@post
+                }
+                setStatus(
+                    "${finalSources.size} sumber" +
+                        if (finalCaptions.isNotEmpty()) {
+                            " · subtitle ${finalCaptions.first().lang}"
+                        } else "",
+                )
+                var first: Button? = null
+                for (source in finalSources.take(30)) {
+                    val btn = button(Logic.sourceLabel(source))
+                    btn.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    btn.setOnClickListener {
+                        playSource(detail, ep, source, finalCaptions)
+                    }
+                    box.addView(
+                        btn,
+                        LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { topMargin = dp(6) },
+                    )
+                    if (first == null) first = btn
+                }
+                if (isTv) first?.requestFocus()
+            }
+        }
+    }
+
+    // ---------- player + sync ----------
+
+    private fun playSource(
+        detail: Api.Detail, ep: Episode, source: PlaySource, captions: List<Caption>,
+    ) {
+        setStatus("Menyiapkan putar…")
+        io.execute {
+            try {
+                val streamPath = if (source.origin == "server") {
+                    source.url
+                } else {
+                    api.registerSource(source)
+                }
+                val caption = captions.firstOrNull()
+                main.post {
+                    currentCaptions = captions
+                    captionIndex = if (captions.isEmpty()) -1 else 0
+                    startPlayer(
+                        api.absolute(streamPath),
+                        "${detail.item.title} ${Logic.episodeLabel(ep)}",
+                        source.ext,
+                        positionSec = 0.0,
+                        playing = true,
+                    )
+                    // Siarkan ke room: penonton website/aplikasi ikut.
+                    api.sendSync(
+                        "url",
+                        JSONObject()
+                            .put("url", streamPath)
+                            .put("title", "${detail.item.title} ${Logic.episodeLabel(ep)}")
+                            .put("position", 0)
+                            .put("playing", true)
+                            .put(
+                                "meta",
+                                JSONObject()
+                                    .put("id", detail.item.id)
+                                    .put("detailPath", detail.item.detailPath)
+                                    .put("se", ep.se)
+                                    .put("ep", ep.ep)
+                                    .put("label", Logic.normalizeDubLabel(source.label))
+                                    .put("quality", source.quality)
+                                    .put("ext", source.ext)
+                                    .put("captionUrl", caption?.url ?: "")
+                                    .put("captionLang", caption?.lang ?: "")
+                                    .put("adult", false)
+                                    .put("provider", source.provider),
+                            ),
+                    )
+                }
+            } catch (e: Exception) {
+                toast("Gagal putar: ${e.message}")
+            }
+        }
+    }
+
+    private fun buildPlayer(): ExoPlayer {
+        val dataSourceFactory = OkHttpDataSource.Factory(api.http)
+            .setDefaultRequestProperties(mapOf("x-room-token" to api.roomToken))
+        val mediaSourceFactory = DefaultMediaSourceFactory(this)
+            .setDataSourceFactory(dataSourceFactory)
+        return ExoPlayer.Builder(this)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .build()
+    }
+
+    private fun mediaItem(url: String, ext: String): MediaItem {
+        val builder = MediaItem.Builder().setUri(Uri.parse(url))
+        when (ext.lowercase()) {
+            "mpd" -> builder.setMimeType(MimeTypes.APPLICATION_MPD)
+            "m3u8" -> builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
+        val caption = currentCaptions.getOrNull(captionIndex)
+        if (caption != null) {
+            val sub = MediaItem.SubtitleConfiguration.Builder(
+                Uri.parse(api.absolute(caption.url)),
+            )
+                .setMimeType(
+                    if (caption.url.contains(".vtt")) MimeTypes.TEXT_VTT
+                    else MimeTypes.APPLICATION_SUBRIP,
+                )
+                .setLanguage(caption.lang)
+                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                .build()
+            builder.setSubtitleConfigurations(listOf(sub))
+        }
+        return builder.build()
+    }
+
+    private fun startPlayer(
+        url: String, title: String, ext: String,
+        positionSec: Double, playing: Boolean,
+    ) {
+        nowTitle = title
+        currentStreamUrl = url
+        if (isTv) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
+        val frame = FrameLayout(this)
+        val pv = PlayerView(this).apply {
+            useController = true
+            controllerShowTimeoutMs = 4000
+            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+        }
+        playerView = pv
+        frame.addView(
+            pv,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(Color.argb(140, 0, 0, 0))
+        }
+        val back = button("‹ Katalog")
+        back.setOnClickListener {
+            if (api.isHost) {
+                api.sendSync(
+                    "stop",
+                    JSONObject().put("position", 0).put("playing", false),
+                )
+            }
+            releasePlayer()
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            showCatalog()
+        }
+        topBar.addView(back)
+        topBar.addView(
+            text(title, 16f, bold = true).apply {
+                setPadding(dp(12), 0, dp(12), 0)
+                maxLines = 1
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        val ccBtn = button("CC")
+        ccBtn.setOnClickListener { cycleCaption(ext) }
+        topBar.addView(ccBtn)
+        val chatBtn = button("Chat")
+        chatBtn.setOnClickListener { toggleChat() }
+        topBar.addView(chatBtn)
+        frame.addView(
+            topBar,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP,
+            ),
+        )
+        show(frame)
+        attachChatPanel()
+
+        releasePlayer(keepView = true)
+        val exo = buildPlayer()
+        player = exo
+        pv.player = exo
+        exo.setMediaItem(mediaItem(url, ext), (positionSec * 1000).toLong())
+        exo.playWhenReady = playing
+        exo.prepare()
+        exo.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (applyingRemote || !api.isHost) return
+                api.sendSync(
+                    if (isPlaying) "play" else "pause",
+                    JSONObject()
+                        .put("position", exo.currentPosition / 1000.0)
+                        .put("playing", isPlaying),
+                )
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                if (applyingRemote || !api.isHost) return
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                    api.sendSync(
+                        "seek",
+                        JSONObject()
+                            .put("position", newPosition.positionMs / 1000.0)
+                            .put("playing", exo.isPlaying),
+                    )
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                toast("Player: ${error.errorCodeName}")
+            }
+        })
+        pv.requestFocus()
+        scheduleAnchor()
+    }
+
+    private fun cycleCaption(ext: String) {
+        if (currentCaptions.isEmpty()) {
+            toast("Tidak ada subtitle untuk judul ini.")
+            return
+        }
+        captionIndex = when {
+            captionIndex < 0 -> 0
+            captionIndex + 1 >= currentCaptions.size -> -1
+            else -> captionIndex + 1
+        }
+        val exo = player ?: return
+        val pos = exo.currentPosition
+        val wasPlaying = exo.isPlaying
+        exo.setMediaItem(mediaItem(currentStreamUrl, ext), pos)
+        exo.playWhenReady = wasPlaying
+        exo.prepare()
+        toast(
+            if (captionIndex < 0) "Subtitle mati"
+            else "Subtitle ${currentCaptions[captionIndex].lang}",
+        )
+    }
+
+    private fun scheduleAnchor() {
+        main.postDelayed(object : Runnable {
+            override fun run() {
+                val exo = player ?: return
+                if (api.isHost && exo.playbackState == Player.STATE_READY) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastAnchorAt >= 5000) {
+                        lastAnchorAt = now
+                        api.sendSync(
+                            "anchor",
+                            JSONObject()
+                                .put("position", exo.currentPosition / 1000.0)
+                                .put("playing", exo.isPlaying),
+                        )
+                    }
+                }
+                api.ping()
+                main.postDelayed(this, 5000)
+            }
+        }, 5000)
+    }
+
+    private fun releasePlayer(keepView: Boolean = false) {
+        player?.release()
+        player = null
+        if (!keepView) playerView = null
+    }
+
+    // ---------- chat ----------
+
+    private fun attachChatPanel() {
+        chatPanel?.let { root.removeView(it) }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.argb(235, 26, 30, 38))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            visibility = View.GONE
+        }
+        panel.addView(text("Chat room $roomCode", 16f, bold = true))
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        chatListView = list
+        val scroll = ScrollView(this).apply { addView(list) }
+        panel.addView(
+            scroll,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
+        )
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val inputBox = input("Tulis pesan…")
+        val send = button("Kirim", accent = true)
+        fun doSend() {
+            val msg = inputBox.text.toString().trim()
+            if (msg.isNotEmpty()) {
+                api.sendChat(msg)
+                inputBox.setText("")
+            }
+        }
+        send.setOnClickListener { doSend() }
+        inputBox.setOnEditorActionListener { _, _, _ -> doSend(); true }
+        row.addView(inputBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(send)
+        panel.addView(row)
+        val width = if (isTv) dp(420) else ViewGroup.LayoutParams.MATCH_PARENT
+        val height = if (isTv) {
+            ViewGroup.LayoutParams.MATCH_PARENT
+        } else {
+            dp(360)
+        }
+        root.addView(
+            panel,
+            FrameLayout.LayoutParams(width, height, Gravity.END or Gravity.BOTTOM),
+        )
+        chatPanel = panel
+        renderChat()
+    }
+
+    private fun toggleChat() {
+        val panel = chatPanel ?: return
+        panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        if (panel.visibility == View.VISIBLE) renderChat()
+    }
+
+    private fun renderChat() {
+        val list = chatListView ?: return
+        list.removeAllViews()
+        for (line in chatLines.takeLast(80)) {
+            list.addView(
+                text(line, 14f).apply { setPadding(0, dp(3), 0, dp(3)) },
+            )
+        }
+        (list.parent as? ScrollView)?.post {
+            (list.parent as ScrollView).fullScroll(View.FOCUS_DOWN)
+        }
+    }
+
+    // ---------- callback room ----------
+
+    override fun onJoined(json: JSONObject) {
+        main.post {
+            val arr = json.optJSONArray("members")
+            members = if (arr == null) emptyList()
+            else (0 until arr.length()).map { arr.optString(it) }
+            chatLines.clear()
+            val chat = json.optJSONArray("chat")
+            if (chat != null) {
+                for (i in 0 until chat.length()) {
+                    val m = chat.optJSONObject(i) ?: continue
+                    chatLines.add(
+                        if (m.optBoolean("system")) m.optString("text")
+                        else "${m.optString("name")}: ${m.optString("text")}",
+                    )
+                }
+            }
+            toast("Masuk room $roomCode (${members.size} orang)")
+            showCatalog()
+            val state = json.optJSONObject("state")
+            if (state != null && state.optString("url").isNotEmpty()) {
+                applyRemoteState(state)
+            }
+        }
+    }
+
+    override fun onChat(name: String, text: String, system: Boolean) {
+        main.post {
+            chatLines.add(if (system) text else "$name: $text")
+            if (chatPanel?.visibility == View.VISIBLE) renderChat()
+        }
+    }
+
+    override fun onMembers(members: List<String>, hostId: String) {
+        this.members = members
+    }
+
+    override fun onSync(action: String, state: JSONObject, hostId: String) {
+        main.post {
+            if (api.isHost) return@post
+            when (action) {
+                "stop" -> {
+                    if (player != null) {
+                        releasePlayer()
+                        requestedOrientation =
+                            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        showCatalog()
+                        toast("Host menghentikan film.")
+                    }
+                }
+                else -> applyRemoteState(state)
+            }
+        }
+    }
+
+    private fun applyRemoteState(state: JSONObject) {
+        val url = state.optString("url")
+        if (url.isEmpty()) return
+        val meta = state.optJSONObject("meta")
+        val ext = meta?.optString("ext") ?: url.substringAfterLast(".", "")
+        val title = state.optString("title", "Film room")
+        val serverTime = state.optLong("serverTime", System.currentTimeMillis())
+        var position = state.optDouble("position", 0.0)
+        val playing = state.optBoolean("playing")
+        if (playing) {
+            val drift = (System.currentTimeMillis() - serverTime) / 1000.0
+            if (drift in 0.0..15.0) position += drift
+        }
+        val captionUrl = meta?.optString("captionUrl").orEmpty()
+        if (captionUrl.isNotEmpty()) {
+            currentCaptions = listOf(
+                Caption(meta?.optString("captionLang", "Subtitle") ?: "Subtitle", captionUrl),
+            )
+            captionIndex = 0
+        }
+        val absolute = api.absolute(url)
+        val exo = player
+        if (exo == null || currentStreamUrl != absolute) {
+            applyingRemote = true
+            startPlayer(absolute, title, ext, position, playing)
+            main.postDelayed({ applyingRemote = false }, 1500)
+        } else {
+            applyingRemote = true
+            val currentSec = exo.currentPosition / 1000.0
+            if (abs(currentSec - position) > 2.5) {
+                exo.seekTo((position * 1000).toLong())
+            }
+            exo.playWhenReady = playing
+            main.postDelayed({ applyingRemote = false }, 800)
+        }
+    }
+
+    override fun onError(message: String) {
+        main.post {
+            statusView?.text = message
+            toast(message)
+        }
+    }
+
+    override fun onClosed() {
+        // Diam: keluar room ditangani tombol Keluar / gabung ulang manual.
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && player != null) {
+            releasePlayer()
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            showCatalog()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+}
