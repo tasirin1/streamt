@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.1.10] - 2026-12-29
+
+### Fixed
+
+- Audit loop putaran 1 (player/room): penonton yang keluar
+  player manual tidak lagi diseret balik anchor host tiap
+  5 detik (film baru host tetap diikuti); rantai sambung ulang
+  berlanjut dengan backoff sesudah percobaan gagal sebelum
+  joined; host pindah aplikasi tidak lagi mem-pause seluruh
+  room lewat anchor latar dan menyelaraskan penonton saat
+  kembali; host reconnect tidak memundurkan film ke posisi
+  basi server; putar async berpenjaga generasi (sumber lama
+  tidak menimpa pilihan baru / menghidupkan film sesudah
+  Back); pesan WebSocket lama tidak menghidupkan sesi sesudah
+  keluar/ganti room; buffering host tidak menyiarkan pause
+  (playWhenReady); drift sync memakai offset jam server dari
+  pong, bukan jam dinding perangkat; chat gagal kirim tidak
+  hilang diam-diam; auto-next batal saat play/seek ulang dan
+  saat ke latar; listener player lama tidak menghijack film
+  baru; fullscreen dipasang lagi saat kembali ke player.
+
 ## [0.1.9] - 2026-12-29
 
 ### Changed

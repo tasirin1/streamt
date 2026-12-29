@@ -237,12 +237,19 @@ class Api {
 
     @Volatile var myId: String = ""
     @Volatile var hostId: String = ""
+    /** Offset jam server (ms) dari pong/joined, buat drift sync. */
+    @Volatile var serverOffsetMs: Long = 0
     private var ws: WebSocket? = null
     @Volatile private var joinGeneration = 0
 
     fun joinRoom(name: String, room: String, listener: RoomListener) {
         ws?.close(1000, null)
         val generation = ++joinGeneration
+        // Identitas lama tidak dipakai selama sambung ulang:
+        // isHost basi bisa menyiarkan sync sebelum joined.
+        joined = false
+        myId = ""
+        hostId = ""
         // Origin sama dengan host tujuan: server menerima origin itu
         // (terbukti upgrade 101 dari alamat asal Koyeb).
         val req = Request.Builder()
@@ -252,6 +259,7 @@ class Api {
         var joinedOnce = false
         ws = http.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (generation != joinGeneration) return
                 webSocket.send(
                     JSONObject()
                         .put("type", "join")
@@ -263,10 +271,27 @@ class Api {
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                // Pesan socket lama (sesudah keluar/ganti room)
+                // tidak boleh menghidupkan sesi atau menimpa token.
+                if (generation != joinGeneration) return
                 val m = try { JSONObject(text) } catch (_: Exception) { return }
                 when (m.optString("type")) {
+                    "pong" -> {
+                        val serverTime = m.optLong("serverTime", 0)
+                        val t0 = m.optLong("t0", 0)
+                        if (serverTime > 0 && t0 > 0) {
+                            serverOffsetMs = Logic.serverOffsetMs(
+                                serverTime, t0, System.currentTimeMillis(),
+                            )
+                        }
+                    }
                     "joined" -> {
                         joinedOnce = true
+                        val joinedServerTime = m.optLong("serverTime", 0)
+                        if (joinedServerTime > 0) {
+                            serverOffsetMs =
+                                joinedServerTime - System.currentTimeMillis()
+                        }
                         joined = true
                         roomToken = m.optString("roomToken")
                         myId = m.optString("id")
@@ -338,18 +363,19 @@ class Api {
         )
     }
 
-    fun sendChat(text: String) {
+    /** false = pesan tidak terkirim; pemanggil jangan hapus input. */
+    fun sendChat(text: String): Boolean =
         ws?.send(JSONObject().put("type", "chat").put("text", text).toString())
-    }
+            ?: false
 
-    fun sendSync(action: String, extra: JSONObject = JSONObject()) {
+    fun sendSync(action: String, extra: JSONObject = JSONObject()): Boolean {
         val m = JSONObject().put("type", "sync").put("action", action)
         val keys = extra.keys()
         while (keys.hasNext()) {
             val k = keys.next()
             m.put(k, extra.get(k))
         }
-        ws?.send(m.toString())
+        return ws?.send(m.toString()) ?: false
     }
 
     fun ping() {

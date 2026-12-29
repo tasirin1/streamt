@@ -136,6 +136,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var currentCaptions: List<Caption> = emptyList()
     private var captionIndex = 0 // -1 = mati
     private var applyingRemote = false
+    // Penonton keluar player manual: anchor host tidak menyeret
+    // balik; film baru host (url) mengikutkan lagi.
+    private var followingRoom = true
+    private var playGeneration = 0
+    private var appInBackground = false
     private var lastAnchorAt = 0L
     private var isFullscreen = false
     private var playerTopBar: View? = null
@@ -185,6 +190,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     override fun onResume() {
         super.onResume()
+        appInBackground = false
         // Kembali dari aplikasi lain: WS yang putus di latar
         // disambung ulang, film yang tadi jalan dilanjutkan.
         if (everJoined && !api.joined &&
@@ -198,15 +204,32 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             applyingRemote = true
             exo.play()
             main.postDelayed({ applyingRemote = false }, 800)
+            // Host kembali dari latar: penonton diselaraskan
+            // sekarang, bukan menunggu anchor berikut. Anchor
+            // latar tidak dikirim (lihat scheduleAnchor) supaya
+            // penonton tidak ikut pause selama host di latar.
+            if (api.isHost) {
+                api.sendSync(
+                    "play",
+                    JSONObject()
+                        .put("position", exo.currentPosition / 1000.0)
+                        .put("playing", true),
+                )
+            }
         }
+        if (screenKind == "player") enterFullscreen()
     }
 
     override fun onStop() {
         // Pindah aplikasi: jeda film tanpa menyiarkan pause ke
         // room, dan JANGAN keluar room.
+        appInBackground = true
+        cancelAutoNext()
         saveResumePosition()
         val exo = player
-        if (exo != null && exo.isPlaying) {
+        // playWhenReady, bukan isPlaying: film buffering saat
+        // pindah aplikasi dulu tidak di-pause, audio jalan latar.
+        if (exo != null && exo.playWhenReady) {
             wasPlayingBeforeBackground = true
             applyingRemote = true
             exo.pause()
@@ -450,6 +473,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /** Klik judul/logo: berhenti memutar + kembali Beranda. */
     private fun stopAndHome() {
+        if (player != null && !api.isHost) followingRoom = false
         if (player != null && api.isHost) {
             api.sendSync(
                 "stop",
@@ -1576,6 +1600,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             return
         }
         setStatus("Menyiapkan putar…")
+        val generation = ++playGeneration
         io.execute {
             try {
                 val detail = api.detail(item.provider, item.detailPath)
@@ -1586,6 +1611,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 )
                 val sorted = Logic.sortSources(sources)
                 main.post {
+                    if (!Logic.isCurrentGeneration(generation, playGeneration)) {
+                        return@post
+                    }
                     val first = sorted.firstOrNull()
                     if (first == null) {
                         toast("Sumber kosong untuk judul ini.")
@@ -1933,6 +1961,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             detail.description,
         ).filter { it.isNotEmpty() }.joinToString("\n\n")
         setStatus("Menyiapkan putar…")
+        val generation = ++playGeneration
         io.execute {
             try {
                 val streamPath = if (source.origin == "server") {
@@ -1948,6 +1977,12 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     .getFloat(resumeKey, 0f).toDouble()
                 val startPos = if (Logic.shouldResume(savedPos)) savedPos else 0.0
                 main.post {
+                    // Pilihan sumber lama yang selesai belakangan
+                    // (atau sesudah Back/stop) tidak menimpa yang
+                    // baru dan tidak menghidupkan film lagi.
+                    if (!Logic.isCurrentGeneration(generation, playGeneration)) {
+                        return@post
+                    }
                     pendingResumeKey = resumeKey
                     if (startPos > 0) {
                         toast("Lanjut dari ${Logic.formatPosition(startPos)}")
@@ -2122,8 +2157,12 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     scheduleRejoin(immediate = true)
                     return
                 }
-                api.sendChat(msg)
-                chatInput.setText("")
+                if (api.sendChat(msg)) {
+                    chatInput.setText("")
+                } else {
+                    toast("Pesan belum terkirim, menyambung lagi…")
+                    scheduleRejoin(immediate = true)
+                }
             }
         }
         chatSend.setOnClickListener { doSendChat() }
@@ -2252,6 +2291,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         val back = smallButton("‹")
         back.contentDescription = "Kembali ke katalog"
         back.setOnClickListener {
+            if (!api.isHost) followingRoom = false
             if (api.isHost) {
                 api.sendSync(
                     "stop",
@@ -2328,13 +2368,20 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         exo.playWhenReady = playing
         exo.prepare()
         exo.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
+            override fun onPlayWhenReadyChanged(
+                playWhenReady: Boolean, reason: Int,
+            ) {
+                if (exo !== player) return
+                // Host memutar ulang dari akhir: auto-next batal.
+                if (playWhenReady) cancelAutoNext()
                 if (applyingRemote || !api.isHost) return
+                // playWhenReady, bukan isPlaying: buffering host
+                // dulu menyiarkan pause ke seluruh room.
                 api.sendSync(
-                    if (isPlaying) "play" else "pause",
+                    if (playWhenReady) "play" else "pause",
                     JSONObject()
                         .put("position", exo.currentPosition / 1000.0)
-                        .put("playing", isPlaying),
+                        .put("playing", playWhenReady),
                 )
             }
 
@@ -2343,6 +2390,10 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 newPosition: Player.PositionInfo,
                 reason: Int,
             ) {
+                if (exo !== player) return
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                    cancelAutoNext()
+                }
                 if (applyingRemote || !api.isHost) return
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                     api.sendSync(
@@ -2355,6 +2406,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (exo !== player) return
                 if (playbackState == Player.STATE_ENDED) {
                     // Film selesai: resume dibersihkan supaya
                     // putar ulang mulai dari awal, bukan mepet akhir.
@@ -2367,6 +2419,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (exo !== player) return
                 val detail = nowDetail
                 val ep = nowEpisode
                 val next = nowSources.getOrNull(nowSourceIndex + 1)
@@ -2463,10 +2516,13 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         captionIndex = index
         val exo = player ?: return
         val pos = exo.currentPosition
-        val wasPlaying = exo.isPlaying
+        // playWhenReady: ganti CC saat buffering dulu mematikan film.
+        val wasPlaying = exo.playWhenReady
+        applyingRemote = true
         exo.setMediaItem(mediaItem(currentStreamUrl, ext), pos)
         exo.playWhenReady = wasPlaying
         exo.prepare()
+        main.postDelayed({ applyingRemote = false }, 800)
         toast(
             if (captionIndex < 0) "Subtitle mati"
             else "Subtitle ${currentCaptions[captionIndex].lang}",
@@ -2510,12 +2566,16 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         val next = Logic.nextEpisode(detail.episodes, ep) ?: return
         cancelAutoNext()
         toast("Memuat ${Logic.episodeLabel(next)}…")
+        val generation = ++playGeneration
         io.execute {
             val own = fetchSourcesFor(detail, next)
             val sources = if (own.first.isNotEmpty()) own
             else fetchOtherProviderSources(detail, next)
             val sorted = Logic.sortSources(sources.first)
             main.post {
+                if (!Logic.isCurrentGeneration(generation, playGeneration)) {
+                    return@post
+                }
                 val first = sorted.firstOrNull()
                 if (first == null) {
                     toast("Sumber episode berikut kosong.")
@@ -2535,7 +2595,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             override fun run() {
                 if (player == null) return
                 val exo = player ?: return
-                if (api.isHost && exo.playbackState == Player.STATE_READY) {
+                // Host di latar: anchor pause tidak disiarkan,
+                // penonton tetap jalan; selaras lagi saat kembali.
+                if (!appInBackground && api.isHost &&
+                    exo.playbackState == Player.STATE_READY
+                ) {
                     val now = System.currentTimeMillis()
                     if (now - lastAnchorAt >= 5000) {
                         lastAnchorAt = now
@@ -2568,6 +2632,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     }
 
     private fun releasePlayer(keepView: Boolean = false) {
+        if (!keepView) playGeneration++
         cancelAutoNext()
         saveResumePosition()
         anchorRunnable?.let { main.removeCallbacks(it) }
@@ -2613,8 +2678,12 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     scheduleRejoin(immediate = true)
                     return
                 }
-                api.sendChat(msg)
-                inputBox.setText("")
+                if (api.sendChat(msg)) {
+                    inputBox.setText("")
+                } else {
+                    toast("Pesan belum terkirim, menyambung lagi…")
+                    scheduleRejoin(immediate = true)
+                }
             }
         }
         send.setOnClickListener { doSend() }
@@ -2693,7 +2762,8 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 // memang sedang di player; yang sedang jelajah
                 // katalog tidak diseret masuk film tiap reconnect.
                 if (screenKind == "player" && state != null &&
-                    state.optString("url").isNotEmpty()
+                    state.optString("url").isNotEmpty() &&
+                    Logic.shouldApplyRejoinState(api.isHost, player != null)
                 ) {
                     applyRemoteState(state)
                 }
@@ -2782,8 +2852,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     override fun onSync(action: String, state: JSONObject, hostId: String) {
         main.post {
             if (api.isHost) return@post
+            if (!Logic.shouldApplySync(action, followingRoom)) return@post
+            if (action == "url") followingRoom = true
             when (action) {
                 "stop" -> {
+                    followingRoom = true
                     if (player != null) {
                         exitFullscreen()
                         releasePlayer()
@@ -2819,8 +2892,9 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         var position = state.optDouble("position", 0.0)
         val playing = state.optBoolean("playing")
         if (playing) {
-            val drift = (System.currentTimeMillis() - serverTime) / 1000.0
-            if (drift in 0.0..15.0) position += drift
+            position += Logic.syncDriftSec(
+                serverTime, System.currentTimeMillis(), api.serverOffsetMs,
+            )
         }
         val captionUrl = meta?.optString("captionUrl").orEmpty()
         if (captionUrl.isEmpty()) {
@@ -2878,6 +2952,15 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 retryBtn?.visibility = View.VISIBLE
             }
             toast(message)
+            // Percobaan sambung ulang yang gagal sebelum joined
+            // dijadwalkan lagi (backoff berlanjut), bukan berhenti
+            // permanen sesudah satu toast.
+            if (Logic.shouldScheduleRejoinOnError(
+                    everJoined, manualLeave, api.joined,
+                )
+            ) {
+                scheduleRejoin()
+            }
         }
     }
 
@@ -2899,6 +2982,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     return true
                 }
                 "exit-player" -> {
+                    if (!api.isHost) followingRoom = false
                     if (api.isHost) {
                         api.sendSync(
                             "stop",

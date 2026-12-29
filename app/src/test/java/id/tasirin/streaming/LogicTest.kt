@@ -442,6 +442,38 @@ class LogicTest {
         assertEquals(500, Logic.cleanChatInput("x".repeat(600)).length)
     }
 
+    @Test fun penontonKeluarPlayerTidakDiseretAnchor() {
+        // Anchor/play/pause/seek tidak menarik penonton yang
+        // keluar manual; film baru + stop tetap diikuti.
+        assertFalse(Logic.shouldApplySync("anchor", followingRoom = false))
+        assertFalse(Logic.shouldApplySync("pause", followingRoom = false))
+        assertTrue(Logic.shouldApplySync("url", followingRoom = false))
+        assertTrue(Logic.shouldApplySync("stop", followingRoom = false))
+        assertTrue(Logic.shouldApplySync("anchor", followingRoom = true))
+        // Host rejoin film jalan: state basi tidak diterapkan.
+        assertFalse(Logic.shouldApplyRejoinState(isHost = true, hasPlayer = true))
+        assertTrue(Logic.shouldApplyRejoinState(isHost = false, hasPlayer = true))
+        assertTrue(Logic.shouldApplyRejoinState(isHost = true, hasPlayer = false))
+        // Rantai reconnect berlanjut sesudah percobaan gagal.
+        assertTrue(Logic.shouldScheduleRejoinOnError(true, false, false))
+        assertFalse(Logic.shouldScheduleRejoinOnError(false, false, false))
+        assertFalse(Logic.shouldScheduleRejoinOnError(true, true, false))
+        assertFalse(Logic.shouldScheduleRejoinOnError(true, false, true))
+    }
+
+    @Test fun driftSyncPakaiOffsetJamServer() {
+        // Jam perangkat maju 10 detik: offset -10 detik dari pong
+        // membuat drift anchor segar ~0, bukan +10 tiap anchor.
+        val offset = Logic.serverOffsetMs(
+            serverTimeMs = 100_000, t0Ms = 109_900, nowMs = 110_100,
+        )
+        assertEquals(-10_000L, offset)
+        assertEquals(0.0, Logic.syncDriftSec(100_000, 110_000, offset), 0.001)
+        assertEquals(5.0, Logic.syncDriftSec(100_000, 115_000, offset), 0.001)
+        // Anchor basi >15 detik tidak diekstrapolasi.
+        assertEquals(0.0, Logic.syncDriftSec(100_000, 200_000, offset), 0.001)
+    }
+
     @Test fun subtitleIndonesiaPertama() {
         val caps = Logic.sortCaptions(
             listOf(Caption("English", "https://x/en.srt"), Caption("Bahasa Indonesia", "https://x/id.srt")),

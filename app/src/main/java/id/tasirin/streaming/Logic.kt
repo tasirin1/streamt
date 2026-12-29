@@ -630,6 +630,42 @@ object Logic {
     fun subtitleChoices(captions: List<Caption>): List<String> =
         listOf("Mati") + captions.map { it.lang }
 
+    /**
+     * Penonton yang keluar player manual tidak diseret balik
+     * oleh anchor host tiap 5 detik; film BARU dari host (url)
+     * dan stop tetap diikuti supaya room tetap bersama.
+     */
+    fun shouldApplySync(action: String, followingRoom: Boolean): Boolean =
+        followingRoom || action == "url" || action == "stop"
+
+    /**
+     * State server sesudah rejoin tidak diterapkan ke host yang
+     * filmnya masih jalan: posisi server basi memundurkan
+     * tontonan satu room. Penonton / player kosong tetap ikut.
+     */
+    fun shouldApplyRejoinState(isHost: Boolean, hasPlayer: Boolean): Boolean =
+        !(isHost && hasPlayer)
+
+    /** Percobaan sambung ulang gagal sebelum joined: jadwalkan lagi. */
+    fun shouldScheduleRejoinOnError(
+        everJoined: Boolean, manualLeave: Boolean, joined: Boolean,
+    ): Boolean = everJoined && !manualLeave && !joined
+
+    /** Offset jam server dari pong: serverTime di tengah RTT. */
+    fun serverOffsetMs(serverTimeMs: Long, t0Ms: Long, nowMs: Long): Long =
+        serverTimeMs - (t0Ms + nowMs) / 2
+
+    /**
+     * Ekstrapolasi posisi state memakai jam server (now+offset),
+     * bukan jam dinding perangkat: jam STB maju 10 detik dulu
+     * membuat penonton seek +10 detik di tiap anchor. Berbatas
+     * 15 detik sama website (anchor basi tidak disamarkan).
+     */
+    fun syncDriftSec(serverTimeMs: Long, nowMs: Long, offsetMs: Long): Double {
+        val drift = (nowMs + offsetMs - serverTimeMs) / 1000.0
+        return if (drift in 0.0..15.0) drift else 0.0
+    }
+
     fun backAction(screenKind: String, sheetOpen: Boolean): String = when {
         // Panel chat terbuka di layar mana pun: Back menutup
         // panel dulu, bukan keluar aplikasi dari katalog.
