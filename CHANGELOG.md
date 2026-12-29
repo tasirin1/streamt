@@ -4,6 +4,16 @@
 
 ### Fixed
 
+- Audit lifecycle/race: loop anchor/ping player tidak lagi
+  menumpuk tiap film diputar; sambung ulang room satu jadwal
+  (tidak dobel join/toast); hasil muat katalog/pencarian/
+  detail/sumber lama tidak menimpa yang lebih baru; fetch
+  provider katalog/pencarian paralel; katalog kosong karena
+  token room mati menyambung ulang lalu mengulang; Back di
+  detail/pencarian/riwayat/pengaturan kembali katalog (bukan
+  keluar aplikasi); jumlah anggota header diperbarui live;
+  riwayat chat memori dibatasi; kirim chat saat putus memberi
+  tahu + menyambung ulang, bukan hilang diam-diam.
 - Mode Dewasa aktif tapi katalog terlihat tidak berubah:
   thumbnail lebar dewasa terkubur sesudah semua poster MVB+MVW,
   label status tetap "MVB/MVW", dan chip kategori tidak ikut

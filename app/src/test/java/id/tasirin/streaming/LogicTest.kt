@@ -289,6 +289,21 @@ class LogicTest {
         assertEquals(listOf("cari"), Logic.headerActions())
     }
 
+    @Test fun auditRaceBackDanChat() {
+        assertTrue(Logic.isCurrentGeneration(3, 3))
+        assertFalse(Logic.isCurrentGeneration(2, 3))
+        assertTrue(Logic.shouldRetryAfterRejoin(0, joined = false))
+        assertFalse(Logic.shouldRetryAfterRejoin(0, joined = true))
+        assertFalse(Logic.shouldRetryAfterRejoin(5, joined = false))
+        assertEquals(200, Logic.trimChatLines((1..250).map { "$it" }).size)
+        assertEquals("close-sheet", Logic.backAction("player", true))
+        assertEquals("exit-player", Logic.backAction("player", false))
+        assertEquals("catalog", Logic.backAction("detail", false))
+        assertEquals("catalog", Logic.backAction("settings", false))
+        assertEquals("exit-app", Logic.backAction("catalog", false))
+        assertEquals("exit-app", Logic.backAction("join", false))
+    }
+
     @Test fun subtitleIndonesiaPertama() {
         val caps = Logic.sortCaptions(
             listOf(Caption("English", "https://x/en.srt"), Caption("Bahasa Indonesia", "https://x/id.srt")),

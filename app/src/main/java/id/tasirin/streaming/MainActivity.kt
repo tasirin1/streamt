@@ -90,6 +90,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var everJoined = false
     private var rejoinAttempts = 0
     private var pendingAfterRejoin: (() -> Unit)? = null
+    private var rejoinScheduled = false
+    private var catalogGeneration = 0
+    private var searchGeneration = 0
+    private var sourcesGeneration = 0
+    private var detailGeneration = 0
+    private var membersView: TextView? = null
+    private var anchorRunnable: Runnable? = null
 
     // Keadaan putar
     private var player: ExoPlayer? = null
@@ -318,6 +325,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private fun setStatus(msg: String) {
         main.post { statusView?.text = msg }
+    }
+
+    /** Fetch provider paralel: katalog dewasa 6 provider tidak serial. */
+    private fun parallelItems(
+        jobs: List<() -> List<CatalogItem>>,
+    ): List<List<CatalogItem>> {
+        val futures = jobs.map { job -> io.submit<List<CatalogItem>> { job() } }
+        return futures.map { f ->
+            runCatching { f.get() }.getOrDefault(emptyList())
+        }
     }
 
     // ---------- layar gabung room ----------
@@ -572,26 +589,25 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
         }
         fun fetch(pg: Int): List<List<CatalogItem>> {
-            val mvb = runCatching { api.search("moviebox", query, pg) }
-                .getOrDefault(emptyList())
-            val mvw = runCatching { api.search("moviebox-web", query, pg) }
-                .getOrDefault(emptyList())
-            val adult = if (adultMode) {
-                Logic.ADULT_PROVIDERS.map { provider ->
-                    runCatching { api.search(provider, query, pg) }
-                        .getOrDefault(emptyList())
-                }
-            } else emptyList()
-            return listOf(mvb, mvw) + adult
+            val providers = listOf("moviebox", "moviebox-web") +
+                if (adultMode) Logic.ADULT_PROVIDERS else emptyList()
+            return parallelItems(providers.map { provider ->
+                { runCatching { api.search(provider, query, pg) }
+                    .getOrDefault(emptyList()) }
+            })
         }
         fun loadMore() {
             if (loading || ended || query.isEmpty()) return
             loading = true
             val next = page + 1
+            val generation = searchGeneration
             setStatus("Memuat lagi…")
             io.execute {
                 val pages = fetch(next)
                 main.post {
+                    if (!Logic.isCurrentGeneration(generation, searchGeneration)) {
+                        return@post
+                    }
                     loading = false
                     val before = adapter.currentItems()
                     val merged = Logic.appendCatalog(before, pages)
@@ -629,11 +645,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             page = 1
             ended = false
             loading = true
+            val generation = ++searchGeneration
             setStatus("Mencari \u201c$query\u201d…")
             io.execute {
                 val merged = Logic.mergeCatalog(fetch(1))
                 main.post {
+                    if (!Logic.isCurrentGeneration(generation, searchGeneration)) {
+                        return@post
+                    }
                     loading = false
+                    if (Logic.shouldRetryAfterRejoin(merged.size, api.joined)) {
+                        pendingAfterRejoin = { if (screenKind == "search") doSearch() }
+                        scheduleRejoin(immediate = true)
+                    }
                     ended = merged.isEmpty()
                     adapter.submit(Logic.orderCatalog(merged, adultMode))
                     setStatus(
@@ -1049,12 +1073,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val searchIconBtn = iconButton(R.drawable.ic_nav_search, "Cari")
         headerRow.addView(searchIconBtn)
         header.addView(headerRow)
-        header.addView(
-            text(
-                "Room $roomCode · ${members.size} orang",
-                14f, Color.rgb(154, 163, 178),
-            ).apply { setPadding(0, dp(2), 0, 0) },
-        )
+        val membersText = text(
+            if (members.isEmpty()) "Room $roomCode"
+            else "Room $roomCode · ${members.size} orang",
+            14f, Color.rgb(154, 163, 178),
+        ).apply { setPadding(0, dp(2), 0, 0) }
+        membersView = membersText
+        header.addView(membersText)
         col.addView(header)
 
         // Katalog tanpa kolom cari permanen ala website: ikon
@@ -1115,24 +1140,28 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             .getOrDefault(emptyList()),
                     )
                 }
-                val mvb = runCatching {
-                    api.home("moviebox", currentSection, page)
-                }.getOrDefault(emptyList())
-                val mvw = if (currentSection.isEmpty()) {
-                    runCatching { api.home("moviebox-web", "", page) }
+                // Paralel: satu provider gagal (mis. sertifikat
+                // R34) tidak mengosongkan provider lain.
+                val jobs = ArrayList<() -> List<CatalogItem>>()
+                jobs.add {
+                    runCatching { api.home("moviebox", currentSection, page) }
                         .getOrDefault(emptyList())
-                } else emptyList()
-                // Provider dewasa thumbnail lebar, hanya Mode
-                // Dewasa + kategori Semua. Satu provider gagal
-                // (mis. sertifikat R34) tidak mengosongkan lain:
-                // tiap provider runCatching sendiri.
-                val adult = if (adultMode && currentSection.isEmpty()) {
-                    Logic.ADULT_PROVIDERS.map { provider ->
-                        runCatching { api.home(provider, "", page) }
+                }
+                if (currentSection.isEmpty()) {
+                    jobs.add {
+                        runCatching { api.home("moviebox-web", "", page) }
                             .getOrDefault(emptyList())
                     }
-                } else emptyList()
-                listOf(mvb, mvw) + adult
+                    if (adultMode) {
+                        for (provider in Logic.ADULT_PROVIDERS) {
+                            jobs.add {
+                                runCatching { api.home(provider, "", page) }
+                                    .getOrDefault(emptyList())
+                            }
+                        }
+                    }
+                }
+                parallelItems(jobs)
             } else {
                 val mvb = runCatching {
                     api.search("moviebox", catalogQuery, page)
@@ -1147,6 +1176,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             catalogPage = 1
             catalogEnded = false
             catalogLoading = true
+            val generation = ++catalogGeneration
             setStatus(
                 if (catalogQuery.isEmpty()) "Memuat katalog…"
                 else "Mencari \u201c$catalogQuery\u201d…",
@@ -1155,7 +1185,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 val pages = fetchPage(1)
                 val merged = Logic.mergeCatalog(pages)
                 main.post {
+                    if (!Logic.isCurrentGeneration(generation, catalogGeneration)) {
+                        return@post
+                    }
                     catalogLoading = false
+                    if (Logic.shouldRetryAfterRejoin(merged.size, api.joined)) {
+                        pendingAfterRejoin = {
+                            if (screenKind == "catalog") loadFirst()
+                        }
+                        scheduleRejoin(immediate = true)
+                    }
                     catalogEnded = merged.isEmpty()
                     adapter.submit(Logic.orderCatalog(merged, adultMode))
                     // Sukses muat membersihkan error lama.
@@ -1179,10 +1218,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             if (catalogLoading || catalogEnded) return
             catalogLoading = true
             val next = catalogPage + 1
+            val generation = catalogGeneration
             setStatus("Memuat lagi…")
             io.execute {
                 val pages = fetchPage(next)
                 main.post {
+                    if (!Logic.isCurrentGeneration(generation, catalogGeneration)) {
+                        return@post
+                    }
                     catalogLoading = false
                     val before = adapter.currentItems()
                     val merged = Logic.appendCatalog(before, pages)
@@ -1356,10 +1399,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             return
         }
         setStatus("Memuat detail…")
+        val generation = ++detailGeneration
         io.execute {
             try {
                 val detail = api.detail(item.provider, item.detailPath)
-                main.post { showDetail(detail) }
+                main.post {
+                    if (Logic.isCurrentGeneration(generation, detailGeneration)) {
+                        showDetail(detail)
+                    }
+                }
             } catch (e: Api.RoomGateException) {
                 // Token room mati (server redeploy): sambung ulang
                 // diam-diam lalu ulangi detail, pengguna sudah di room.
@@ -1410,10 +1458,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private fun scheduleRejoin(immediate: Boolean = false) {
         if (!Logic.shouldAutoRejoin(manualLeave, roomCode.isNotEmpty())) return
+        // Satu jadwal saja: onClosed + onResume + 401 bersamaan
+        // tidak boleh menumpuk join dan toast berulang.
+        if (rejoinScheduled) return
+        rejoinScheduled = true
         val delay = if (immediate) 0L else Logic.rejoinDelayMs(rejoinAttempts)
         rejoinAttempts++
         toast("Koneksi room putus, menyambung lagi…")
         main.postDelayed({
+            rejoinScheduled = false
             if (Logic.shouldAutoRejoin(manualLeave, roomCode.isNotEmpty()) &&
                 !api.joined
             ) {
@@ -1527,6 +1580,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     private fun loadSources(detail: Api.Detail, ep: Episode, box: LinearLayout) {
+        val generation = ++sourcesGeneration
         box.removeAllViews()
         val loading = ProgressBar(this)
         box.addView(loading)
@@ -1552,6 +1606,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val finalSources = sources
             val finalCaptions = captions
             main.post {
+                if (!Logic.isCurrentGeneration(generation, sourcesGeneration)) {
+                    return@post
+                }
                 box.removeAllViews()
                 if (finalSources.isEmpty()) {
                     setStatus("Sumber kosong untuk episode ini. Coba episode lain.")
@@ -1767,6 +1824,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         fun doSendChat() {
             val msg = chatInput.text.toString().trim()
             if (msg.isNotEmpty()) {
+                if (!api.joined) {
+                    toast("Koneksi room putus, menyambung lagi…")
+                    scheduleRejoin(immediate = true)
+                    return
+                }
                 api.sendChat(msg)
                 chatInput.setText("")
             }
@@ -2022,8 +2084,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     private fun scheduleAnchor() {
-        main.postDelayed(object : Runnable {
+        // Satu loop saja: startPlayer berulang sebelumnya
+        // menumpuk runnable anchor/ping selamanya.
+        anchorRunnable?.let { main.removeCallbacks(it) }
+        val runnable = object : Runnable {
             override fun run() {
+                if (player == null) return
                 val exo = player ?: return
                 if (api.isHost && exo.playbackState == Player.STATE_READY) {
                     val now = System.currentTimeMillis()
@@ -2040,10 +2106,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 api.ping()
                 main.postDelayed(this, 5000)
             }
-        }, 5000)
+        }
+        anchorRunnable = runnable
+        main.postDelayed(runnable, 5000)
     }
 
     private fun releasePlayer(keepView: Boolean = false) {
+        anchorRunnable?.let { main.removeCallbacks(it) }
+        anchorRunnable = null
         player?.release()
         player = null
         if (!keepView) {
@@ -2080,6 +2150,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         fun doSend() {
             val msg = inputBox.text.toString().trim()
             if (msg.isNotEmpty()) {
+                if (!api.joined) {
+                    toast("Koneksi room putus, menyambung lagi…")
+                    scheduleRejoin(immediate = true)
+                    return
+                }
                 api.sendChat(msg)
                 inputBox.setText("")
             }
@@ -2183,6 +2258,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     override fun onChat(name: String, text: String, system: Boolean) {
         main.post {
             chatLines.add(if (system) text else "$name: $text")
+            val trimmed = Logic.trimChatLines(chatLines)
+            if (trimmed.size != chatLines.size) {
+                chatLines.clear()
+                chatLines.addAll(trimmed)
+            }
             renderChat()
             // Chat lewat melayang di video seperti website,
             // termasuk pesan sendiri (server menyiarkan ke semua).
@@ -2232,6 +2312,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     override fun onMembers(members: List<String>, hostId: String) {
         this.members = members
+        main.post {
+            membersView?.text = "Room $roomCode · ${members.size} orang"
+        }
     }
 
     override fun onSync(action: String, state: JSONObject, hostId: String) {
@@ -2318,20 +2401,37 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK && player != null) {
-            // Back menutup lembar sementara dulu; fullscreen
-            // bersih lagi. Back berikutnya keluar player.
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
             val openSheet = listOf(playerChatSheet, playerDetailBox, playerMenuBox)
                 .firstOrNull { it?.visibility == View.VISIBLE }
-            if (openSheet != null) {
-                openSheet.visibility = View.GONE
-                playerView?.requestFocus()
-                return true
+            when (Logic.backAction(screenKind, openSheet != null)) {
+                "close-sheet" -> {
+                    openSheet?.visibility = View.GONE
+                    playerView?.requestFocus()
+                    return true
+                }
+                "exit-player" -> {
+                    if (api.isHost) {
+                        api.sendSync(
+                            "stop",
+                            JSONObject().put("position", 0)
+                                .put("playing", false),
+                        )
+                    }
+                    exitFullscreen()
+                    releasePlayer()
+                    showCatalog()
+                    return true
+                }
+                "catalog" -> {
+                    if (chatPanel?.visibility == View.VISIBLE) {
+                        chatPanel?.visibility = View.GONE
+                    } else {
+                        showCatalog()
+                    }
+                    return true
+                }
             }
-            exitFullscreen()
-            releasePlayer()
-            showCatalog()
-            return true
         }
         return super.onKeyDown(keyCode, event)
     }

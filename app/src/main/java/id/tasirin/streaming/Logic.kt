@@ -396,4 +396,34 @@ object Logic {
      * lewat Anda di bar bawah, termasuk D-pad TV.
      */
     fun headerActions(): List<String> = listOf("cari")
+
+    /** Hasil muat lama tidak boleh menimpa muat yang lebih baru. */
+    fun isCurrentGeneration(generation: Int, current: Int): Boolean =
+        generation == current
+
+    /**
+     * Katalog/pencarian kosong total saat token room mati:
+     * sambung ulang lalu ulangi, jangan tampilkan "kosong"
+     * diam-diam seperti detail sebelum 0.1.2.
+     */
+    fun shouldRetryAfterRejoin(itemCount: Int, joined: Boolean): Boolean =
+        itemCount == 0 && !joined
+
+    /** Riwayat chat di memori dibatasi, sesi panjang tidak membengkak. */
+    fun trimChatLines(lines: List<String>, max: Int = 200): List<String> =
+        if (lines.size <= max) lines else lines.takeLast(max)
+
+    /**
+     * Back per layar: player tutup lembar/keluar player, layar
+     * lain kembali katalog, katalog/join keluar aplikasi.
+     * Sebelumnya Back di detail/pencarian/pengaturan langsung
+     * keluar aplikasi + keluar room.
+     */
+    fun backAction(screenKind: String, sheetOpen: Boolean): String = when {
+        screenKind == "player" && sheetOpen -> "close-sheet"
+        screenKind == "player" -> "exit-player"
+        screenKind in setOf("detail", "search", "history", "settings") ->
+            "catalog"
+        else -> "exit-app"
+    }
 }
