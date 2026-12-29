@@ -834,6 +834,22 @@ object Logic {
     ): Boolean = positionSec > 10.0 &&
         (durationSec <= 0.0 || positionSec < durationSec - 15.0)
 
+    /**
+     * Simpan resume: posisi tengah disimpan; mepet akhir atau
+     * kembali ke awal menghapus resume lama (dulu resume
+     * tengah basi tertinggal sesudah seek ke akhir lalu Back,
+     * putar ulang melompat ke tengah). Durasi belum diketahui
+     * (live/buffering) tidak menghapus apa pun.
+     */
+    fun resumeAction(positionSec: Double, durationSec: Double): String =
+        when {
+            positionSec <= 0.0 -> "keep"
+            durationSec > 0.0 && positionSec >= durationSec - 15.0 ->
+                "clear"
+            positionSec <= 10.0 -> "clear"
+            else -> "save"
+        }
+
     fun formatPosition(positionSec: Double): String {
         val total = positionSec.toInt().coerceAtLeast(0)
         val h = total / 3600

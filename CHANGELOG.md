@@ -72,6 +72,10 @@
   tombol Layar penuh/Keluar penuh di kontrol player; chat
   emoji di batas 500 tidak terbelah.
 
+- Resume basi dihapus saat posisi kembali ke awal atau
+  mepet akhir film (seek ke akhir lalu Back tidak lagi
+  melompat ke resume tengah lama saat putar ulang).
+
 - Audit loop putaran 6 (player): anchor host 5 detik kini
   menyiarkan niat putar (playWhenReady), bukan isPlaying —
   host yang buffering tidak lagi mem-pause seluruh penonton

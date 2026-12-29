@@ -736,4 +736,13 @@ class LogicTest {
         assertTrue(Logic.syncPlaying(playWhenReady = true))
         assertFalse(Logic.syncPlaying(playWhenReady = false))
     }
+
+    @Test fun resumeBasiDihapusDiAwalDanAkhir() {
+        assertEquals("save", Logic.resumeAction(600.0, 3600.0))
+        assertEquals("clear", Logic.resumeAction(3590.0, 3600.0))
+        assertEquals("clear", Logic.resumeAction(5.0, 3600.0))
+        assertEquals("keep", Logic.resumeAction(0.0, 3600.0))
+        // Durasi belum diketahui: posisi tengah tetap disimpan.
+        assertEquals("save", Logic.resumeAction(600.0, 0.0))
+    }
 }

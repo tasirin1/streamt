@@ -3317,9 +3317,10 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         if (nowResumeKey.isEmpty()) return
         val pos = exo.currentPosition / 1000.0
         val dur = exo.duration / 1000.0
-        if (pos > 0 && (dur <= 0 || pos < dur - 15)) {
-            getSharedPreferences("tasirin", MODE_PRIVATE).edit()
-                .putFloat(nowResumeKey, pos.toFloat()).apply()
+        val editor = getSharedPreferences("tasirin", MODE_PRIVATE).edit()
+        when (Logic.resumeAction(pos, dur)) {
+            "save" -> editor.putFloat(nowResumeKey, pos.toFloat()).apply()
+            "clear" -> editor.remove(nowResumeKey).apply()
         }
     }
 
