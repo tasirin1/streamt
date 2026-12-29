@@ -965,6 +965,10 @@ object Logic {
         ended: Boolean, isHost: Boolean, suppressed: Boolean,
     ): Boolean = ended && isHost && !suppressed
 
+    /** Lebar modal konfirmasi: penuh di HP, dibatasi di TV. */
+    fun modalWidthDp(screenWidthDp: Int): Int =
+        minOf(560, (screenWidthDp - 48).coerceAtLeast(200))
+
     fun backAction(screenKind: String, sheetOpen: Boolean): String = when {
         // Panel chat terbuka di layar mana pun: Back menutup
         // panel dulu, bukan keluar aplikasi dari katalog.

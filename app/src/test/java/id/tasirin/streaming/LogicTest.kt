@@ -766,4 +766,10 @@ class LogicTest {
         assertEquals(2, Logic.subtitleFocusChild(0))
         assertEquals(4, Logic.subtitleFocusChild(2))
     }
+
+    @Test fun lebarModalDibatasiDiTv() {
+        assertEquals(312, Logic.modalWidthDp(360))
+        assertEquals(560, Logic.modalWidthDp(1920))
+        assertEquals(200, Logic.modalWidthDp(200))
+    }
 }

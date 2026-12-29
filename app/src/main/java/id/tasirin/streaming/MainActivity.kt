@@ -634,7 +634,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 android.graphics.drawable.ColorDrawable(Color.TRANSPARENT),
             )
             setLayout(
-                resources.displayMetrics.widthPixels - dp(48),
+                dp(Logic.modalWidthDp(
+                    (resources.displayMetrics.widthPixels /
+                        resources.displayMetrics.density).toInt(),
+                )),
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             )
         }

@@ -72,6 +72,9 @@
   tombol Layar penuh/Keluar penuh di kontrol player; chat
   emoji di batas 500 tidak terbelah.
 
+- Modal konfirmasi di TV dibatasi lebarnya (dulu hampir
+  selebar layar 16:9, tombol bertumpuk raksasa).
+
 - Keluar room membersihkan residu room lama (anggota,
   cache katalog termasuk dewasa, detail/sumber/subtitle
   film lama) dan panel chat lama tidak melayang di atas
