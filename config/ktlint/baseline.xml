@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <baseline version="1.0">
     <file name="build.gradle.kts">
-        <error line="42" column="77" source="standard:trailing-comma-on-call-site" />
-        <error line="54" column="27" source="standard:argument-list-wrapping" />
-        <error line="54" column="50" source="standard:argument-list-wrapping" />
-        <error line="54" column="81" source="standard:argument-list-wrapping" />
-        <error line="54" column="84" source="standard:argument-list-wrapping" />
-        <error line="54" column="101" source="standard:max-line-length" />
-        <error line="54" column="104" source="standard:argument-list-wrapping" />
+        <error line="55" column="77" source="standard:trailing-comma-on-call-site" />
+        <error line="67" column="27" source="standard:argument-list-wrapping" />
+        <error line="67" column="50" source="standard:argument-list-wrapping" />
+        <error line="67" column="81" source="standard:argument-list-wrapping" />
+        <error line="67" column="84" source="standard:argument-list-wrapping" />
+        <error line="67" column="101" source="standard:max-line-length" />
+        <error line="67" column="104" source="standard:argument-list-wrapping" />
     </file>
     <file name="src/main/java/id/tasirin/streaming/Api.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -889,6 +889,7 @@
         <error line="3811" column="66" source="standard:argument-list-wrapping" />
         <error line="3811" column="75" source="standard:trailing-comma-on-call-site" />
         <error line="3825" column="55" source="standard:trailing-comma-on-call-site" />
+        <error line="3849" column="5" source="standard:class-signature" />
         <error line="3876" column="23" source="standard:trailing-comma-on-declaration-site" />
         <error line="3883" column="26" source="standard:argument-list-wrapping" />
         <error line="3883" column="29" source="standard:argument-list-wrapping" />

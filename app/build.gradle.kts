@@ -29,7 +29,7 @@ koverReport {
         mergeWith("debug")
         verify {
             rule {
-                minBound(5)
+                minBound(9)
             }
         }
     }
