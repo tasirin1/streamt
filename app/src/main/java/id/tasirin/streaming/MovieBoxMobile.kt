@@ -151,6 +151,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                     if (message.contains("not available in current region", true)) {
                         return null
                     }
+                    null
                 }
             } catch (_: Exception) {
                 // coba host berikut
