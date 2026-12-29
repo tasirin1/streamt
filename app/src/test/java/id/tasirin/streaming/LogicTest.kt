@@ -427,6 +427,85 @@ class LogicTest {
         assertEquals(null, Logic.adultKeyword("adult:9"))
     }
 
+    @Test fun kategoriDewasaKataCariWajibRelevan() {
+        fun item(title: String, provider: String, genre: String = "") =
+            CatalogItem(
+                "1", title, "movie", "", "", genre, "", "",
+                provider, adult = true,
+            )
+        // Screenshot pemilik 2026-12-30 06:53: chip Hentai,
+        // kartu XVD generik bukan hentai wajib dibuang.
+        val generic = item(
+            "Bokep indo ngentot guruku yang sedang kesepian",
+            "xvideos",
+        )
+        assertFalse(Logic.matchesAdultCategory(generic, "hentai"))
+        assertTrue(
+            Logic.matchesAdultCategory(
+                item("Hentai Anime Girl", "xvideos"), "hentai",
+            ),
+        )
+        assertTrue(
+            Logic.matchesAdultCategory(
+                item("Judul polos", "xnxx", genre = "Anime, Ecchi"),
+                "hentai",
+            ),
+        )
+        // MovieBox pencarian kategori tetap, tidak disaring.
+        assertTrue(Logic.matchesAdultCategory(
+            item("Judul MovieBox", "moviebox"), "hentai",
+        ))
+        // Semua/Midnight/section provider tidak disaring.
+        assertTrue(Logic.matchesAdultCategory(generic, "adult:9"))
+        assertTrue(Logic.matchesAdultCategory(generic, "midnight"))
+        assertTrue(
+            Logic.matchesAdultCategory(generic, "xvideos:trending"),
+        )
+        // Sinonim kategori lain + token utuh (sex != Essex).
+        assertTrue(
+            Logic.matchesAdultCategory(
+                item("Japanese Uncensored", "pornhub"), "jav",
+            ),
+        )
+        assertTrue(
+            Logic.matchesAdultCategory(
+                item("No Censor Edition", "xnxx"), "uncensored",
+            ),
+        )
+        assertFalse(
+            Logic.matchesAdultCategory(
+                item("Essex Girls", "xvideos"), "sex",
+            ),
+        )
+        assertTrue(
+            Logic.matchesAdultCategory(
+                item("Hot Sex Tape", "xvideos"), "sex",
+            ),
+        )
+        // Saring mengosongkan provider: tetap kosong.
+        assertEquals(
+            emptyList<CatalogItem>(),
+            Logic.filterAdultCategory(listOf(generic), "hentai"),
+        )
+        // Pencarian dewasa: generik dibuang, film tetap.
+        val search = Logic.filterAdultSearch(
+            listOf(
+                generic,
+                item("Hentai Story", "xvideos"),
+                item("Film Lain", "moviebox"),
+            ),
+            "hentai",
+        )
+        assertEquals(
+            listOf("Hentai Story", "Film Lain"),
+            search.map { it.title },
+        )
+        // Gagal sebagian tombol kecil, gagal total besar.
+        assertEquals("small", Logic.retryStyle(112, true))
+        assertEquals("big", Logic.retryStyle(0, true))
+        assertEquals("none", Logic.retryStyle(112, false))
+    }
+
     @Test fun topBarDanChipRingkas() {
         // Perintah pemilik 2026-12-29 20:22 WIB.
         assertTrue(Logic.HEADER_LOGO_DP <= 28)

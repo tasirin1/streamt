@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.12] - 2026-12-30
+
+### Fixed
+
+- Kategori kata-cari dewasa (Hentai/Adult/Erotic/JAV/
+  Ecchi/Porn/Uncensored/Sex/Anime Hentai) wajib relevan:
+  hasil provider dewasa disaring judul/genre mengandung
+  kata kategori atau sinonimnya; hasil generik dibuang
+  dan tidak ditampilkan sebagai pengganti bila saring
+  mengosongkan provider. Pencarian dewasa sama.
+- Sebagian sumber gagal tidak lagi tombol merah besar:
+  catatan kecil sebaris status + Coba lagi kecil;
+  tombol besar hanya gagal total.
+
 ## [0.1.11] - 2026-12-30
 
 ### Changed

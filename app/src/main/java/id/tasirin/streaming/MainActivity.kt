@@ -376,6 +376,37 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     /**
+     * Tombol Coba lagi katalog/pencarian: gagal sebagian
+     * (judul tampil) kecil netral sebaris status; gagal
+     * total besar merah. Screenshot pemilik 2026-12-30:
+     * tombol merah besar mengganggu di atas katalog yang
+     * sebenarnya berhasil dimuat.
+     */
+    private fun styleRetry(btn: Button, itemCount: Int, hadError: Boolean) {
+        when (Logic.retryStyle(itemCount, hadError)) {
+            "big" -> {
+                btn.visibility = View.VISIBLE
+                btn.textSize = 15f
+                btn.minHeight = dp(44)
+                btn.minimumHeight = dp(44)
+                btn.setPadding(dp(14), dp(8), dp(14), dp(8))
+                btn.setTextColor(Color.WHITE)
+                btn.setBackgroundResource(R.drawable.bg_button_accent)
+            }
+            "small" -> {
+                btn.visibility = View.VISIBLE
+                btn.textSize = 12.5f
+                btn.minHeight = dp(32)
+                btn.minimumHeight = dp(32)
+                btn.setPadding(dp(10), dp(2), dp(10), dp(2))
+                btn.setTextColor(Logic.CHIP_TEXT_NORMAL)
+                btn.setBackgroundResource(R.drawable.bg_chip)
+            }
+            else -> btn.visibility = View.GONE
+        }
+    }
+
+    /**
      * Chip pilihan ringkas ala website mobile: pill pendek
      * 36dp, font 13,5sp; terpilih latar putih teks gelap,
      * fokus D-pad merah teks terang.
@@ -682,15 +713,26 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         row.addView(go)
         rootCol.addView(row)
         val status = text("", 14f, Color.rgb(154, 163, 178))
-            .apply { setPadding(0, dp(10), 0, dp(4)) }
+            .apply { setPadding(0, dp(10), dp(8), dp(4)) }
         statusView = status
-        rootCol.addView(status)
         var retryAction: (() -> Unit)? = null
         val retrySearchBtn = button("Coba lagi", accent = true).apply {
             visibility = View.GONE
             setOnClickListener { retryAction?.invoke() }
         }
-        rootCol.addView(retrySearchBtn)
+        // Status + Coba lagi sebaris, sama katalog.
+        val statusRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        statusRow.addView(
+            status,
+            LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+            ),
+        )
+        statusRow.addView(retrySearchBtn)
+        rootCol.addView(statusRow)
         val historyBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -772,7 +814,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
             if (adult) {
                 for (provider in Logic.ADULT_PROVIDERS) {
-                    jobs.add { api.search(provider, q, pg) }
+                    jobs.add {
+                        // Hasil generik provider dewasa yang
+                        // tidak mengandung kata cari dibuang.
+                        Logic.filterAdultSearch(
+                            api.search(provider, q, pg), q,
+                        )
+                    }
                 }
             }
             return parallelItems(jobs)
@@ -814,7 +862,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             // Halaman gagal bukan "sudah semua".
                             setStatus("Gagal memuat lagi. Coba lagi.")
                             retryAction = { loadMore(next) }
-                            retrySearchBtn.visibility = View.VISIBLE
+                            styleRetry(
+                                retrySearchBtn, before.size, true,
+                            )
                         }
                         "ended" -> {
                             ended = true
@@ -836,7 +886,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                                         "sebagian sumber gagal",
                                 )
                                 retryAction = { loadMore(next) }
-                                retrySearchBtn.visibility = View.VISIBLE
+                                styleRetry(
+                                    retrySearchBtn, merged.size, true,
+                                )
                             } else {
                                 retrySearchBtn.visibility = View.GONE
                                 setStatus("${merged.size} hasil")
@@ -915,7 +967,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     if (merged.isEmpty() && result.hadError) {
                         setStatus(Logic.NETWORK_ERROR)
                         retryAction = { doSearch() }
-                        retrySearchBtn.visibility = View.VISIBLE
+                        styleRetry(retrySearchBtn, 0, true)
                     } else {
                         setStatus(
                             when {
@@ -929,7 +981,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         )
                         if (result.hadError) {
                             retryAction = { doSearch() }
-                            retrySearchBtn.visibility = View.VISIBLE
+                            styleRetry(
+                                retrySearchBtn, merged.size, true,
+                            )
                         }
                         grid.post {
                             val lm = grid.layoutManager as? GridLayoutManager
@@ -1482,22 +1536,34 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         col.addView(chipsScroll)
 
         val status = text("Memuat katalog…", 13f, Color.rgb(154, 163, 178)).apply {
-            setPadding(dp(16), dp(2), dp(16), dp(2))
+            setPadding(dp(16), dp(2), dp(8), dp(2))
         }
         statusView = status
-        col.addView(status)
         var retryAction: (() -> Unit)? = null
         val retryCatalogBtn = button("Coba lagi", accent = true).apply {
             visibility = View.GONE
             setOnClickListener { retryAction?.invoke() }
         }
-        col.addView(
+        // Status + Coba lagi sebaris: gagal sebagian cukup
+        // catatan kecil + tombol kecil, katalog tetap utama.
+        val statusRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        statusRow.addView(
+            status,
+            LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+            ),
+        )
+        statusRow.addView(
             retryCatalogBtn,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { marginStart = dp(16) },
+            ).apply { marginEnd = dp(16) },
         )
+        col.addView(statusRow)
 
         val grid = RecyclerView(this)
         val span = if (isTv) 6 else 4
@@ -1558,7 +1624,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
                 for (provider in Logic.ADULT_PROVIDERS) {
                     jobs.add {
-                        when {
+                        val items = when {
                             parsedSection != null ->
                                 if (parsedSection.first == provider) {
                                     api.home(provider, parsedSection.second, page)
@@ -1579,6 +1645,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                                         api.search(provider, keyword, page)
                                     }
                         }
+                        // Kategori kata-cari wajib relevan:
+                        // hasil generik provider (mis. XVD umum
+                        // di chip Hentai) dibuang, bukan
+                        // ditampilkan sebagai pengganti.
+                        Logic.filterAdultCategory(items, section)
                     }
                 }
             } else {
@@ -1636,7 +1707,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         // "katalog kosong" tanpa jalan coba lagi.
                         setStatus(Logic.NETWORK_ERROR)
                         retryAction = { loadFirst() }
-                        retryCatalogBtn.visibility = View.VISIBLE
+                        styleRetry(retryCatalogBtn, 0, true)
                     } else {
                         val label = if (merged.isEmpty()) {
                             "Katalog kosong, coba lagi."
@@ -1650,7 +1721,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         ))
                         if (result.hadError && merged.isNotEmpty()) {
                             retryAction = { loadFirst() }
-                            retryCatalogBtn.visibility = View.VISIBLE
+                            styleRetry(
+                                retryCatalogBtn, merged.size, true,
+                            )
                         }
                         grid.post {
                             val lm = grid.layoutManager as? GridLayoutManager
@@ -1705,7 +1778,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         "retry" -> {
                             setStatus("Gagal memuat lagi. Coba lagi.")
                             retryAction = { loadMore(next) }
-                            retryCatalogBtn.visibility = View.VISIBLE
+                            styleRetry(
+                                retryCatalogBtn, before.size, true,
+                            )
                         }
                         "ended" -> {
                             catalogEnded = true
@@ -1730,7 +1805,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                                     "$label · sebagian sumber gagal",
                                 )
                                 retryAction = { loadMore(next) }
-                                retryCatalogBtn.visibility = View.VISIBLE
+                                styleRetry(
+                                    retryCatalogBtn, merged.size, true,
+                                )
                             } else {
                                 retryCatalogBtn.visibility = View.GONE
                                 setStatus(label)
