@@ -9,6 +9,20 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 class LogicTest {
+    @Test fun gateRoom401DanSambungUlang() {
+        assertTrue(Logic.isRoomGateError(401))
+        assertFalse(Logic.isRoomGateError(200))
+        assertFalse(Logic.isRoomGateError(502))
+        // Sudah di room + koneksi putus: sambung ulang, jangan
+        // minta pengguna gabung lagi.
+        assertTrue(Logic.shouldAutoRejoin(manualLeave = false, inRoom = true))
+        assertFalse(Logic.shouldAutoRejoin(manualLeave = true, inRoom = true))
+        assertFalse(Logic.shouldAutoRejoin(manualLeave = false, inRoom = false))
+        assertEquals(1000L, Logic.rejoinDelayMs(0))
+        assertEquals(8000L, Logic.rejoinDelayMs(3))
+        assertEquals(15000L, Logic.rejoinDelayMs(9))
+    }
+
     @Test fun teksChipTerpilihGelapDiAtasPutih() {
         // Bug 0.1.1: chip "Semua" aktif putih, teks ikut putih.
         assertEquals(Logic.CHIP_TEXT_SELECTED, Logic.chipTextColor(true, false))

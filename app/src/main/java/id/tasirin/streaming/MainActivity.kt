@@ -78,6 +78,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var retryBtn: Button? = null
     private var catalogAdapter: CatalogAdapter? = null
     private var currentSection = ""
+    private var screenKind = "join"
+    private var manualLeave = false
+    private var everJoined = false
+    private var rejoinAttempts = 0
+    private var pendingAfterRejoin: (() -> Unit)? = null
 
     // Keadaan putar
     private var player: ExoPlayer? = null
@@ -195,6 +200,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     // ---------- layar gabung room ----------
 
     private fun showJoin() {
+        screenKind = "join"
         releasePlayer()
         val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
         val col = LinearLayout(this).apply {
@@ -242,6 +248,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 status.text = "Nama dan kode room (min. 4 karakter) wajib diisi."
                 return
             }
+            manualLeave = false
             prefs.edit().putString("name", myName).putString("room", roomCode).apply()
             status.text = "Menghubungkan…"
             retry.visibility = View.GONE
@@ -278,6 +285,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     // ---------- katalog ----------
 
     private fun showCatalog() {
+        screenKind = "catalog"
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         // Dua baris: judul + tombol utuh, info room di bawahnya.
         // Satu baris mendorong tombol kanan keluar layar HP 360dp.
@@ -300,6 +308,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         chatBtn.setOnClickListener { toggleChat() }
         val leaveBtn = button("Keluar")
         leaveBtn.setOnClickListener {
+            manualLeave = true
+            everJoined = false
+            pendingAfterRejoin = null
             api.leaveRoom()
             chatLines.clear()
             showJoin()
@@ -510,13 +521,35 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             try {
                 val detail = api.detail(item.provider, item.detailPath)
                 main.post { showDetail(detail) }
+            } catch (e: Api.RoomGateException) {
+                // Token room mati (server redeploy): sambung ulang
+                // diam-diam lalu ulangi detail, pengguna sudah di room.
+                main.post {
+                    pendingAfterRejoin = { openDetail(item) }
+                    scheduleRejoin(immediate = true)
+                }
             } catch (e: Exception) {
                 toast(Logic.friendlyError(e))
             }
         }
     }
 
+    private fun scheduleRejoin(immediate: Boolean = false) {
+        if (!Logic.shouldAutoRejoin(manualLeave, roomCode.isNotEmpty())) return
+        val delay = if (immediate) 0L else Logic.rejoinDelayMs(rejoinAttempts)
+        rejoinAttempts++
+        toast("Koneksi room putus, menyambung lagi…")
+        main.postDelayed({
+            if (Logic.shouldAutoRejoin(manualLeave, roomCode.isNotEmpty()) &&
+                !api.joined
+            ) {
+                api.joinRoom(myName, roomCode, this)
+            }
+        }, delay)
+    }
+
     private fun showDetail(detail: Api.Detail) {
+        screenKind = "detail"
         val item = detail.item
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -989,6 +1022,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     )
                 }
             }
+            rejoinAttempts = 0
+            if (everJoined && screenKind != "join") {
+                toast("Tersambung lagi ke room $roomCode")
+                val pending = pendingAfterRejoin
+                pendingAfterRejoin = null
+                pending?.invoke()
+                return@post
+            }
+            everJoined = true
             toast("Masuk room $roomCode (${members.size} orang)")
             showCatalog()
             val state = json.optJSONObject("state")
@@ -1073,7 +1115,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     override fun onClosed() {
-        // Diam: keluar room ditangani tombol Keluar / gabung ulang manual.
+        // Koneksi putus sesudah masuk room (mis. server redeploy):
+        // sambung ulang otomatis, layar pengguna tidak diganggu.
+        main.post { scheduleRejoin() }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {

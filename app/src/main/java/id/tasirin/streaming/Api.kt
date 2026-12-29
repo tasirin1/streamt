@@ -33,6 +33,13 @@ class Api {
         .build()
 
     @Volatile var roomToken: String = ""
+
+    /** Satu sumber kebenaran keadaan room untuk semua layar. */
+    @Volatile var joined: Boolean = false
+        private set
+
+    /** Token room ditolak server (401): sesi harus gabung ulang. */
+    class RoomGateException : IOException("gabung room dulu")
     @Volatile var posterToken: String = ""
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
@@ -53,6 +60,7 @@ class Api {
         if (Logic.isGatewayError(response.code)) {
             throw GatewayException(response.code)
         }
+        if (Logic.isRoomGateError(response.code)) throw RoomGateException()
         if (!response.isSuccessful) {
             val msg = try {
                 JSONObject(text).optString("error")
@@ -218,7 +226,7 @@ class Api {
             .url(Logic.wsUrl())
             .header("Origin", BASE)
             .build()
-        var joined = false
+        var joinedOnce = false
         ws = http.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 webSocket.send(
@@ -235,6 +243,7 @@ class Api {
                 val m = try { JSONObject(text) } catch (_: Exception) { return }
                 when (m.optString("type")) {
                     "joined" -> {
+                        joinedOnce = true
                         joined = true
                         roomToken = m.optString("roomToken")
                         myId = m.optString("id")
@@ -274,14 +283,21 @@ class Api {
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (generation == joinGeneration) {
+                if (generation != joinGeneration) return
+                if (joinedOnce) {
+                    // Sudah pernah masuk room: ini putus koneksi,
+                    // bukan gagal gabung. UI menyambung ulang.
+                    joined = false
+                    listener.onClosed()
+                } else {
                     listener.onError(Logic.friendlyError(t))
                 }
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 if (generation != joinGeneration) return
-                if (joined) {
+                joined = false
+                if (joinedOnce) {
                     listener.onClosed()
                 } else {
                     listener.onError(Logic.NETWORK_ERROR)
@@ -315,6 +331,7 @@ class Api {
         joinGeneration++
         ws?.close(1000, null)
         ws = null
+        joined = false
         roomToken = ""
         myId = ""
         hostId = ""

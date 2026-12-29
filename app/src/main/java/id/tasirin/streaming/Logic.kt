@@ -54,6 +54,17 @@ object Logic {
     fun chipTextColor(selected: Boolean, focused: Boolean): Int =
         if (selected && !focused) CHIP_TEXT_SELECTED else CHIP_TEXT_NORMAL
 
+    /** 401 server = token room tidak dikenal lagi (mis. server redeploy). */
+    fun isRoomGateError(status: Int): Boolean = status == 401
+
+    /** Sambung ulang otomatis hanya bila pengguna masih di room. */
+    fun shouldAutoRejoin(manualLeave: Boolean, inRoom: Boolean): Boolean =
+        inRoom && !manualLeave
+
+    /** Jeda sambung ulang: 1,2,4,8 lalu mentok 15 detik. */
+    fun rejoinDelayMs(attempt: Int): Long =
+        minOf(1000L shl attempt.coerceIn(0, 4), 15_000L)
+
     fun wsUrl(): String =
         SERVER_BASE.replaceFirst("https://", "wss://") + "/ws"
 
