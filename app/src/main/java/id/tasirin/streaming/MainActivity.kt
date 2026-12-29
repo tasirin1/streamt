@@ -1373,6 +1373,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             return parallelItems(jobs)
         }
 
+        var loadMoreRef: (() -> Unit)? = null
         fun loadFirst() {
             catalogPage = 1
             catalogEnded = false
@@ -1433,7 +1434,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                                     adapter.itemCount, catalogLoading,
                                     catalogEnded,
                                 )
-                            ) loadMore()
+                            ) loadMoreRef?.invoke()
                         }
                     }
                     if (isTv) grid.post { grid.getChildAt(0)?.requestFocus() }
@@ -1496,6 +1497,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
         }
 
+        loadMoreRef = { loadMore() }
         grid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 val lm = recyclerView.layoutManager as? GridLayoutManager
