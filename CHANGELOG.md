@@ -2,6 +2,13 @@
 
 ## [0.1.7] - 2026-12-29
 
+### Added
+
+- Resume posisi per judul+episode (lanjut dari posisi terakhir,
+  hapus riwayat ikut hapus resume), menu pilihan subtitle
+  (bukan siklus CC buta), logo di header katalog. README
+  diperbarui ke keadaan paritas sekarang.
+
 ### Fixed
 
 - Audit privasi/player: pencarian Mode Dewasa tidak disimpan

@@ -445,6 +445,26 @@ object Logic {
         }
     }
 
+    /** Kunci resume per judul+episode di penyimpanan lokal. */
+    fun resumeKey(provider: String, detailPath: String, se: Int, ep: Int): String =
+        "resume:$provider|$detailPath|$se|$ep"
+
+    /** Lanjut posisi hanya bila sudah cukup jauh dari awal. */
+    fun shouldResume(positionSec: Double): Boolean = positionSec > 10.0
+
+    fun formatPosition(positionSec: Double): String {
+        val total = positionSec.toInt().coerceAtLeast(0)
+        val h = total / 3600
+        val m = (total % 3600) / 60
+        val sec = total % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, sec)
+        else "%d:%02d".format(m, sec)
+    }
+
+    /** Pilihan menu subtitle: Mati di atas, lalu bahasa tersedia. */
+    fun subtitleChoices(captions: List<Caption>): List<String> =
+        listOf("Mati") + captions.map { it.lang }
+
     fun backAction(screenKind: String, sheetOpen: Boolean): String = when {
         screenKind == "player" && sheetOpen -> "close-sheet"
         screenKind == "player" -> "exit-player"

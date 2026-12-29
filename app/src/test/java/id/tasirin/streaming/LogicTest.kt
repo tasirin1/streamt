@@ -318,6 +318,26 @@ class LogicTest {
         )
     }
 
+    @Test fun resumeDanMenuSubtitle() {
+        assertEquals(
+            "resume:moviebox|slug|1|2",
+            Logic.resumeKey("moviebox", "slug", 1, 2),
+        )
+        assertFalse(Logic.shouldResume(5.0))
+        assertTrue(Logic.shouldResume(754.0))
+        assertEquals("12:34", Logic.formatPosition(754.0))
+        assertEquals("1:02:03", Logic.formatPosition(3723.0))
+        assertEquals(
+            listOf("Mati", "Bahasa Indonesia", "English"),
+            Logic.subtitleChoices(
+                listOf(
+                    Caption("Bahasa Indonesia", "https://x/id.srt"),
+                    Caption("English", "https://x/en.srt"),
+                ),
+            ),
+        )
+    }
+
     @Test fun subtitleIndonesiaPertama() {
         val caps = Logic.sortCaptions(
             listOf(Caption("English", "https://x/en.srt"), Caption("Bahasa Indonesia", "https://x/id.srt")),

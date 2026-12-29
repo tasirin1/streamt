@@ -123,6 +123,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var nowSources: List<PlaySource> = emptyList()
     private var nowSourceIndex = 0
     private var playerErrorFallbacks = 0
+    private var nowResumeKey = ""
+    private var pendingResumeKey = ""
     private var currentStreamUrl = ""
     private var currentCaptions: List<Caption> = emptyList()
     private var captionIndex = 0 // -1 = mati
@@ -195,6 +197,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     override fun onStop() {
         // Pindah aplikasi: jeda film tanpa menyiarkan pause ke
         // room, dan JANGAN keluar room.
+        saveResumePosition()
         val exo = player
         if (exo != null && exo.isPlaying) {
             wasPlayingBeforeBackground = true
@@ -850,7 +853,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     "Semua riwayat tontonan di perangkat ini dihapus.",
                     "Hapus",
                 ) {
-                    prefs.edit().remove("history").apply()
+                    val editor = prefs.edit().remove("history")
+                    // Hapus riwayat ikut hapus resume, sama website.
+                    for (key in prefs.all.keys) {
+                        if (key.startsWith("resume:")) editor.remove(key)
+                    }
+                    editor.apply()
                     showHistory()
                 }
             }
@@ -1063,6 +1071,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        headerRow.addView(
+            ImageView(this).apply {
+                setImageResource(R.drawable.ic_launcher)
+                contentDescription = "Tasirin Streaming"
+                isFocusable = true
+                isClickable = true
+                setOnClickListener { stopAndHome() }
+            },
+            LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                marginEnd = dp(8)
+            },
+        )
         headerRow.addView(
             text("Tasirin Streaming", 20f, bold = true).apply {
                 maxLines = 1
@@ -1685,7 +1705,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     api.registerSource(source)
                 }
                 val caption = captions.firstOrNull()
+                val resumeKey = Logic.resumeKey(
+                    detail.item.provider, detail.item.detailPath, ep.se, ep.ep,
+                )
+                val savedPos = getSharedPreferences("tasirin", MODE_PRIVATE)
+                    .getFloat(resumeKey, 0f).toDouble()
+                val startPos = if (Logic.shouldResume(savedPos)) savedPos else 0.0
                 main.post {
+                    pendingResumeKey = resumeKey
+                    if (startPos > 0) {
+                        toast("Lanjut dari ${Logic.formatPosition(startPos)}")
+                    }
                     currentCaptions = captions
                     captionIndex = if (captions.isEmpty()) -1 else 0
                     nowQualityLabel = Logic.sourceLabel(source)
@@ -1693,7 +1723,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         api.absolute(streamPath),
                         "${detail.item.title} ${Logic.episodeLabel(ep)}",
                         source.ext,
-                        positionSec = 0.0,
+                        positionSec = startPos,
                         playing = true,
                     )
                     // Siarkan ke room hanya bila host: penonton
@@ -1703,7 +1733,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         JSONObject()
                             .put("url", streamPath)
                             .put("title", "${detail.item.title} ${Logic.episodeLabel(ep)}")
-                            .put("position", 0)
+                            .put("position", startPos)
                             .put("playing", true)
                             .put(
                                 "meta",
@@ -1911,7 +1941,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             )
         }
         val menuSub = smallButton("Subtitle (CC)")
-        menuSub.setOnClickListener { cycleCaption(ext) }
+        menuSub.setOnClickListener { showSubtitleMenu(ext) }
         menuBox.addView(menuSub)
         val menuDanmaku = smallButton(
             "Chat lewat: " + if (danmakuOn) "Nyala" else "Mati",
@@ -1969,7 +1999,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
         val ccBtn = smallButton("CC")
-        ccBtn.setOnClickListener { cycleCaption(ext) }
+        ccBtn.setOnClickListener { showSubtitleMenu(ext) }
         topBar.addView(ccBtn)
         val chatBtn = smallButton("Chat")
         chatBtn.setOnClickListener {
@@ -2016,6 +2046,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         enterFullscreen()
 
         releasePlayer(keepView = true)
+        nowResumeKey = pendingResumeKey
+        pendingResumeKey = ""
         val exo = buildPlayer()
         player = exo
         pv.player = exo
@@ -2099,16 +2131,51 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             .show(WindowInsetsCompat.Type.systemBars())
     }
 
-    private fun cycleCaption(ext: String) {
+    /** Menu pilihan subtitle ala website, bukan siklus CC buta. */
+    private fun showSubtitleMenu(ext: String) {
         if (currentCaptions.isEmpty()) {
             toast("Tidak ada subtitle untuk judul ini.")
             return
         }
-        captionIndex = when {
-            captionIndex < 0 -> 0
-            captionIndex + 1 >= currentCaptions.size -> -1
-            else -> captionIndex + 1
+        val dialog = android.app.Dialog(this)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_modal)
+            setPadding(dp(20), dp(20), dp(20), dp(20))
         }
+        col.addView(text("Subtitle", 18f, bold = true))
+        val choices = Logic.subtitleChoices(currentCaptions)
+        for ((index, label) in choices.withIndex()) {
+            val target = index - 1 // -1 = Mati
+            val btn = button(
+                (if (target == captionIndex) "✓ " else "") + label,
+                accent = target == captionIndex,
+            )
+            btn.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            btn.setOnClickListener {
+                dialog.dismiss()
+                applyCaption(target, ext)
+            }
+            col.addView(
+                btn,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(8) },
+            )
+        }
+        dialog.setContentView(col)
+        dialog.window?.apply {
+            setBackgroundDrawable(
+                android.graphics.drawable.ColorDrawable(Color.TRANSPARENT),
+            )
+            setLayout(dp(320), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        dialog.show()
+    }
+
+    private fun applyCaption(index: Int, ext: String) {
+        captionIndex = index
         val exo = player ?: return
         val pos = exo.currentPosition
         val wasPlaying = exo.isPlaying
@@ -2142,6 +2209,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     }
                 }
                 api.ping()
+                saveResumePosition()
                 main.postDelayed(this, 5000)
             }
         }
@@ -2149,7 +2217,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         main.postDelayed(runnable, 5000)
     }
 
+    private fun saveResumePosition() {
+        val exo = player ?: return
+        if (nowResumeKey.isEmpty()) return
+        val pos = exo.currentPosition / 1000.0
+        if (pos > 0) {
+            getSharedPreferences("tasirin", MODE_PRIVATE).edit()
+                .putFloat(nowResumeKey, pos.toFloat()).apply()
+        }
+    }
+
     private fun releasePlayer(keepView: Boolean = false) {
+        saveResumePosition()
         anchorRunnable?.let { main.removeCallbacks(it) }
         anchorRunnable = null
         player?.release()
@@ -2414,6 +2493,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val exo = player
         if (exo == null || currentStreamUrl != absolute) {
             applyingRemote = true
+            pendingResumeKey = ""
             startPlayer(absolute, title, ext, position, playing)
             main.postDelayed({ applyingRemote = false }, 1500)
         } else {

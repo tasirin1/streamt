@@ -6,34 +6,45 @@ Aplikasi Android **native** (Kotlin, bukan WebView) untuk website
 STB/Android TV D-pad, Android 6 (API 23) ke atas.
 
 Aplikasi memakai alamat asal Koyeb langsung sebagai satu-satunya
-alamat server. Server yang sama dipakai aplikasi dan website: penonton aplikasi
-dan website bisa satu room, sync, dan chat bareng. Sumber putar
-MovieBox di-resolve dari perangkat pengguna (IP Indonesia) lalu
-didaftarkan ke proksi server room, sama seperti browser di website;
-penonton menerima alamat proksi opaque.
+alamat server. Server yang sama dipakai aplikasi dan website:
+penonton aplikasi dan website bisa satu room, sync, dan chat
+bareng. Sumber putar MovieBox di-resolve dari perangkat pengguna
+(IP Indonesia) lalu didaftarkan ke proksi server room, sama
+seperti browser di website; penonton menerima alamat proksi
+opaque.
 
-## Tahap 1 (v0.1.0)
+## Fitur (paritas website)
 
-- Gabung/buat room (nama + kode), token room dari server.
-- Katalog gabungan MovieBox (MVB) + MovieBox Web (MVW), kategori
-  chip, pencarian gabungan, poster tegak (HP 3 kolom, TV 6 kolom
-  fokus D-pad jelas).
+- Gabung/buat room (nama + kode), sesi pulih sesudah pindah
+  aplikasi, sambung ulang otomatis sesudah server redeploy.
+- Katalog gabungan ala mesin pencari MVB/MVW (+ XVD/NX/PNH/R34
+  di Mode Dewasa), chip kategori mengikuti mode dan tersimpan
+  per mode, auto muat halaman berikut, poster tegak 4/baris HP
+  (TV 6 kolom fokus D-pad), thumbnail dewasa lebar direct-play.
+- Pencarian penuh gabungan + riwayat pencarian (pencarian Mode
+  Dewasa tidak disimpan permanen).
 - Detail + episode + sumber semua dub (Dub Indonesia teratas,
-  label hanya dub + resolusi), subtitle Indonesia otomatis.
-- Player ExoPlayer (DASH/HLS/mp4 proksi), kontrol sentuh + D-pad,
-  tombol CC siklus subtitle, chat panel.
-- Room dasar: chat kirim/terima, host putar film penonton ikut,
-  sync play/pause/seek/anchor/stop.
+  Original Audio terakhir, label hanya dub + resolusi, label
+  identik bernomor), menu pilihan subtitle, resume posisi.
+- Player ExoPlayer auto fullscreen landscape (DASH/HLS/mp4
+  proksi), danmaku chat lewat di video, lembar chat/Detail
+  sementara, sumber gagal otomatis mencoba sumber berikutnya.
+- Room: chat kirim/terima, host putar film penonton ikut, sync
+  play/pause/seek/anchor/stop dua arah dengan website.
+- Bar bawah Beranda/Cari/Chat/Riwayat/Anda; Pengaturan lewat
+  Anda (profil, anggota, salin undangan, Mode Dewasa samar
+  bergerbang umur, Keluar room). Header tanpa gear.
+- Riwayat tontonan lokal; hapus riwayat ikut hapus resume.
 
-## Roadmap paritas website
+## Sisa paritas (antre)
 
-Mode Dewasa samar + gerbang umur dan provider dewasa, riwayat
-tontonan + resume + riwayat pencarian, Pengaturan/Anda, fokus
-nonton + intip detail, auto-next episode, pemulihan redeploy
-tanpa refresh, danmaku, cek update APK.
+Auto-next episode dengan hitung mundur, kontrol player gambar
+sendiri ala website, detail mengumpulkan sumber semua provider,
+episode >200 pengelompokan musim, cek update APK.
 
 ## Build
 
-Build penuh lewat GitHub Actions (tanpa SDK lokal): push ke `main`
-menjalankan unit test + `assembleDebug`; tag `vX.Y.Z` merilis
-satu APK debug-signed untuk sideload (pola repo Tasirin TV).
+Build penuh lewat GitHub Actions (tanpa SDK lokal): push ke
+`main` menjalankan unit test + `assembleDebug`; tag `vX.Y.Z`
+merilis satu APK debug-signed untuk sideload (pola repo
+Tasirin TV).
