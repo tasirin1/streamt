@@ -338,6 +338,33 @@ class LogicTest {
         )
     }
 
+    @Test fun kartuDewasaJudulBersihDanRasio169() {
+        // Screenshot pemilik 2026-12-29 20:06 WIB: judul dewasa
+        // mentah nama berkas penuh garis bawah, thumbnail terlalu
+        // tinggi ber bilah hitam.
+        val item = CatalogItem(
+            id = "1", title = "bokep_indo.ngentot_guruku_yang_sedang_kesepian",
+            type = "movie", poster = "", year = "5 min", genre = "",
+            rating = "", detailPath = "x", provider = "xvideos",
+        )
+        assertEquals(
+            "Bokep indo ngentot guruku yang sedang kesepian",
+            Logic.cardTitle(item),
+        )
+        assertEquals(
+            "Cute indonesia muslim woman",
+            Logic.cleanAdultTitle("cute_indonesia_muslim_woman."),
+        )
+        // Judul film normal tidak diubah.
+        assertEquals(
+            "Squid Game",
+            Logic.cardTitle(item.copy(title = "Squid Game", provider = "moviebox")),
+        )
+        // Thumbnail lebar persis 16:9 dari lebar isi kartu.
+        assertEquals(182, Logic.wideThumbHeightDp(324))
+        assertEquals(270, Logic.wideThumbHeightDp(480))
+    }
+
     @Test fun subtitleIndonesiaPertama() {
         val caps = Logic.sortCaptions(
             listOf(Caption("English", "https://x/en.srt"), Caption("Bahasa Indonesia", "https://x/id.srt")),

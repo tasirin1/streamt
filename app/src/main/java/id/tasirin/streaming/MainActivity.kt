@@ -833,7 +833,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         } else {
             for (item in items) {
                 val btn = button(
-                    "${item.title} · ${Logic.providerInitial(item.provider)}" +
+                    "${Logic.cardTitle(item)} · ${Logic.providerInitial(item.provider)}" +
                         if (item.year.isNotEmpty()) " · ${item.year}" else "",
                 )
                 btn.gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -1363,7 +1363,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
             }
-            val poster = ImageView(parent.context).apply {
+            val poster = WideThumbView(parent.context).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setBackgroundColor(Color.rgb(35, 41, 54))
                 layoutParams = LinearLayout.LayoutParams(
@@ -1386,24 +1386,36 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val item = items[position]
-            holder.title.text = item.title
-            holder.meta.text = listOf(
-                item.year,
-                Logic.providerInitial(item.provider),
-                if (item.rating.isNotEmpty()) "★ ${item.rating}" else "",
-            ).filter { it.isNotEmpty() }.joinToString(" · ")
-            // Thumbnail dewasa lebar 16:9, poster film tegak.
+            holder.title.text = Logic.cardTitle(item)
+            // Kartu dewasa: durasi + inisial sumber saja, sama
+            // website. Film: tahun + inisial + rating.
             val wide = Logic.isAdultProvider(item.provider)
+            holder.meta.text = if (wide) {
+                listOf(item.year, Logic.providerInitial(item.provider))
+                    .filter { it.isNotEmpty() }.joinToString(" · ")
+            } else {
+                listOf(
+                    item.year,
+                    Logic.providerInitial(item.provider),
+                    if (item.rating.isNotEmpty()) "★ ${item.rating}" else "",
+                ).filter { it.isNotEmpty() }.joinToString(" · ")
+            }
+            // Thumbnail dewasa lebar persis 16:9 dari lebar kartu
+            // (dulu dikunci 190dp: terlalu tinggi + bilah hitam,
+            // screenshot pemilik 2026-12-29 20:06 WIB), poster
+            // film tegak tetap.
+            (holder.poster as WideThumbView).wide = wide
             holder.poster.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(if (wide) 190 else if (isTv) 210 else 128),
+                if (wide) ViewGroup.LayoutParams.WRAP_CONTENT
+                else dp(if (isTv) 210 else 128),
             )
-            loadPoster(holder.poster, item.poster)
+            loadPoster(holder.poster, item.poster, wide)
             holder.view.setOnClickListener { onClick(item) }
         }
     }
 
-    private fun loadPoster(view: ImageView, poster: String) {
+    private fun loadPoster(view: ImageView, poster: String, wide: Boolean = false) {
         if (poster.isEmpty()) {
             view.setImageDrawable(null)
             return
@@ -1418,7 +1430,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         if (adultMode) headers.addHeader("Cookie", "csweb-adult-mode=1")
         val glideUrl = GlideUrl(url, headers.build())
-        Glide.with(view).load(glideUrl).centerCrop().into(view)
+        if (wide) {
+            // Thumbnail dewasa sumber sering ber bilah hitam
+            // kiri-kanan tertanam; potong tengah 82% lebar dulu
+            // lalu centerCrop 16:9 supaya penuh tanpa bilah.
+            Glide.with(view).load(glideUrl)
+                .transform(
+                    CropCenterWidth(0.82f),
+                    com.bumptech.glide.load.resource.bitmap.CenterCrop(),
+                )
+                .into(view)
+        } else {
+            Glide.with(view).load(glideUrl).centerCrop().into(view)
+        }
     }
 
     // ---------- detail + sumber ----------
@@ -1539,7 +1563,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), 0, 0, 0)
         }
-        info.addView(text(item.title, 24f, bold = true))
+        info.addView(text(Logic.cardTitle(item), 24f, bold = true))
         info.addView(
             text(
                 listOf(item.year, detail.country, item.genre,
@@ -1690,7 +1714,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         recordHistory(detail.item)
         nowAdult = Logic.isAdultItem(detail.item)
         nowDetailText = listOf(
-            detail.item.title,
+            Logic.cardTitle(detail.item),
             listOf(detail.item.year, detail.country, detail.item.genre)
                 .filter { it.isNotEmpty() }.joinToString(" · "),
             detail.description,
@@ -2562,4 +2586,57 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         return super.onKeyDown(keyCode, event)
     }
+}
+
+/**
+ * Poster kartu: mode lebar (thumbnail dewasa) tingginya persis
+ * 16:9 dari lebar nyata kartu, sama website aspect-ratio 16/9.
+ * Mode poster film tinggi tetap dari layoutParams.
+ */
+class WideThumbView(context: Context) : ImageView(context) {
+    var wide: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+            }
+        }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (!wide) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = Logic.wideThumbHeightDp(width)
+        setMeasuredDimension(width, height)
+    }
+}
+
+/** Potong tengah bitmap selebar fraksi tertentu (buang bilah hitam tepi). */
+class CropCenterWidth(private val fraction: Float) :
+    com.bumptech.glide.load.resource.bitmap.BitmapTransformation() {
+    override fun transform(
+        pool: com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool,
+        toTransform: android.graphics.Bitmap,
+        outWidth: Int,
+        outHeight: Int,
+    ): android.graphics.Bitmap {
+        val cropWidth = (toTransform.width * fraction).toInt()
+            .coerceIn(1, toTransform.width)
+        val x = (toTransform.width - cropWidth) / 2
+        if (x == 0) return toTransform
+        return android.graphics.Bitmap.createBitmap(
+            toTransform, x, 0, cropWidth, toTransform.height,
+        )
+    }
+
+    override fun updateDiskCacheKey(messageDigest: java.security.MessageDigest) {
+        messageDigest.update("crop-center-width-$fraction".toByteArray())
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is CropCenterWidth && other.fraction == fraction
+
+    override fun hashCode(): Int = fraction.hashCode()
 }

@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.8] - 2026-12-29
+
+### Fixed
+
+- Kartu dewasa dirapikan sama website (screenshot pemilik
+  "janggal"): thumbnail lebar persis 16:9 dari lebar kartu
+  (dulu dikunci 190dp, terlalu tinggi) dan dipotong tengah
+  supaya bilah hitam kiri-kanan tertanam hilang; judul nama
+  berkas mentah dibersihkan (garis bawah/titik jadi spasi,
+  huruf awal besar) di kartu katalog/pencarian/kategori,
+  riwayat, detail, dan teks player; meta kartu dewasa hanya
+  durasi + inisial sumber; jarak antar kartu konsisten
+  dengan poster film.
+
 ## [0.1.7] - 2026-12-29
 
 ### Added

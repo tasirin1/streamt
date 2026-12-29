@@ -373,6 +373,30 @@ object Logic {
     fun isAdultItem(item: CatalogItem): Boolean =
         item.adult || isAdultProvider(item.provider)
 
+    /**
+     * Judul provider dewasa sering nama berkas mentah penuh
+     * garis bawah/titik (screenshot pemilik 2026-12-29 20:06
+     * WIB "janggal"). Bersihkan jadi kalimat wajar tanpa
+     * mengubah makna: pemisah jadi spasi, huruf awal besar.
+     */
+    fun cleanAdultTitle(title: String): String {
+        val cleaned = title
+            .replace(Regex("[_.]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (cleaned.isEmpty()) return title.trim()
+        return cleaned.replaceFirstChar { it.uppercaseChar() }
+    }
+
+    /** Judul tampil kartu/detail/riwayat; film normal utuh. */
+    fun cardTitle(item: CatalogItem): String =
+        if (isAdultProvider(item.provider)) cleanAdultTitle(item.title)
+        else item.title
+
+    /** Tinggi thumbnail lebar persis 16:9 dari lebar isi kartu. */
+    fun wideThumbHeightDp(cardInnerWidthDp: Int): Int =
+        (cardInnerWidthDp * 9 + 8) / 16
+
     /** Mode efektif hanya sesudah konfirmasi umur sesi ini. */
     fun adultEffective(saved: Boolean, sessionConfirmed: Boolean): Boolean =
         saved && sessionConfirmed
