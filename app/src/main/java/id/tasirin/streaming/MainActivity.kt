@@ -749,7 +749,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             io.execute {
                 val result = fetch(next, adult, q)
                 main.post {
-                    if (!Logic.isCurrentGeneration(generation, searchGeneration)) {
+                    if (!Logic.shouldApplyAsync(
+                            instance, screenInstance,
+                            generation, searchGeneration,
+                        )
+                    ) {
                         return@post
                     }
                     loading = false
@@ -846,7 +850,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 val result = fetch(1, adult, q)
                 val merged = Logic.mergeCatalog(result.pages)
                 main.post {
-                    if (!Logic.isCurrentGeneration(generation, searchGeneration)) {
+                    if (!Logic.shouldApplyAsync(
+                            instance, screenInstance,
+                            generation, searchGeneration,
+                        )
+                    ) {
                         return@post
                     }
                     loading = false
@@ -1532,7 +1540,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 val result = fetchPage(1, section, adult, query)
                 val merged = Logic.mergeCatalog(result.pages)
                 main.post {
-                    if (!Logic.isCurrentGeneration(generation, catalogGeneration)) {
+                    if (!Logic.shouldApplyAsync(
+                            instance, screenInstance,
+                            generation, catalogGeneration,
+                        )
+                    ) {
                         return@post
                     }
                     catalogLoading = false
@@ -1610,7 +1622,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             io.execute {
                 val result = fetchPage(next, section, adult, query)
                 main.post {
-                    if (!Logic.isCurrentGeneration(generation, catalogGeneration)) {
+                    if (!Logic.shouldApplyAsync(
+                            instance, screenInstance,
+                            generation, catalogGeneration,
+                        )
+                    ) {
                         return@post
                     }
                     catalogLoading = false
@@ -1934,6 +1950,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             return
         }
         setStatus("Memuat detail…")
+        val instance = screenInstance
         val generation = ++detailGeneration
         io.execute {
             try {
@@ -1942,7 +1959,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     knownAdult = Logic.isAdultItem(item),
                 )
                 main.post {
-                    if (Logic.isCurrentGeneration(generation, detailGeneration) &&
+                    if (Logic.shouldApplyAsync(
+                            instance, screenInstance,
+                            generation, detailGeneration,
+                        ) &&
                         !(Logic.isAdultItem(detail.item) && !adultMode)
                     ) {
                         showDetail(detail)
@@ -1961,8 +1981,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     scheduleRejoin(immediate = true)
                 }
             } catch (e: Exception) {
-                toast(Logic.friendlyError(e))
-                setStatus(Logic.friendlyError(e))
+                if (instance == screenInstance) {
+                    toast(Logic.friendlyError(e))
+                    setStatus(Logic.friendlyError(e))
+                }
             }
         }
     }
@@ -1974,6 +1996,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             return
         }
         setStatus("Menyiapkan putar…")
+        val instance = screenInstance
         val generation = ++playGeneration
         io.execute {
             try {
@@ -1988,8 +2011,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 )
                 val sorted = Logic.sortSources(sources)
                 main.post {
-                    if (!Logic.isCurrentGeneration(generation, playGeneration) ||
-                        !adultMode
+                    if (!Logic.shouldApplyAsync(
+                            instance, screenInstance,
+                            generation, playGeneration,
+                        ) || !adultMode
                     ) {
                         return@post
                     }
@@ -2016,8 +2041,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     scheduleRejoin(immediate = true)
                 }
             } catch (e: Exception) {
-                toast(Logic.friendlyError(e))
-                setStatus(Logic.friendlyError(e))
+                if (instance == screenInstance) {
+                    toast(Logic.friendlyError(e))
+                    setStatus(Logic.friendlyError(e))
+                }
             }
         }
     }
@@ -2057,6 +2084,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     private fun showDetail(detail: Api.Detail) {
+        ++screenInstance
         screenKind = "detail"
         applyOrientation("detail")
         val item = detail.item
@@ -2316,6 +2344,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     }
 
     private fun loadSources(detail: Api.Detail, ep: Episode, box: LinearLayout) {
+        val instance = screenInstance
         val generation = ++sourcesGeneration
         box.removeAllViews()
         box.addView(ProgressBar(this))
@@ -2382,7 +2411,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             // menyusul tanpa mengosongkan yang sudah tampil.
             val own = fetchSourcesFor(detail, ep)
             main.post {
-                if (Logic.isCurrentGeneration(generation, sourcesGeneration)) {
+                if (Logic.shouldApplyAsync(
+                        instance, screenInstance,
+                        generation, sourcesGeneration,
+                    )
+                ) {
                     render(own.first, own.second, collecting = true)
                 }
             }
@@ -2390,13 +2423,17 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             val mergedSources = Logic.sortSources(own.first + other.first)
             val mergedCaptions = Logic.sortCaptions(own.second + other.second)
             main.post {
-                if (Logic.isCurrentGeneration(generation, sourcesGeneration)) {
+                if (Logic.shouldApplyAsync(
+                        instance, screenInstance,
+                        generation, sourcesGeneration,
+                    )
+                ) {
                     render(mergedSources, mergedCaptions, collecting = false)
                 }
             }
           } catch (e: Api.RoomGateException) {
             main.post {
-                val instance = screenInstance
+                if (instance != screenInstance) return@post
                 pendingAfterRejoin = {
                     if (screenKind == "detail" &&
                         instance == screenInstance
@@ -2429,6 +2466,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             detail.description,
         ).filter { it.isNotEmpty() }.joinToString("\n\n")
         setStatus("Menyiapkan putar…")
+        val instance = screenInstance
         val generation = ++playGeneration
         io.execute {
             try {
@@ -2471,7 +2509,10 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     // Pilihan sumber lama yang selesai belakangan
                     // (atau sesudah Back/stop) tidak menimpa yang
                     // baru dan tidak menghidupkan film lagi.
-                    if (!Logic.isCurrentGeneration(generation, playGeneration) ||
+                    if (!Logic.shouldApplyAsync(
+                            instance, screenInstance,
+                            generation, playGeneration,
+                        ) ||
                         (Logic.isAdultItem(detail.item) && !adultMode)
                     ) {
                         return@post
@@ -2546,12 +2587,14 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 // ulangi pilihan sumber yang sama, bukan toast
                 // "gabung room dulu" jalan buntu.
                 main.post {
-                    if (Logic.isCurrentGeneration(
+                    if (Logic.shouldApplyAsync(
+                            instance, screenInstance,
                             generation, playGeneration,
                         ) && !manualLeave
                     ) {
                         pendingAfterRejoin = {
-                            if (Logic.isCurrentGeneration(
+                            if (Logic.shouldApplyAsync(
+                                    instance, screenInstance,
                                     generation, playGeneration,
                                 ) && !manualLeave
                             ) playSource(detail, ep, source, captions, sources)
@@ -2624,6 +2667,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         nowTitle = title
         currentStreamUrl = url
         resumeClampPending = positionSec > 0
+        ++screenInstance
         screenKind = "player"
         // Film langsung landscape (HP sensorLandscape, TV landscape).
         applyOrientation("player")

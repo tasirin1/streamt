@@ -738,6 +738,18 @@ object Logic {
         generation == current
 
     /**
+     * Hasil async hanya diterapkan ke layar yang memintanya:
+     * detail/sumber/katalog yang selesai sesudah pengguna
+     * pindah layar dulu menimpa status layar baru, bahkan
+     * membuka detail di atas pencarian.
+     */
+    fun shouldApplyAsync(
+        capturedInstance: Int, currentInstance: Int,
+        generation: Int, currentGeneration: Int,
+    ): Boolean = capturedInstance == currentInstance &&
+        generation == currentGeneration
+
+    /**
      * Katalog/pencarian kosong total saat token room mati:
      * sambung ulang lalu ulangi, jangan tampilkan "kosong"
      * diam-diam seperti detail sebelum 0.1.2.

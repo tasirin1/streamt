@@ -687,4 +687,13 @@ class LogicTest {
         )
         assertEquals("Bahasa Indonesia", caps[0].lang)
     }
+
+    @Test fun hasilAsyncLayarLamaTidakMenimpaLayarBaru() {
+        // Layar sama + generasi sama: terapkan.
+        assertTrue(Logic.shouldApplyAsync(3, 3, 7, 7))
+        // Pengguna sudah pindah layar: buang walau generasi sama.
+        assertFalse(Logic.shouldApplyAsync(3, 4, 7, 7))
+        // Muat lebih baru di layar sama: buang yang lama.
+        assertFalse(Logic.shouldApplyAsync(3, 3, 7, 8))
+    }
 }

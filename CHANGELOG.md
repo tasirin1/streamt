@@ -72,6 +72,14 @@
   tombol Layar penuh/Keluar penuh di kontrol player; chat
   emoji di batas 500 tidak terbelah.
 
+- Audit loop putaran 5 (katalog/detail): hasil async layar
+  lama tidak lagi menimpa layar baru — detail yang selesai
+  sesudah pengguna pindah ke pencarian tidak membuka di
+  atasnya, status sumber/katalog/pencarian lama tidak
+  menimpa status layar kini, dan putar yang selesai sesudah
+  Back tidak menghidupkan player (penjaga instance layar +
+  generasi di semua jalur muat).
+
 - Audit loop putaran 4 (verifikasi sudut berbeda): kunci
   tanda tangan stabil tidak pernah masuk run pull_request;
   clamp resume hanya sekali di awal (seek ke akhir film
