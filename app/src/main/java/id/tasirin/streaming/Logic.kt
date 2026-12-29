@@ -312,7 +312,7 @@ object Logic {
     /** Label status katalog menyebut semua sumber gabungan. */
     fun catalogStatusLabel(count: Int, adultMode: Boolean): String =
         if (adultMode) {
-            "$count judul · MVB/MVW/XVD/NX/PNH/R34 · Mode Dewasa"
+            "$count judul · MVB/XVD/NX/PNH/R34 · Mode Dewasa"
         } else {
             "$count judul · MVB/MVW"
         }
@@ -485,6 +485,76 @@ object Logic {
      */
     fun headerActions(): List<String> = listOf("cari")
 
+    // Top bar + chip ringkas ala website mobile (perintah
+    // pemilik 2026-12-29 20:22 WIB: "kecilin kategori nya dan
+    // kecilin top bar"): logo/judul/ikon cari lebih kecil, info
+    // room satu baris kecil, pill kategori pendek. Sentuh dan
+    // fokus D-pad tetap jelas (chip 36dp, ikon 40dp).
+    const val HEADER_LOGO_DP = 26
+    const val HEADER_TITLE_SP = 17f
+    const val HEADER_ICON_DP = 40
+    const val HEADER_ROOM_SP = 12.5f
+    const val CHIP_HEIGHT_DP = 36
+    const val CHIP_TEXT_SP = 13.5f
+
+    /**
+     * Episode panjang digrup per 50 supaya episode di atas 200
+     * tetap terjangkau (dulu chip dipotong take(200), episode
+     * 201+ tidak bisa dipilih sama sekali). Label grup dari
+     * nomor episode pertama-terakhir grup itu.
+     */
+    fun episodeGroups(
+        episodes: List<Episode>, groupSize: Int = 50,
+    ): List<Pair<String, List<Episode>>> =
+        episodes.chunked(groupSize.coerceAtLeast(1)).map { group ->
+            val first = group.first()
+            val last = group.last()
+            val label = if (first.se > 0 && first.se == last.se) {
+                "S${first.se} E${first.ep}–${last.ep}"
+            } else {
+                "E${first.ep}–${last.ep}"
+            }
+            label to group
+        }
+
+    /** Episode berikutnya sesudah yang sedang diputar (auto-next). */
+    fun nextEpisode(
+        episodes: List<Episode>, current: Episode,
+    ): Episode? {
+        val sorted = episodes.sortedWith(
+            compareBy<Episode> { it.se }.thenBy { it.ep },
+        )
+        val idx = sorted.indexOfFirst {
+            it.se == current.se && it.ep == current.ep
+        }
+        return if (idx < 0) null else sorted.getOrNull(idx + 1)
+    }
+
+    /** Kunci judul untuk mencocokkan judul sama antar-provider. */
+    fun titleKey(title: String): String = title.trim().lowercase()
+        .replace(Regex("[^a-z0-9]+"), " ").trim()
+
+    /**
+     * Judul sama antar-provider hanya bila kunci judul persis
+     * sama dan tahun tidak bertentangan: sumber provider lain
+     * tidak boleh nyasar ke film berbeda yang mirip judulnya.
+     */
+    fun sameTitle(
+        titleA: String, yearA: String, titleB: String, yearB: String,
+    ): Boolean {
+        val key = titleKey(titleA)
+        if (key.length < 2 || key != titleKey(titleB)) return false
+        val ya = yearA.trim().take(4)
+        val yb = yearB.trim().take(4)
+        return ya.isEmpty() || yb.isEmpty() || ya == yb
+    }
+
+    /** Sumber tampil maks 60 (dulu 30, dub/resolusi bawah hilang). */
+    const val MAX_SOURCES_SHOWN = 60
+
+    /** Pesan chat dipotong 500 karakter sebelum dikirim. */
+    fun cleanChatInput(text: String): String = text.trim().take(500)
+
     /** Hasil muat lama tidak boleh menimpa muat yang lebih baru. */
     fun isCurrentGeneration(generation: Int, current: Int): Boolean =
         generation == current
@@ -537,8 +607,15 @@ object Logic {
     fun resumeKey(provider: String, detailPath: String, se: Int, ep: Int): String =
         "resume:$provider|$detailPath|$se|$ep"
 
-    /** Lanjut posisi hanya bila sudah cukup jauh dari awal. */
-    fun shouldResume(positionSec: Double): Boolean = positionSec > 10.0
+    /**
+     * Lanjut posisi hanya bila sudah cukup jauh dari awal dan
+     * belum mepet akhir: resume di detik terakhir membuat film
+     * langsung selesai begitu diputar ulang.
+     */
+    fun shouldResume(
+        positionSec: Double, durationSec: Double = 0.0,
+    ): Boolean = positionSec > 10.0 &&
+        (durationSec <= 0.0 || positionSec < durationSec - 15.0)
 
     fun formatPosition(positionSec: Double): String {
         val total = positionSec.toInt().coerceAtLeast(0)
@@ -554,7 +631,9 @@ object Logic {
         listOf("Mati") + captions.map { it.lang }
 
     fun backAction(screenKind: String, sheetOpen: Boolean): String = when {
-        screenKind == "player" && sheetOpen -> "close-sheet"
+        // Panel chat terbuka di layar mana pun: Back menutup
+        // panel dulu, bukan keluar aplikasi dari katalog.
+        sheetOpen -> "close-sheet"
         screenKind == "player" -> "exit-player"
         screenKind in setOf("detail", "search", "history", "settings") ->
             "catalog"

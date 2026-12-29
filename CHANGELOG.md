@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.1.9] - 2026-12-29
+
+### Changed
+
+- Top bar dan chip kategori dikecilkan ala website mobile
+  (perintah pemilik sesudah screenshot Mode Dewasa bekerja):
+  logo 26dp, judul 17sp, ikon cari lingkaran 40dp, info room
+  satu baris 12,5sp, pill kategori 36dp font 13,5sp. Poster
+  naik, chip terpotong tepi kanan tetap bisa digeser, fokus
+  D-pad tetap merah jelas.
+
+### Added
+
+- Detail mengumpulkan sumber semua provider sama website:
+  sumber provider sendiri tampil dulu, provider lain menyusul
+  hanya untuk judul sama persis + tahun tidak bertentangan.
+  Sumber tampil maks 60 (dulu 30).
+- Episode panjang digrup per 50 (episode di atas 200 dulu
+  terpotong dan tidak terjangkau), auto-next episode hitung
+  mundur 10 detik dengan tombol Putar sekarang/Batal (host;
+  penonton ikut sync host).
+
+### Fixed
+
+- Audit: katalog/pencarian dewasa tidak lagi mengambil jalur
+  perangkat yang sama dua kali berlabel MVB+MVW (identik lalu
+  ter-dedupe); register-source dewasa membawa flag dewasa;
+  provider asal sumber perangkat tercatat benar; subtitle
+  film lama tidak menempel di film host berikutnya; fallback
+  error penonton tidak memutar detail lama; sambung ulang
+  tidak menyeret yang sedang jelajah katalog masuk film;
+  Back menutup panel chat katalog dulu; riwayat judul dewasa
+  lebar direct-play seperti katalog; resume dibersihkan saat
+  film selesai dan tidak disimpan mepet akhir; pesan chat
+  dipotong 500 karakter; auto-muat katalog tidak mengacak
+  scroll/fokus D-pad.
+
 ## [0.1.8] - 2026-12-29
 
 ### Fixed

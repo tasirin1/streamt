@@ -382,6 +382,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         se: Int,
         ep: Int,
         adult: Boolean = false,
+        provider: String = "moviebox",
     ): Pair<List<PlaySource>, List<Caption>> {
         ensureToken(adult)
         val wanted = dubs.ifEmpty {
@@ -397,7 +398,12 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                 lower.contains("macdn.aoneroom.com/other/")
             ) return
             val ext = lower.substringBefore("?").substringAfterLast(".", "")
-            val source = PlaySource(url, label, quality, codec, ext, "browser", signCookie)
+            // Provider asal ikut tercatat: register-source dan
+            // label meta sync tidak selalu moviebox.
+            val source = PlaySource(
+                url, label, quality, codec, ext, "browser",
+                signCookie, provider,
+            )
             if (out.none {
                     it.url == source.url && it.quality == source.quality &&
                         it.label == source.label

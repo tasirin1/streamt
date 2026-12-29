@@ -404,6 +404,44 @@ class LogicTest {
         assertEquals(null, Logic.adultKeyword("adult:9"))
     }
 
+    @Test fun topBarDanChipRingkas() {
+        // Perintah pemilik 2026-12-29 20:22 WIB.
+        assertTrue(Logic.HEADER_LOGO_DP <= 28)
+        assertTrue(Logic.HEADER_TITLE_SP <= 18f)
+        assertTrue(Logic.HEADER_ICON_DP <= 42)
+        assertTrue(Logic.CHIP_HEIGHT_DP in 34..38)
+        assertTrue(Logic.CHIP_TEXT_SP <= 14f)
+    }
+
+    @Test fun episodeDiAtas200TetapTerjangkau() {
+        val eps = (1..230).map { Episode(1, it, "E$it") }
+        val groups = Logic.episodeGroups(eps)
+        assertEquals(5, groups.size)
+        assertEquals("S1 E201–230", groups.last().first)
+        assertEquals(230, groups.last().second.last().ep)
+        assertEquals(230, groups.sumOf { it.second.size })
+        // Auto-next: episode berikut, terakhir tidak ada.
+        assertEquals(2, Logic.nextEpisode(eps, Episode(1, 1, ""))?.ep)
+        assertEquals(null, Logic.nextEpisode(eps, Episode(1, 230, "")))
+        assertEquals(null, Logic.nextEpisode(eps, Episode(9, 9, "")))
+    }
+
+    @Test fun sumberProviderLainHanyaJudulSamaPersis() {
+        assertTrue(Logic.sameTitle("Squid Game", "2024", "squid  game!", "2024"))
+        assertTrue(Logic.sameTitle("Squid Game", "", "Squid Game", "2024"))
+        assertFalse(Logic.sameTitle("Squid Game", "2024", "Squid Game 2", "2024"))
+        assertFalse(Logic.sameTitle("Squid Game", "2021", "Squid Game", "2024"))
+        assertEquals(60, Logic.MAX_SOURCES_SHOWN)
+    }
+
+    @Test fun resumeTidakMepetAkhirDanBackTutupPanel() {
+        assertTrue(Logic.shouldResume(754.0, 3600.0))
+        assertFalse(Logic.shouldResume(3595.0, 3600.0))
+        assertFalse(Logic.shouldResume(5.0, 3600.0))
+        assertEquals("close-sheet", Logic.backAction("catalog", true))
+        assertEquals(500, Logic.cleanChatInput("x".repeat(600)).length)
+    }
+
     @Test fun subtitleIndonesiaPertama() {
         val caps = Logic.sortCaptions(
             listOf(Caption("English", "https://x/en.srt"), Caption("Bahasa Indonesia", "https://x/id.srt")),

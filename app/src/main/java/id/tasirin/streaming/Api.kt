@@ -213,7 +213,10 @@ class Api {
             .put("provider", source.provider)
             .toString()
             .toRequestBody("application/json".toMediaType())
-        val req = request("/api/movie/register-source").post(body).build()
+        // Sumber dewasa didaftarkan dengan flag dewasa juga,
+        // sama tiga lapis gerbang server.
+        val req = request(adultQuery("/api/movie/register-source"))
+            .post(body).build()
         val o = http.newCall(req).execute().use { readJson(it) }
         return o.optString("url")
     }

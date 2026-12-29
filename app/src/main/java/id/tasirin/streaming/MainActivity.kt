@@ -101,6 +101,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var detailGeneration = 0
     private var membersView: TextView? = null
     private var anchorRunnable: Runnable? = null
+    private var autoNextRunnable: Runnable? = null
+    private var autoNextBox: View? = null
+    private var autoNextText: TextView? = null
 
     // Keadaan putar
     private var player: ExoPlayer? = null
@@ -280,9 +283,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         setPadding(dp(10), dp(4), dp(10), dp(4))
     }
 
-    /** Chip pilihan: terpilih latar putih teks gelap, fokus merah teks terang. */
+    /**
+     * Chip pilihan ringkas ala website mobile: pill pendek
+     * 36dp, font 13,5sp; terpilih latar putih teks gelap,
+     * fokus D-pad merah teks terang.
+     */
     private fun chip(label: String, selected: Boolean = false): Button =
         button(label).apply {
+            textSize = Logic.CHIP_TEXT_SP
+            minHeight = dp(Logic.CHIP_HEIGHT_DP)
+            minimumHeight = dp(Logic.CHIP_HEIGHT_DP)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
             setTextColor(
                 ColorStateList(
                     arrayOf(
@@ -304,7 +315,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { marginEnd = dp(8) }
+        ).apply { marginEnd = dp(6) }
 
     private fun input(hintText: String, value: String = ""): EditText =
         EditText(this).apply {
@@ -602,11 +613,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         fun fetch(pg: Int): List<List<CatalogItem>> {
             val jobs = ArrayList<() -> List<CatalogItem>>()
-            for (provider in listOf("moviebox", "moviebox-web")) {
+            // Pencarian dewasa MovieBox dari perangkat cukup
+            // sekali (MVB): jalur MVW identik persis dan hanya
+            // ter-dedupe, membuang waktu muat dua kali lipat.
+            val filmProviders = if (adultMode) {
+                listOf("moviebox")
+            } else {
+                listOf("moviebox", "moviebox-web")
+            }
+            for (provider in filmProviders) {
                 jobs.add {
                     runCatching {
-                        // Pencarian dewasa MovieBox dari perangkat,
-                        // sama website; normal dari server.
                         if (adultMode) mobile.adultSearch(query, pg, provider)
                         else api.search(provider, query, pg)
                     }.getOrDefault(emptyList())
@@ -705,19 +722,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /**
      * Tombol ikon buatan sendiri (vektor garis), ramah D-pad.
-     * Lingkaran header cari 48x48dp, ikon 24dp
-     * di tengah (padding 12dp semua sisi).
+     * Lingkaran header cari ringkas 40x40dp, ikon 24dp
+     * di tengah (padding 8dp semua sisi).
      */
     private fun iconButton(iconRes: Int, label: String): Button =
         button("").apply {
             contentDescription = label
             setCompoundDrawablesWithIntrinsicBounds(iconRes, 0, 0, 0)
-            minWidth = dp(48)
-            minimumWidth = dp(48)
-            minHeight = dp(48)
-            minimumHeight = dp(48)
+            minWidth = dp(Logic.HEADER_ICON_DP)
+            minimumWidth = dp(Logic.HEADER_ICON_DP)
+            minHeight = dp(Logic.HEADER_ICON_DP)
+            minimumHeight = dp(Logic.HEADER_ICON_DP)
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
         }
 
     private fun leaveRoomManual() {
@@ -855,7 +872,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         if (item.year.isNotEmpty()) " · ${item.year}" else "",
                 )
                 btn.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                btn.setOnClickListener { openDetail(item) }
+                btn.setOnClickListener {
+                    if (Logic.isAdultProvider(item.provider)) directPlay(item)
+                    else openDetail(item)
+                }
                 col.addView(
                     btn,
                     LinearLayout.LayoutParams(
@@ -1079,11 +1099,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             adultMode,
         )
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        // Dua baris: judul + tombol utuh, info room di bawahnya.
-        // Satu baris mendorong tombol kanan keluar layar HP 360dp.
+        // Top bar ringkas ala website mobile: logo+judul kecil,
+        // ikon cari 40dp, info room satu baris kecil di bawahnya
+        // supaya poster naik (perintah pemilik 20:22 WIB).
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(4))
+            setPadding(dp(16), dp(8), dp(16), dp(2))
         }
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1097,12 +1118,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 isClickable = true
                 setOnClickListener { stopAndHome() }
             },
-            LinearLayout.LayoutParams(dp(34), dp(34)).apply {
-                marginEnd = dp(8)
+            LinearLayout.LayoutParams(
+                dp(Logic.HEADER_LOGO_DP), dp(Logic.HEADER_LOGO_DP),
+            ).apply {
+                marginEnd = dp(7)
             },
         )
         headerRow.addView(
-            text("Tasirin Streaming", 20f, bold = true).apply {
+            text("Tasirin Streaming", Logic.HEADER_TITLE_SP, bold = true).apply {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 isFocusable = true
@@ -1121,8 +1144,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val membersText = text(
             if (members.isEmpty()) "Room $roomCode"
             else "Room $roomCode · ${members.size} orang",
-            14f, Color.rgb(154, 163, 178),
-        ).apply { setPadding(0, dp(2), 0, 0) }
+            Logic.HEADER_ROOM_SP, Color.rgb(154, 163, 178),
+        ).apply { setPadding(0, dp(1), 0, 0) }
         membersView = membersText
         header.addView(membersText)
         col.addView(header)
@@ -1136,12 +1159,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
             addView(chipsRow)
-            setPadding(dp(16), dp(4), dp(16), dp(4))
+            setPadding(dp(16), dp(3), dp(16), dp(3))
         }
         col.addView(chipsScroll)
 
-        val status = text("Memuat katalog…", 14f, Color.rgb(154, 163, 178)).apply {
-            setPadding(dp(16), dp(4), dp(16), dp(4))
+        val status = text("Memuat katalog…", 13f, Color.rgb(154, 163, 178)).apply {
+            setPadding(dp(16), dp(2), dp(16), dp(2))
         }
         statusView = status
         col.addView(status)
@@ -1183,7 +1206,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 // tabId=9 / pencarian dewasa), BUKAN film normal
                 // server; thumbnail provider dewasa dari server.
                 val keyword = Logic.adultKeyword(currentSection)
-                for (provider in listOf("moviebox", "moviebox-web")) {
+                // Sekali saja dari perangkat (MVB): katalog MVW
+                // dewasa jalur identik, dulu ter-fetch dobel lalu
+                // ter-dedupe judul sama.
+                for (provider in listOf("moviebox")) {
                     jobs.add {
                         runCatching {
                             if (keyword == null) {
@@ -1391,8 +1417,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         private var items: List<CatalogItem> = emptyList()
 
         fun submit(list: List<CatalogItem>) {
+            // Halaman berikut yang menempel di belakang cukup
+            // diberitahu sebagai sisipan: scroll dan fokus
+            // D-pad tidak loncat seperti notifyDataSetChanged.
+            val old = items
+            val appended = list.size > old.size &&
+                old.indices.all { old[it] == list[it] }
             items = list
-            notifyDataSetChanged()
+            if (appended) {
+                notifyItemRangeInserted(old.size, list.size - old.size)
+            } else {
+                notifyDataSetChanged()
+            }
         }
 
         fun currentItems(): List<CatalogItem> = items
@@ -1659,20 +1695,53 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val epRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val epScroll = HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
+                clipToPadding = false
                 addView(epRow)
             }
-            col.addView(epScroll)
-            val epChips = ArrayList<Button>()
-            for (ep in episodes.take(200)) {
-                val chip = chip(Logic.episodeLabel(ep), selected = ep == selected)
-                chip.setOnClickListener {
-                    selected = ep
-                    epChips.forEach { it.isSelected = it == chip }
-                    loadSources(detail, ep, sourcesBox)
+            // Episode panjang digrup per 50: dulu chip dipotong
+            // 200 sehingga episode 201+ tidak terjangkau.
+            fun renderEpisodes(list: List<Episode>) {
+                epRow.removeAllViews()
+                val epChips = ArrayList<Button>()
+                for (ep in list) {
+                    val chip = chip(
+                        Logic.episodeLabel(ep), selected = ep == selected,
+                    )
+                    chip.setOnClickListener {
+                        selected = ep
+                        epChips.forEach { it.isSelected = it == chip }
+                        loadSources(detail, ep, sourcesBox)
+                    }
+                    epChips.add(chip)
+                    epRow.addView(chip, chipParams())
                 }
-                epChips.add(chip)
-                epRow.addView(chip, chipParams())
+                epScroll.scrollTo(0, 0)
             }
+            val groups = Logic.episodeGroups(episodes)
+            if (groups.size > 1) {
+                val groupRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                val groupScroll = HorizontalScrollView(this).apply {
+                    isHorizontalScrollBarEnabled = false
+                    clipToPadding = false
+                    addView(groupRow)
+                    setPadding(0, 0, 0, dp(6))
+                }
+                col.addView(groupScroll)
+                val groupChips = ArrayList<Button>()
+                for ((label, group) in groups) {
+                    val gChip = chip(label, selected = group == groups[0].second)
+                    gChip.setOnClickListener {
+                        groupChips.forEach { it.isSelected = it == gChip }
+                        renderEpisodes(group)
+                    }
+                    groupChips.add(gChip)
+                    groupRow.addView(gChip, chipParams())
+                }
+            }
+            col.addView(epScroll)
+            renderEpisodes(groups.first().second)
         }
         col.addView(status)
         col.addView(text("Sumber putar", 16f, bold = true))
@@ -1692,70 +1761,154 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         back.requestFocus()
     }
 
+    /** Sumber satu detail: perangkat dulu, server pelengkap. */
+    private fun fetchSourcesFor(
+        detail: Api.Detail, ep: Episode,
+    ): Pair<List<PlaySource>, List<Caption>> {
+        val fromDevice = if (Logic.isAdultProvider(detail.item.provider)) {
+            emptyList<PlaySource>() to emptyList()
+        } else runCatching {
+            mobile.sources(
+                detail.item.id, detail.dubs, ep.se, ep.ep,
+                adult = Logic.isAdultItem(detail.item),
+                provider = detail.item.provider,
+            )
+        }.getOrDefault(emptyList<PlaySource>() to emptyList())
+        var sources = fromDevice.first
+        var captions = fromDevice.second
+        if (sources.none { it.ext == "mpd" || it.ext == "m3u8" }) {
+            val fromServer = runCatching {
+                api.serverSources(
+                    detail.item.provider, detail.item.id,
+                    detail.item.detailPath, ep.se, ep.ep,
+                )
+            }.getOrDefault(emptyList<PlaySource>() to emptyList())
+            sources = Logic.sortSources(sources + fromServer.first)
+            captions = Logic.sortCaptions(captions + fromServer.second)
+        }
+        return sources to captions
+    }
+
+    /**
+     * Sumber judul sama dari provider lain, sama website:
+     * detail mengumpulkan sumber semua provider. Hanya judul
+     * sama persis + tahun tidak bertentangan yang diambil,
+     * supaya sumber tidak nyasar ke film mirip.
+     */
+    private fun fetchOtherProviderSources(
+        detail: Api.Detail, ep: Episode,
+    ): Pair<List<PlaySource>, List<Caption>> {
+        val own = detail.item.provider
+        val providers = if (adultMode) {
+            listOf("moviebox", "moviebox-web") + Logic.ADULT_PROVIDERS
+        } else {
+            listOf("moviebox", "moviebox-web")
+        }.filter { it != own }
+        val jobs = providers.map { provider ->
+            {
+                runCatching {
+                    val results = if (adultMode &&
+                        (provider == "moviebox" || provider == "moviebox-web")
+                    ) {
+                        // Jalur perangkat MVB/MVW dewasa identik:
+                        // cukup moviebox, moviebox-web dilewati.
+                        if (provider == "moviebox-web") {
+                            emptyList()
+                        } else {
+                            mobile.adultSearch(detail.item.title, 1, provider)
+                        }
+                    } else {
+                        api.search(provider, detail.item.title, 1)
+                    }
+                    val match = results.firstOrNull {
+                        Logic.sameTitle(
+                            detail.item.title, detail.item.year,
+                            it.title, it.year,
+                        )
+                    } ?: return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
+                    val other = api.detail(provider, match.detailPath)
+                    val otherEp = other.episodes.firstOrNull {
+                        it.se == ep.se && it.ep == ep.ep
+                    } ?: if (ep.se == 0 && ep.ep == 0) {
+                        other.episodes.firstOrNull() ?: ep
+                    } else {
+return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
+                    }
+                    fetchSourcesFor(other, otherEp)
+                }.getOrDefault(emptyList<PlaySource>() to emptyList())
+            }
+        }
+        val all = jobs.map { job -> io.submit<Pair<List<PlaySource>, List<Caption>>> { job() } }
+            .map { f -> runCatching { f.get() }.getOrDefault(emptyList<PlaySource>() to emptyList()) }
+        return Logic.sortSources(all.flatMap { it.first }) to
+            Logic.sortCaptions(all.flatMap { it.second })
+    }
+
     private fun loadSources(detail: Api.Detail, ep: Episode, box: LinearLayout) {
         val generation = ++sourcesGeneration
         box.removeAllViews()
-        val loading = ProgressBar(this)
-        box.addView(loading)
+        box.addView(ProgressBar(this))
         setStatus("Mencari sumber ${Logic.episodeLabel(ep)}…")
-        io.execute {
-            val fromDevice = if (Logic.isAdultProvider(detail.item.provider)) {
-                emptyList<PlaySource>() to emptyList()
-            } else runCatching {
-                mobile.sources(
-                    detail.item.id, detail.dubs, ep.se, ep.ep,
-                    adult = Logic.isAdultItem(detail.item),
-                )
-            }.getOrDefault(emptyList<PlaySource>() to emptyList())
-            var sources = fromDevice.first
-            var captions = fromDevice.second
-            if (sources.none { it.ext == "mpd" || it.ext == "m3u8" }) {
-                val fromServer = runCatching {
-                    api.serverSources(
-                        detail.item.provider, detail.item.id,
-                        detail.item.detailPath, ep.se, ep.ep,
-                    )
-                }.getOrDefault(emptyList<PlaySource>() to emptyList())
-                sources = Logic.sortSources(sources + fromServer.first)
-                captions = Logic.sortCaptions(captions + fromServer.second)
-            }
-            val finalSources = sources
-            val finalCaptions = captions
-            main.post {
-                if (!Logic.isCurrentGeneration(generation, sourcesGeneration)) {
-                    return@post
-                }
-                box.removeAllViews()
-                if (finalSources.isEmpty()) {
-                    setStatus("Sumber kosong untuk episode ini. Coba episode lain.")
-                    return@post
-                }
+
+        fun render(
+            sources: List<PlaySource>, captions: List<Caption>,
+            collecting: Boolean,
+        ) {
+            box.removeAllViews()
+            if (sources.isEmpty()) {
                 setStatus(
-                    "${finalSources.size} sumber" +
-                        if (finalCaptions.isNotEmpty()) {
-                            " · subtitle ${finalCaptions.first().lang}"
-                        } else "",
+                    if (collecting) "Mencari sumber provider lain…"
+                    else "Sumber kosong untuk episode ini. Coba episode lain.",
                 )
-                var first: Button? = null
-                val shown = finalSources.take(30)
-                val labels = Logic.sourceButtonLabels(shown)
-                for ((index, source) in shown.withIndex()) {
-                    val btn = button(labels[index])
-                    btn.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    btn.setOnClickListener {
-                        playerErrorFallbacks = 0
-                        playSource(detail, ep, source, finalCaptions, shown)
-                    }
-                    box.addView(
-                        btn,
-                        LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ).apply { topMargin = dp(6) },
-                    )
-                    if (first == null) first = btn
+                if (collecting) box.addView(ProgressBar(this))
+                return
+            }
+            setStatus(
+                "${sources.size} sumber" +
+                    (if (captions.isNotEmpty()) {
+                        " · subtitle ${captions.first().lang}"
+                    } else "") +
+                    if (collecting) " · mengumpulkan provider lain…" else "",
+            )
+            var first: Button? = null
+            val shown = sources.take(Logic.MAX_SOURCES_SHOWN)
+            val labels = Logic.sourceButtonLabels(shown)
+            for ((index, source) in shown.withIndex()) {
+                val btn = button(labels[index])
+                btn.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                btn.setOnClickListener {
+                    playerErrorFallbacks = 0
+                    playSource(detail, ep, source, captions, shown)
                 }
-                if (isTv) first?.requestFocus()
+                box.addView(
+                    btn,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ).apply { topMargin = dp(6) },
+                )
+                if (first == null) first = btn
+            }
+            if (isTv) first?.requestFocus()
+        }
+
+        io.execute {
+            // Fase 1: sumber provider sendiri tampil dulu
+            // (parsial cepat ala website), fase 2 provider lain
+            // menyusul tanpa mengosongkan yang sudah tampil.
+            val own = fetchSourcesFor(detail, ep)
+            main.post {
+                if (Logic.isCurrentGeneration(generation, sourcesGeneration)) {
+                    render(own.first, own.second, collecting = true)
+                }
+            }
+            val other = fetchOtherProviderSources(detail, ep)
+            val mergedSources = Logic.sortSources(own.first + other.first)
+            val mergedCaptions = Logic.sortCaptions(own.second + other.second)
+            main.post {
+                if (Logic.isCurrentGeneration(generation, sourcesGeneration)) {
+                    render(mergedSources, mergedCaptions, collecting = false)
+                }
             }
         }
     }
@@ -1962,7 +2115,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val chatInput = input("Tulis pesan…")
         val chatSend = smallButton("Kirim")
         fun doSendChat() {
-            val msg = chatInput.text.toString().trim()
+            val msg = Logic.cleanChatInput(chatInput.text.toString())
             if (msg.isNotEmpty()) {
                 if (!api.joined) {
                     toast("Koneksi room putus, menyambung lagi…")
@@ -2050,6 +2203,43 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.END or Gravity.TOP,
             ).apply { topMargin = dp(52); marginEnd = dp(12) },
+        )
+        // Kotak episode berikut: hitung mundur 10 detik ala
+        // website, bisa dibatalkan atau langsung diputar.
+        val nextBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.argb(235, 26, 30, 38))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            visibility = View.GONE
+        }
+        autoNextBox = nextBox
+        val nextText = text("", 15f, bold = true)
+        autoNextText = nextText
+        nextBox.addView(nextText)
+        val nextRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        val nextNow = smallButton("Putar sekarang")
+        nextNow.setOnClickListener { playNextEpisodeNow() }
+        nextRow.addView(nextNow)
+        val nextCancel = smallButton("Batal")
+        nextCancel.setOnClickListener { cancelAutoNext() }
+        nextRow.addView(
+            nextCancel,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { marginStart = dp(8) },
+        )
+        nextBox.addView(nextRow)
+        frame.addView(
+            nextBox,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.END or Gravity.BOTTOM,
+            ).apply { marginEnd = dp(16); bottomMargin = dp(64) },
         )
         // Bar kontrol atas kecil: kembali, judul, CC, Chat,
         // Detail, gear. Muncul/sembunyi mengikuti kontrol player.
@@ -2164,6 +2354,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
             }
 
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    // Film selesai: resume dibersihkan supaya
+                    // putar ulang mulai dari awal, bukan mepet akhir.
+                    if (nowResumeKey.isNotEmpty()) {
+                        getSharedPreferences("tasirin", MODE_PRIVATE)
+                            .edit().remove(nowResumeKey).apply()
+                    }
+                    maybeAutoNext()
+                }
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 val detail = nowDetail
                 val ep = nowEpisode
@@ -2271,6 +2473,60 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         )
     }
 
+    /** Episode berikut otomatis 10 detik (host saja; penonton ikut sync). */
+    private fun maybeAutoNext() {
+        val detail = nowDetail ?: return
+        val ep = nowEpisode ?: return
+        if (!api.isHost) return
+        val next = Logic.nextEpisode(detail.episodes, ep) ?: return
+        cancelAutoNext()
+        var remaining = 10
+        autoNextBox?.visibility = View.VISIBLE
+        val runnable = object : Runnable {
+            override fun run() {
+                if (remaining <= 0) {
+                    playNextEpisodeNow()
+                    return
+                }
+                autoNextText?.text =
+                    "Episode berikut ${Logic.episodeLabel(next)} dalam $remaining detik"
+                remaining--
+                main.postDelayed(this, 1000)
+            }
+        }
+        autoNextRunnable = runnable
+        main.post(runnable)
+    }
+
+    private fun cancelAutoNext() {
+        autoNextRunnable?.let { main.removeCallbacks(it) }
+        autoNextRunnable = null
+        autoNextBox?.visibility = View.GONE
+    }
+
+    private fun playNextEpisodeNow() {
+        val detail = nowDetail ?: return
+        val ep = nowEpisode ?: return
+        val next = Logic.nextEpisode(detail.episodes, ep) ?: return
+        cancelAutoNext()
+        toast("Memuat ${Logic.episodeLabel(next)}…")
+        io.execute {
+            val own = fetchSourcesFor(detail, next)
+            val sources = if (own.first.isNotEmpty()) own
+            else fetchOtherProviderSources(detail, next)
+            val sorted = Logic.sortSources(sources.first)
+            main.post {
+                val first = sorted.firstOrNull()
+                if (first == null) {
+                    toast("Sumber episode berikut kosong.")
+                } else {
+                    playerErrorFallbacks = 0
+                    playSource(detail, next, first, sources.second, sorted)
+                }
+            }
+        }
+    }
+
     private fun scheduleAnchor() {
         // Satu loop saja: startPlayer berulang sebelumnya
         // menumpuk runnable anchor/ping selamanya.
@@ -2304,13 +2560,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val exo = player ?: return
         if (nowResumeKey.isEmpty()) return
         val pos = exo.currentPosition / 1000.0
-        if (pos > 0) {
+        val dur = exo.duration / 1000.0
+        if (pos > 0 && (dur <= 0 || pos < dur - 15)) {
             getSharedPreferences("tasirin", MODE_PRIVATE).edit()
                 .putFloat(nowResumeKey, pos.toFloat()).apply()
         }
     }
 
     private fun releasePlayer(keepView: Boolean = false) {
+        cancelAutoNext()
         saveResumePosition()
         anchorRunnable?.let { main.removeCallbacks(it) }
         anchorRunnable = null
@@ -2348,7 +2606,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val inputBox = input("Tulis pesan…")
         val send = button("Kirim", accent = true)
         fun doSend() {
-            val msg = inputBox.text.toString().trim()
+            val msg = Logic.cleanChatInput(inputBox.text.toString())
             if (msg.isNotEmpty()) {
                 if (!api.joined) {
                     toast("Koneksi room putus, menyambung lagi…")
@@ -2431,8 +2689,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 val pending = pendingAfterRejoin
                 pendingAfterRejoin = null
                 pending?.invoke()
-                // Film room yang jalan dilanjutkan di posisi sync.
-                if (state != null && state.optString("url").isNotEmpty()) {
+                // Film room dilanjutkan hanya bila pengguna
+                // memang sedang di player; yang sedang jelajah
+                // katalog tidak diseret masuk film tiap reconnect.
+                if (screenKind == "player" && state != null &&
+                    state.optString("url").isNotEmpty()
+                ) {
                     applyRemoteState(state)
                 }
                 return@post
@@ -2561,7 +2823,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             if (drift in 0.0..15.0) position += drift
         }
         val captionUrl = meta?.optString("captionUrl").orEmpty()
-        if (captionUrl.isNotEmpty()) {
+        if (captionUrl.isEmpty()) {
+            // Film baru tanpa subtitle: subtitle film lama
+            // tidak boleh tertinggal menempel.
+            currentCaptions = emptyList()
+            captionIndex = -1
+        } else {
             currentCaptions = listOf(
                 Caption(meta?.optString("captionLang", "Subtitle") ?: "Subtitle", captionUrl),
             )
@@ -2575,6 +2842,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val absolute = api.absolute(url)
         val exo = player
         if (exo == null || currentStreamUrl != absolute) {
+            // Film dari host bukan pilihan lokal: detail/sumber
+            // film lama dibersihkan supaya fallback error tidak
+            // memutar judul lama merebut sync.
+            if (!api.isHost) {
+                nowDetail = null
+                nowEpisode = null
+                nowSources = emptyList()
+                nowSourceIndex = 0
+            }
             applyingRemote = true
             pendingResumeKey = ""
             startPlayer(absolute, title, ext, position, playing)
@@ -2613,12 +2889,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
-            val openSheet = listOf(playerChatSheet, playerDetailBox, playerMenuBox)
-                .firstOrNull { it?.visibility == View.VISIBLE }
+            val openSheet = listOf(
+                playerChatSheet, playerDetailBox, playerMenuBox, chatPanel,
+            ).firstOrNull { it?.visibility == View.VISIBLE }
             when (Logic.backAction(screenKind, openSheet != null)) {
                 "close-sheet" -> {
                     openSheet?.visibility = View.GONE
-                    playerView?.requestFocus()
+                    if (screenKind == "player") playerView?.requestFocus()
                     return true
                 }
                 "exit-player" -> {
@@ -2635,11 +2912,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     return true
                 }
                 "catalog" -> {
-                    if (chatPanel?.visibility == View.VISIBLE) {
-                        chatPanel?.visibility = View.GONE
-                    } else {
-                        showCatalog()
-                    }
+                    showCatalog()
                     return true
                 }
             }
