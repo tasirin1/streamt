@@ -3,6 +3,7 @@ package id.tasirin.streaming
 import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
@@ -122,11 +123,41 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         Button(this).apply {
             text = label
             isFocusable = true
-            setTextColor(if (accent) Color.WHITE else Color.rgb(242, 244, 248))
+            isAllCaps = false
+            minWidth = 0
+            minimumWidth = 0
+            textSize = 15f
+            setTextColor(if (accent) Color.WHITE else Logic.CHIP_TEXT_NORMAL)
             setBackgroundResource(R.drawable.bg_chip)
             minHeight = dp(44)
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+            setPadding(dp(14), dp(8), dp(14), dp(8))
         }
+
+    /** Chip pilihan: terpilih latar putih teks gelap, fokus merah teks terang. */
+    private fun chip(label: String, selected: Boolean = false): Button =
+        button(label).apply {
+            setTextColor(
+                ColorStateList(
+                    arrayOf(
+                        intArrayOf(android.R.attr.state_focused),
+                        intArrayOf(android.R.attr.state_selected),
+                        intArrayOf(),
+                    ),
+                    intArrayOf(
+                        Logic.chipTextColor(selected = true, focused = true),
+                        Logic.chipTextColor(selected = true, focused = false),
+                        Logic.chipTextColor(selected = false, focused = false),
+                    ),
+                ),
+            )
+            isSelected = selected
+        }
+
+    private fun chipParams(): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { marginEnd = dp(8) }
 
     private fun input(hintText: String, value: String = ""): EditText =
         EditText(this).apply {
@@ -248,18 +279,23 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private fun showCatalog() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // Dua baris: judul + tombol utuh, info room di bawahnya.
+        // Satu baris mendorong tombol kanan keluar layar HP 360dp.
         val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(4))
+        }
+        val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(8))
         }
-        header.addView(text("Tasirin Streaming", 20f, bold = true))
-        val roomLabel = text(
-            "  ·  Room $roomCode · ${members.size} orang",
-            14f, Color.rgb(154, 163, 178),
+        headerRow.addView(
+            text("Tasirin Streaming", 20f, bold = true).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
-        header.addView(roomLabel)
-        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         val chatBtn = button("Chat")
         chatBtn.setOnClickListener { toggleChat() }
         val leaveBtn = button("Keluar")
@@ -268,8 +304,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             chatLines.clear()
             showJoin()
         }
-        header.addView(chatBtn)
-        header.addView(leaveBtn)
+        headerRow.addView(chatBtn, chipParams())
+        headerRow.addView(leaveBtn)
+        header.addView(headerRow)
+        header.addView(
+            text(
+                "Room $roomCode · ${members.size} orang",
+                14f, Color.rgb(154, 163, 178),
+            ).apply { setPadding(0, dp(2), 0, 0) },
+        )
         col.addView(header)
 
         val searchRow = LinearLayout(this).apply {
@@ -288,8 +331,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val chipsScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
+            clipToPadding = false
             addView(chipsRow)
-            setPadding(dp(12), dp(4), dp(12), dp(4))
+            setPadding(dp(16), dp(4), dp(16), dp(4))
         }
         col.addView(chipsScroll)
 
@@ -367,15 +411,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val sections = runCatching { api.sections("moviebox") }.getOrDefault(emptyList())
             main.post {
                 chipsRow.removeAllViews()
-                val all = button("Semua")
-                all.isSelected = true
-                all.setOnClickListener { loadHome("") }
-                chipsRow.addView(all)
-                for ((key, name) in sections.take(20)) {
-                    val chip = button(name)
-                    chip.setOnClickListener { loadHome(key) }
-                    chipsRow.addView(chip)
+                val chips = ArrayList<Button>()
+                fun addChip(label: String, key: String) {
+                    val chip = chip(label, selected = key == currentSection)
+                    chip.setOnClickListener {
+                        chips.forEach { it.isSelected = it == chip }
+                        loadHome(key)
+                    }
+                    chips.add(chip)
+                    chipsRow.addView(chip, chipParams())
                 }
+                addChip("Semua", "")
+                for ((key, name) in sections.take(20)) addChip(name, key)
             }
         }
         loadHome("")
@@ -510,7 +557,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 },
             )
         }
-        titleRow.addView(info)
+        titleRow.addView(
+            info,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
         col.addView(titleRow)
 
         val status = text("", 14f, Color.rgb(154, 163, 178)).apply {
@@ -531,13 +581,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 addView(epRow)
             }
             col.addView(epScroll)
+            val epChips = ArrayList<Button>()
             for (ep in episodes.take(200)) {
-                val chip = button(Logic.episodeLabel(ep))
+                val chip = chip(Logic.episodeLabel(ep), selected = ep == selected)
                 chip.setOnClickListener {
                     selected = ep
+                    epChips.forEach { it.isSelected = it == chip }
                     loadSources(detail, ep, sourcesBox)
                 }
-                epRow.addView(chip)
+                epChips.add(chip)
+                epRow.addView(chip, chipParams())
             }
         }
         col.addView(status)

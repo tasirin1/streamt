@@ -9,6 +9,15 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 class LogicTest {
+    @Test fun teksChipTerpilihGelapDiAtasPutih() {
+        // Bug 0.1.1: chip "Semua" aktif putih, teks ikut putih.
+        assertEquals(Logic.CHIP_TEXT_SELECTED, Logic.chipTextColor(true, false))
+        assertEquals(Logic.CHIP_TEXT_NORMAL, Logic.chipTextColor(false, false))
+        // Fokus D-pad latar merah: teks tetap terang walau terpilih.
+        assertEquals(Logic.CHIP_TEXT_NORMAL, Logic.chipTextColor(true, true))
+        assertEquals(Logic.CHIP_TEXT_NORMAL, Logic.chipTextColor(false, true))
+    }
+
     @Test fun dubIndonesiaPalingAtasOriginalTerakhir() {
         assertEquals(0, Logic.dubRank("Indonesian Dub"))
         assertEquals(1, Logic.dubRank("Sub Indonesia"))

@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.2] - 2026-12-29
+
+### Fixed
+
+- Chip kategori terpilih ("Semua") teksnya tidak terlihat karena
+  putih di atas putih; kini teks gelap di atas latar putih seperti
+  website, dan keadaan terpilih pindah mengikuti chip yang diklik.
+  Chip episode terpilih juga terlihat.
+- Header katalog dan baris chip terpotong tepi layar HP: header
+  jadi dua baris (judul + tombol utuh, info room di bawah), lebar
+  minimum tombol bawaan dan huruf kapital semua dimatikan, baris
+  chip berjarak dengan padding tepi dan bisa digeser penuh.
+
 ## [0.1.1] - 2026-12-29
 
 ### Fixed

@@ -45,6 +45,15 @@ object Logic {
         "Tidak bisa terhubung ke server. Cek koneksi internet lalu coba lagi."
     const val GENERIC_ERROR = "Terjadi gangguan. Coba lagi sebentar lagi."
 
+    // Warna teks chip (ARGB): latar terpilih putih -> teks gelap;
+    // latar fokus merah / biasa gelap -> teks terang. Putih di atas
+    // putih membuat chip "Semua" tidak terbaca (bug 0.1.1).
+    const val CHIP_TEXT_SELECTED = 0xFF0F1115.toInt()
+    const val CHIP_TEXT_NORMAL = 0xFFF2F4F8.toInt()
+
+    fun chipTextColor(selected: Boolean, focused: Boolean): Int =
+        if (selected && !focused) CHIP_TEXT_SELECTED else CHIP_TEXT_NORMAL
+
     fun wsUrl(): String =
         SERVER_BASE.replaceFirst("https://", "wss://") + "/ws"
 
