@@ -24,8 +24,9 @@ ktlint {
 
 // Gerbang coverage: logika murni teruji, UI Android tidak;
 // batas total konservatif supaya penurunan besar tertangkap.
-kover {
-    reports {
+koverReport {
+    defaults {
+        mergeWith("debug")
         verify {
             rule {
                 minBound(5)
