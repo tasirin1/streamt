@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.7] - 2026-12-29
+
+### Removed
+
+- Gear kanan atas header katalog dihapus atas perintah pemilik
+  (terbaca matahari). Header tinggal judul + ikon cari;
+  Pengaturan cukup lewat Anda di bar bawah, termasuk D-pad TV.
+  Gear kecil di kontrol player tetap (menu kualitas/subtitle).
+
 ## [0.1.6] - 2026-12-29
 
 ### Fixed

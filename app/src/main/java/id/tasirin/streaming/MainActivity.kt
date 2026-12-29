@@ -653,7 +653,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /**
      * Tombol ikon buatan sendiri (vektor garis), ramah D-pad.
-     * Lingkaran header cari/gear sama persis 48x48dp, ikon 24dp
+     * Lingkaran header cari 48x48dp, ikon 24dp
      * di tengah (padding 12dp semua sisi).
      */
     private fun iconButton(iconRes: Int, label: String): Button =
@@ -1024,14 +1024,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
-        // Header ramping ala website: judul kiri, ikon cari +
-        // gear Pengaturan kanan. Chat lewat bar bawah, Keluar
-        // hanya di halaman Pengaturan.
+        // Header: judul kiri, ikon cari kanan. Gear kanan atas
+        // dihapus atas perintah pemilik (terbaca matahari);
+        // Pengaturan cukup lewat Anda di bar bawah, Chat juga
+        // bar bawah, Keluar hanya di halaman Pengaturan.
         val searchIconBtn = iconButton(R.drawable.ic_nav_search, "Cari")
-        val gearBtn = iconButton(R.drawable.ic_nav_gear, "Pengaturan")
-        gearBtn.setOnClickListener { showSettings() }
-        headerRow.addView(searchIconBtn, chipParams())
-        headerRow.addView(gearBtn)
+        headerRow.addView(searchIconBtn)
         header.addView(headerRow)
         header.addView(
             text(

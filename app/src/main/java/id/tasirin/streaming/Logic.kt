@@ -337,4 +337,11 @@ object Logic {
 
     fun episodeLabel(episode: Episode): String =
         if (episode.se > 0) "S${episode.se} E${episode.ep}" else "Film"
+
+    /**
+     * Aksi header katalog: hanya cari. Gear kanan atas dihapus
+     * atas perintah pemilik (terbaca matahari); Pengaturan cukup
+     * lewat Anda di bar bawah, termasuk D-pad TV.
+     */
+    fun headerActions(): List<String> = listOf("cari")
 }

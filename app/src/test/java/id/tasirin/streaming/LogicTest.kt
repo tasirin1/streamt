@@ -248,6 +248,12 @@ class LogicTest {
         assertEquals("trending", Logic.sectionAfterAdultOff("trending"))
     }
 
+    @Test fun headerTanpaGearPengaturanLewatAnda() {
+        // Perintah pemilik 2026-12-29: gear kanan atas dihapus,
+        // Pengaturan cukup lewat Anda bar bawah.
+        assertEquals(listOf("cari"), Logic.headerActions())
+    }
+
     @Test fun subtitleIndonesiaPertama() {
         val caps = Logic.sortCaptions(
             listOf(Caption("English", "https://x/en.srt"), Caption("Bahasa Indonesia", "https://x/id.srt")),
