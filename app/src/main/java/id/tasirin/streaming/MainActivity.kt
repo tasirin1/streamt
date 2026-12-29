@@ -330,6 +330,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    private fun screenHeightDp(): Int =
+        (resources.displayMetrics.heightPixels / resources.displayMetrics.density).toInt()
+
     private fun text(
         s: String, size: Float = 16f, color: Int = Color.rgb(242, 244, 248),
         bold: Boolean = false,
@@ -2065,16 +2068,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 // sesudah pengguna pindah layar/keluar room tidak
                 // boleh memasang pending di layar/room baru.
                 pendingRejoinGuarded(instance, generation, detailGeneration) {
-                    if (instance == screenInstance &&
-                        !(Logic.isAdultItem(item) && !adultMode)
-                    ) openDetail(item)
+                    if (instance == screenInstance && !(Logic.isAdultItem(item) && !adultMode)) {
+                        openDetail(item)
+                    }
                 }
             } catch (e: Exception) {
-                if (Logic.shouldApplyAsync(
-                        instance, screenInstance,
-                        generation, detailGeneration,
-                    )
-                ) {
+                if (Logic.shouldApplyAsync(instance, screenInstance, generation, detailGeneration)) {
                     toast(Logic.friendlyError(e))
                     setStatus(Logic.friendlyError(e))
                 }
@@ -2130,11 +2129,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     }
                 }
             } catch (e: Exception) {
-                if (Logic.shouldApplyAsync(
-                        instance, screenInstance,
-                        generation, playGeneration,
-                    )
-                ) {
+                if (Logic.shouldApplyAsync(instance, screenInstance, generation, playGeneration)) {
                     toast(Logic.friendlyError(e))
                     setStatus(Logic.friendlyError(e))
                 }
@@ -2149,14 +2144,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * pending di layar/room baru.
      */
     private fun pendingRejoinGuarded(
-        instance: Int, generation: Int, currentGeneration: Int,
+        instance: Int,
+        generation: Int,
+        currentGeneration: Int,
         action: () -> Unit,
     ) {
         main.post {
-            if (Logic.shouldApplyAsync(
-                    instance, screenInstance, generation, currentGeneration,
-                ) && !manualLeave
-            ) {
+            val current = Logic.shouldApplyAsync(instance, screenInstance, generation, currentGeneration)
+            if (current && !manualLeave) {
                 pendingAfterRejoin = action
                 scheduleRejoin(immediate = true)
             }
@@ -2547,11 +2542,10 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             }
           } catch (e: Api.RoomGateException) {
             main.post {
-                if (!Logic.shouldApplyAsync(
-                        instance, screenInstance,
-                        generation, sourcesGeneration,
-                    ) || manualLeave
-                ) return@post
+                val current = Logic.shouldApplyAsync(instance, screenInstance, generation, sourcesGeneration)
+                if (!current || manualLeave) {
+                    return@post
+                }
                 pendingAfterRejoin = {
                     if (screenKind == "detail" &&
                         instance == screenInstance
@@ -2725,11 +2719,9 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     }
                 }
             } catch (e: Exception) {
-                if (Logic.shouldApplyAsync(
-                        instance, screenInstance,
-                        generation, playGeneration,
-                    )
-                ) toast(Logic.friendlyError(e))
+                if (Logic.shouldApplyAsync(instance, screenInstance, generation, playGeneration)) {
+                    toast(Logic.friendlyError(e))
+                }
             }
         }
     }
@@ -3269,13 +3261,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             )
             setLayout(
                 minOf(dp(320), resources.displayMetrics.widthPixels - dp(48)),
-                dp(
-                    Logic.subtitleDialogHeightDp(
-                        choices.size,
-                        (resources.displayMetrics.heightPixels /
-                            resources.displayMetrics.density).toInt(),
-                    ),
-                ),
+                dp(Logic.subtitleDialogHeightDp(choices.size, screenHeightDp())),
             )
         }
         dialog.show()
@@ -3537,12 +3523,8 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             if (chat != null) {
                 for (i in 0 until chat.length()) {
                     val m = chat.optJSONObject(i) ?: continue
-                    chatLines.add(
-                        Logic.capChatLine(
-                            m.optString("name"), m.optString("text"),
-                            m.optBoolean("system"),
-                        ),
-                    )
+                    val line = Logic.capChatLine(m.optString("name"), m.optString("text"), m.optBoolean("system"))
+                    chatLines.add(line)
                 }
             }
             rejoinAttempts = 0
@@ -3618,11 +3600,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     danmakuLayer?.childCount ?: 0,
                 )
             ) {
-                flyDanmaku(
-                    Logic.takeCodePoints(
-                        Logic.capChatLine(name, text, system), 120,
-                    ),
-                )
+                flyDanmaku(Logic.takeCodePoints(Logic.capChatLine(name, text, system), 120))
             }
         }
     }
@@ -3711,17 +3689,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         val ext = Logic.streamExt(url, meta?.optString("ext") ?: "")
         val title = state.optString("title", "Film room")
         val serverTime = state.optLong("serverTime", System.currentTimeMillis())
-        var position = Logic.clampSyncPositionSec(
-            state.optDouble("position", 0.0),
-        )
+        var position = Logic.clampSyncPositionSec(state.optDouble("position", 0.0))
         val playing = state.optBoolean("playing")
         if (playing) {
-            position = Logic.clampSyncPositionSec(
-                position + Logic.syncDriftSec(
-                    serverTime, System.currentTimeMillis(),
-                    api.serverOffsetMs,
-                ),
-            )
+            val drift = Logic.syncDriftSec(serverTime, System.currentTimeMillis(), api.serverOffsetMs)
+            position = Logic.clampSyncPositionSec(position + drift)
         }
         val captionUrl = meta?.optString("captionUrl").orEmpty()
         val captionLang = meta?.optString("captionLang", "Subtitle")

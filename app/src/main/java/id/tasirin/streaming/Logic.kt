@@ -1007,13 +1007,8 @@ object Logic {
     }
 
     /** Posisi sync host di-clamp: negatif/raksasa tidak di-seek. */
-    fun clampSyncPositionSec(positionSec: Double): Double {
-        return if (positionSec.isNaN()) {
-            0.0
-        } else {
-            positionSec.coerceIn(0.0, MAX_SYNC_POSITION_SEC)
-        }
-    }
+    fun clampSyncPositionSec(positionSec: Double): Double =
+        if (positionSec.isNaN()) 0.0 else positionSec.coerceIn(0.0, MAX_SYNC_POSITION_SEC)
 
     fun backAction(screenKind: String, sheetOpen: Boolean): String = when {
         // Panel chat terbuka di layar mana pun: Back menutup
