@@ -23,6 +23,7 @@ import javax.crypto.spec.SecretKeySpec
 class MovieBoxMobile(private val http: OkHttpClient) {
 
     companion object {
+        const val CALL_TIMEOUT_SEC = 30L
         private val HOSTS = listOf(
             "https://api.inmoviebox.com",
             "https://api7.aoneroom.com",
@@ -78,7 +79,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
     private val client: OkHttpClient = http.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
-        .callTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(CALL_TIMEOUT_SEC, TimeUnit.SECONDS)
         .build()
 
     private fun md5Hex(s: String): String =

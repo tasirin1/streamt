@@ -24,6 +24,7 @@ class Api {
     companion object {
         const val BASE = Logic.SERVER_BASE
         const val MAX_BODY_BYTES = 4_000_000L
+        const val API_CALL_TIMEOUT_SEC = 90L
     }
 
     // Timeout sambung pendek supaya gagal cepat terasa; baca tetap
@@ -38,7 +39,7 @@ class Api {
     // player tetap memakai http tanpa callTimeout (koneksi
     // panjang yang sah).
     private val apiHttp: OkHttpClient = http.newBuilder()
-        .callTimeout(90, TimeUnit.SECONDS)
+        .callTimeout(API_CALL_TIMEOUT_SEC, TimeUnit.SECONDS)
         .build()
 
     @Volatile var roomToken: String = ""

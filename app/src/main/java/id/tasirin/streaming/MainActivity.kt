@@ -154,6 +154,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var heartbeatRunnable: Runnable? = null
     private var lastAnchorAt = 0L
     private var lastResumeSavedPos = -1.0
+
+    private companion object {
+        const val POSTER_WIDE_W_DP = 640
+        const val POSTER_WIDE_H_DP = 360
+        const val POSTER_W_DP = 320
+        const val POSTER_H_DP = 480
+        const val RESUME_SAVE_MIN_MOVE_SEC = 5.0
+    }
     private var isFullscreen = false
     private var playerTopBar: View? = null
     private var wasPlayingBeforeBackground = false
@@ -2008,7 +2016,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             // kiri-kanan tertanam; potong tengah 82% lebar dulu
             // lalu centerCrop 16:9 supaya penuh tanpa bilah.
             Glide.with(view).load(glideUrl)
-                .override(dp(640), dp(360))
+                .override(dp(POSTER_WIDE_W_DP), dp(POSTER_WIDE_H_DP))
                 .transform(
                     CropCenterWidth(0.82f),
                     com.bumptech.glide.load.resource.bitmap.CenterCrop(),
@@ -2016,7 +2024,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 .into(view)
         } else {
             Glide.with(view).load(glideUrl)
-                .override(dp(320), dp(480))
+                .override(dp(POSTER_W_DP), dp(POSTER_H_DP))
                 .centerCrop().into(view)
         }
     }
@@ -3390,14 +3398,14 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     }
 
     private fun saveResumePosition(force: Boolean = false) {
-        val exo = player ?: return
-        if (nowResumeKey.isEmpty()) return
+        val exo = player
+        if (exo == null || nowResumeKey.isEmpty()) return
         val pos = exo.currentPosition / 1000.0
         val dur = exo.duration / 1000.0
         // Anchor 5 detik tidak menulis prefs tiap kali: hanya
         // bila posisi bergerak cukup jauh (atau dipaksa saat
         // keluar player/ke latar), STB tidak menulis flash terus.
-        if (!force && kotlin.math.abs(pos - lastResumeSavedPos) < 5.0) {
+        if (!force && abs(pos - lastResumeSavedPos) < RESUME_SAVE_MIN_MOVE_SEC) {
             return
         }
         val editor = getSharedPreferences("tasirin", MODE_PRIVATE).edit()

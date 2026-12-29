@@ -334,37 +334,43 @@ object Logic {
         // (O(n^2) + titleKey/regex berulang membuat scroll katalog
         // panjang jank di STB): semantik dedupe sama persis.
         val out = ArrayList<CatalogItem>()
-        // Judul non-dewasa: kunci+tipe -> tahun yang sudah tampil
-        // ("" = tahun kosong, cocok dengan tahun berapa pun).
         val seenYears = HashMap<String, HashSet<String>>()
-        // Judul dewasa: identitas provider+detailPath saja.
         val seenAdult = HashSet<String>()
         for (list in lists) {
             for (item in list) {
-                val key = titleKey(item.title)
-                if (key.isEmpty()) continue
-                if (isAdultProvider(item.provider)) {
-                    // Judul dewasa sering generik: dedupe hanya
-                    // identitas sama, video berbeda tidak runtuh.
-                    if (item.detailPath.isNotEmpty() &&
-                        !seenAdult.add(item.provider + "|" + item.detailPath)
-                    ) {
-                        continue
-                    }
+                if (!isCatalogDuplicate(item, seenYears, seenAdult)) {
                     out.add(item)
-                } else {
-                    val indexKey = key + "|" + item.type
-                    val years = seenYears[indexKey]
-                    val duplicate = years != null &&
-                        ("" in years || item.year.isEmpty() || item.year in years)
-                    if (!duplicate) {
-                        out.add(item)
-                        seenYears.getOrPut(indexKey) { HashSet() }.add(item.year)
-                    }
                 }
             }
         }
         return out
+    }
+
+    /**
+     * Duplikat katalog + catat ke indeks. Non-dewasa: kunci
+     * judul+tipe, tahun kosong cocok tahun berapa pun. Dewasa:
+     * hanya identitas provider+detailPath (judul generik sama
+     * dari video berbeda tidak runtuh jadi satu kartu).
+     */
+    private fun isCatalogDuplicate(
+        item: CatalogItem,
+        seenYears: HashMap<String, HashSet<String>>,
+        seenAdult: HashSet<String>,
+    ): Boolean {
+        val key = titleKey(item.title)
+        if (key.isEmpty()) return true
+        if (isAdultProvider(item.provider)) {
+            return item.detailPath.isNotEmpty() &&
+                !seenAdult.add(item.provider + "|" + item.detailPath)
+        }
+        val indexKey = key + "|" + item.type
+        val years = seenYears[indexKey]
+        val duplicate = years != null &&
+            ("" in years || item.year.isEmpty() || item.year in years)
+        if (!duplicate) {
+            seenYears.getOrPut(indexKey) { HashSet() }.add(item.year)
+        }
+        return duplicate
     }
 
     /**
