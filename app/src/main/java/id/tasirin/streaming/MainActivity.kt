@@ -985,6 +985,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         cachedCatalogItems = emptyList()
         cachedCatalogPage = 1
         cachedCatalogEnded = false
+        cachedCatalogSection = ""
+        cachedCatalogAdult = false
+        cachedCatalogScroll = 0
+        currentSection = ""
+        captionPrefLang = ""
+        captionOff = false
+        autoNextSuppressedKey = ""
+        nowQualityLabel = ""
+        pendingResumeKey = ""
+        nowResumeKey = ""
+        restoreScreen = ""
         nowDetail = null
         nowEpisode = null
         nowSources = emptyList()
@@ -2050,17 +2061,29 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             } catch (e: Api.RoomGateException) {
                 // Token room mati (server redeploy): sambung ulang
                 // diam-diam lalu ulangi detail, pengguna sudah di room.
+                // Penjaga instance+generasi ASAL: error yang tiba
+                // sesudah pengguna pindah layar/keluar room tidak
+                // boleh memasang pending di layar/room baru.
                 main.post {
-                    val instance = screenInstance
-                    pendingAfterRejoin = {
-                        if (instance == screenInstance &&
-                            !(Logic.isAdultItem(item) && !adultMode)
-                        ) openDetail(item)
+                    if (Logic.shouldApplyAsync(
+                            instance, screenInstance,
+                            generation, detailGeneration,
+                        ) && !manualLeave
+                    ) {
+                        pendingAfterRejoin = {
+                            if (instance == screenInstance &&
+                                !(Logic.isAdultItem(item) && !adultMode)
+                            ) openDetail(item)
+                        }
+                        scheduleRejoin(immediate = true)
                     }
-                    scheduleRejoin(immediate = true)
                 }
             } catch (e: Exception) {
-                if (instance == screenInstance) {
+                if (Logic.shouldApplyAsync(
+                        instance, screenInstance,
+                        generation, detailGeneration,
+                    )
+                ) {
                     toast(Logic.friendlyError(e))
                     setStatus(Logic.friendlyError(e))
                 }
@@ -2111,16 +2134,25 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
             } catch (e: Api.RoomGateException) {
                 main.post {
-                    val instance = screenInstance
-                    pendingAfterRejoin = {
-                        if (instance == screenInstance && adultMode) {
-                            directPlay(item)
+                    if (Logic.shouldApplyAsync(
+                            instance, screenInstance,
+                            generation, playGeneration,
+                        ) && !manualLeave
+                    ) {
+                        pendingAfterRejoin = {
+                            if (instance == screenInstance && adultMode) {
+                                directPlay(item)
+                            }
                         }
+                        scheduleRejoin(immediate = true)
                     }
-                    scheduleRejoin(immediate = true)
                 }
             } catch (e: Exception) {
-                if (instance == screenInstance) {
+                if (Logic.shouldApplyAsync(
+                        instance, screenInstance,
+                        generation, playGeneration,
+                    )
+                ) {
                     toast(Logic.friendlyError(e))
                     setStatus(Logic.friendlyError(e))
                 }
@@ -2512,7 +2544,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             }
           } catch (e: Api.RoomGateException) {
             main.post {
-                if (instance != screenInstance) return@post
+                if (!Logic.shouldApplyAsync(
+                        instance, screenInstance,
+                        generation, sourcesGeneration,
+                    ) || manualLeave
+                ) return@post
                 pendingAfterRejoin = {
                     if (screenKind == "detail" &&
                         instance == screenInstance
@@ -2536,7 +2572,6 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         nowEpisode = ep
         nowSources = sources
         nowSourceIndex = sources.indexOf(source).coerceAtLeast(0)
-        recordHistory(detail.item, ep)
         nowAdult = Logic.isAdultItem(detail.item)
         nowDetailText = listOf(
             Logic.cardTitle(detail.item),
@@ -2596,6 +2631,10 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     ) {
                         return@post
                     }
+                    // Riwayat dicatat hanya bila sumber benar-benar
+                    // siap diputar, bukan saat klik yang gagal
+                    // register/jaringan.
+                    recordHistory(detail.item, ep)
                     pendingResumeKey = resumeKey
                     if (startPos > 0) {
                         toast("Lanjut dari ${Logic.formatPosition(startPos)}")
@@ -2683,7 +2722,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     }
                 }
             } catch (e: Exception) {
-                toast(Logic.friendlyError(e))
+                if (Logic.shouldApplyAsync(
+                        instance, screenInstance,
+                        generation, playGeneration,
+                    )
+                ) toast(Logic.friendlyError(e))
             }
         }
     }
@@ -2692,16 +2735,19 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         // Header token room/cookie dewasa hanya ditambahkan
         // untuk alamat server sendiri: stream/subtitle absolut
         // pihak lain (mis. URL host) tidak menerima token.
-        val token = api.roomToken
-        val adult = adultMode
+        // Token/mode dibaca dinamis per request: token room
+        // berotasi sesudah rejoin (server redeploy), token
+        // tertangkap saat build dulu membuat segmen berikutnya
+        // 401 padahal sesi sudah tersambung lagi.
         val client = api.http.newBuilder().addInterceptor { chain ->
             val req = chain.request()
             if (!Logic.isServerUrl(req.url.toString())) {
                 chain.proceed(req)
             } else {
                 val b = req.newBuilder()
+                val token = api.roomToken
                 if (token.isNotEmpty()) b.header("x-room-token", token)
-                if (adult) b.header("Cookie", "csweb-adult-mode=1")
+                if (api.adultMode) b.header("Cookie", "csweb-adult-mode=1")
                 chain.proceed(b.build())
             }
         }.build()
@@ -3220,9 +3266,12 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             )
             setLayout(
                 minOf(dp(320), resources.displayMetrics.widthPixels - dp(48)),
-                minOf(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    resources.displayMetrics.heightPixels - dp(64),
+                dp(
+                    Logic.subtitleDialogHeightDp(
+                        choices.size,
+                        (resources.displayMetrics.heightPixels /
+                            resources.displayMetrics.density).toInt(),
+                    ),
                 ),
             )
         }
@@ -3486,8 +3535,10 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 for (i in 0 until chat.length()) {
                     val m = chat.optJSONObject(i) ?: continue
                     chatLines.add(
-                        if (m.optBoolean("system")) m.optString("text")
-                        else "${m.optString("name")}: ${m.optString("text")}",
+                        Logic.capChatLine(
+                            m.optString("name"), m.optString("text"),
+                            m.optBoolean("system"),
+                        ),
                     )
                 }
             }
@@ -3550,7 +3601,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     override fun onChat(name: String, text: String, system: Boolean) {
         main.post {
             if (manualLeave) return@post
-            chatLines.add(if (system) text else "$name: $text")
+            chatLines.add(Logic.capChatLine(name, text, system))
             val trimmed = Logic.trimChatLines(chatLines)
             if (trimmed.size != chatLines.size) {
                 chatLines.clear()
@@ -3564,7 +3615,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     danmakuLayer?.childCount ?: 0,
                 )
             ) {
-                flyDanmaku("$name: $text")
+                flyDanmaku(
+                    Logic.takeCodePoints(
+                        Logic.capChatLine(name, text, system), 120,
+                    ),
+                )
             }
         }
     }
@@ -3653,11 +3708,16 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         val ext = Logic.streamExt(url, meta?.optString("ext") ?: "")
         val title = state.optString("title", "Film room")
         val serverTime = state.optLong("serverTime", System.currentTimeMillis())
-        var position = state.optDouble("position", 0.0)
+        var position = Logic.clampSyncPositionSec(
+            state.optDouble("position", 0.0),
+        )
         val playing = state.optBoolean("playing")
         if (playing) {
-            position += Logic.syncDriftSec(
-                serverTime, System.currentTimeMillis(), api.serverOffsetMs,
+            position = Logic.clampSyncPositionSec(
+                position + Logic.syncDriftSec(
+                    serverTime, System.currentTimeMillis(),
+                    api.serverOffsetMs,
+                ),
             )
         }
         val captionUrl = meta?.optString("captionUrl").orEmpty()

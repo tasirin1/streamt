@@ -1,8 +1,24 @@
 # Changelog
 
-## [0.1.10] - 2026-12-29
+## [0.1.10] - 2026-12-30
 
 ### Fixed
+
+- Audit loop putaran 8 (verifikasi sudut berbeda + saudara):
+  error 401 detail/direct-play/sumber yang tiba sesudah pindah
+  layar/keluar room tidak lagi memasang pending rejoin di
+  layar/room baru (penjaga instance+generasi asal, bukan
+  instance saat error tiba); toast error lama berpenjaga
+  generasi; header token player dibaca dinamis per request
+  (token berotasi sesudah rejoin tidak membuat segmen 401);
+  token poster + offset jam room lama dibersihkan saat
+  keluar/gabung ulang; keluar room membersihkan sisa kategori/
+  cache/pilihan subtitle; tinggi modal subtitle dibatasi layar
+  (dulu `minOf(WRAP_CONTENT, batas)` selalu WRAP sehingga
+  caption banyak meluber); teks chat server dibatasi
+  nama 32 + isi 500 sebelum render/danmaku; posisi sync host
+  di-clamp 0..86400 detik; riwayat dicatat hanya sesudah
+  sumber siap diputar, bukan saat klik yang gagal.
 
 - Audit loop putaran 1 (player/room): penonton yang keluar
   player manual tidak lagi diseret balik anchor host tiap

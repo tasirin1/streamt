@@ -268,6 +268,11 @@ class Api {
         joinInFlight = true
         myId = ""
         hostId = ""
+        // Token poster/offset jam room lama tidak dipakai di
+        // room berikut sebelum joined baru menerbitkannya.
+        posterToken = ""
+        serverOffsetMs = 0
+        lastPongAtMs = 0
         // Origin sama dengan host tujuan: server menerima origin itu
         // (terbukti upgrade 101 dari alamat asal Koyeb).
         val req = Request.Builder()
@@ -420,6 +425,9 @@ class Api {
         ws = null
         joined = false
         roomToken = ""
+        posterToken = ""
+        serverOffsetMs = 0
+        lastPongAtMs = 0
         myId = ""
         hostId = ""
     }

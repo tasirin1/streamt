@@ -969,6 +969,34 @@ object Logic {
     fun modalWidthDp(screenWidthDp: Int): Int =
         minOf(560, (screenWidthDp - 48).coerceAtLeast(200))
 
+    /**
+     * Tinggi modal subtitle: cukup untuk pilihan yang ada,
+     * dibatasi layar. Dulu minOf(WRAP_CONTENT=-2, batas) selalu
+     * -2 sehingga modal caption banyak meluber keluar layar
+     * dan pilihan bawah tidak terjangkau D-pad.
+     */
+    fun subtitleDialogHeightDp(choiceCount: Int, screenHeightDp: Int): Int {
+        val wanted = 96 + choiceCount.coerceAtLeast(1) * 56
+        val cap = (screenHeightDp - 64).coerceAtLeast(200)
+        return minOf(wanted, cap)
+    }
+
+    /**
+     * Teks chat dari server dibatasi sebelum tampil: pesan
+     * raksasa (host/anggota nakal) dulu membengkakkan render
+     * chat + danmaku di STB. Nama maks 32, isi maks 500 sama
+     * batas kirim klien sendiri.
+     */
+    fun capChatLine(name: String, text: String, system: Boolean): String =
+        if (system) takeCodePoints(text.trim(), 500)
+        else "${takeCodePoints(name.trim(), 32)}: " +
+            takeCodePoints(text.trim(), 500)
+
+    /** Posisi sync host di-clamp: negatif/raksasa tidak di-seek. */
+    fun clampSyncPositionSec(positionSec: Double): Double =
+        if (positionSec.isNaN()) 0.0
+        else positionSec.coerceIn(0.0, 86_400.0)
+
     fun backAction(screenKind: String, sheetOpen: Boolean): String = when {
         // Panel chat terbuka di layar mana pun: Back menutup
         // panel dulu, bukan keluar aplikasi dari katalog.

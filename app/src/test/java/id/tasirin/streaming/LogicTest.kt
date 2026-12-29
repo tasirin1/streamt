@@ -772,4 +772,31 @@ class LogicTest {
         assertEquals(560, Logic.modalWidthDp(1920))
         assertEquals(200, Logic.modalWidthDp(200))
     }
+
+    @Test fun tinggiModalSubtitleDibatasiLayar() {
+        // Pilihan sedikit: tinggi secukupnya, bukan sepenuh layar.
+        assertEquals(96 + 2 * 56, Logic.subtitleDialogHeightDp(2, 1080))
+        // Caption banyak di layar pendek: dibatasi layar-64.
+        assertEquals(360 - 64, Logic.subtitleDialogHeightDp(30, 360))
+        assertEquals(200, Logic.subtitleDialogHeightDp(30, 200))
+    }
+
+    @Test fun barisChatServerDibatasi() {
+        val line = Logic.capChatLine(
+            "n".repeat(50), "x".repeat(900), system = false,
+        )
+        assertEquals(32 + 2 + 500, line.length)
+        assertEquals(
+            500,
+            Logic.capChatLine("", "y".repeat(900), system = true).length,
+        )
+        assertEquals("A: halo", Logic.capChatLine(" A ", " halo ", false))
+    }
+
+    @Test fun posisiSyncHostDiClamp() {
+        assertEquals(0.0, Logic.clampSyncPositionSec(-5.0), 0.0)
+        assertEquals(0.0, Logic.clampSyncPositionSec(Double.NaN), 0.0)
+        assertEquals(120.0, Logic.clampSyncPositionSec(120.0), 0.0)
+        assertEquals(86_400.0, Logic.clampSyncPositionSec(1e9), 0.0)
+    }
 }
