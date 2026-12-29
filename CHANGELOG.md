@@ -80,6 +80,10 @@
   film lama) dan panel chat lama tidak melayang di atas
   layar gabung room berikut.
 
+- Tools audit Kotlin di CI: detekt 1.23.7, ktlint 1.3.1,
+  Android Lint, dan Kover coverage (job audit, laporan
+  artifact; temuan lama masuk baseline).
+
 - Semua action CI naik ke rilis Node 24 (checkout v7,
   setup-java v6, setup-gradle v6, cache v6,
   upload-artifact v7, download-artifact v8, codeql-action

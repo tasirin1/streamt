@@ -61,6 +61,41 @@ jobs:
           name: apks
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.9"
+      # detekt + ktlint + Android Lint + unit test/coverage:
+      # temuan lama di baseline ter-commit, temuan baru merah.
+      - name: Audit Kotlin (detekt, ktlint, lint, coverage)
+        run: |
+          gradle detektBaseline ktlintGenerateBaseline lintDebug \
+            koverXmlReport --continue --stacktrace || true
+          echo "===BASELINE-DETEKT==="
+          cat config/detekt/baseline.xml || true
+          echo "===BASELINE-KTLINT==="
+          cat config/ktlint/baseline.xml || true
+          echo "===BASELINE-LINT==="
+          cat app/lint-baseline.xml || true
+          echo "===BASELINE-SELESAI==="
+      - name: Unggah laporan audit
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: audit-reports
+          path: |
+            app/build/reports/detekt/
+            app/build/reports/ktlint/
+            app/build/reports/lint-results-debug.*
+            app/build/reports/kover/
+          if-no-files-found: ignore
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build

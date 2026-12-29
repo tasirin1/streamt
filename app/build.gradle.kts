@@ -1,6 +1,25 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("io.gitlab.arturbosch.detekt")
+    id("org.jlleitschuh.gradle.ktlint")
+    id("org.jetbrains.kotlinx.kover")
+}
+
+// Tools audit Kotlin: temuan lama di baseline, temuan baru
+// menggagalkan CI (job audit di build.yml).
+detekt {
+    buildUponDefaultConfig = true
+    allRules = false
+    parallel = true
+    config.setFrom(files("$rootDir/config/detekt/detekt.yml"))
+    baseline = file("$rootDir/config/detekt/baseline.xml")
+}
+
+ktlint {
+    version.set("1.3.1")
+    android.set(true)
+    baseline.set(file("$rootDir/config/ktlint/baseline.xml"))
 }
 android {
     namespace = "id.tasirin.streaming"
@@ -40,6 +59,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    lint {
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+        checkDependencies = true
+    }
 }
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")

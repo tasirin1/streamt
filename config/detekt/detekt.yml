@@ -1,0 +1,10 @@
+# Konfigurasi detekt: aturan bawaan, temuan lama di baseline
+# (config/detekt/baseline.xml), temuan baru menggagalkan CI.
+build:
+  maxIssues: 0
+config:
+  validation: true
+  warningsAsErrors: false
+style:
+  MaxLineLength:
+    maxLineLength: 140

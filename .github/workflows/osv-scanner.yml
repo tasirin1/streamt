@@ -37,7 +37,7 @@ jobs:
             -I /tmp/locking.init.gradle --stacktrace
           test -s app/gradle.lockfile
       - name: Pindai CVE dependensi
-        uses: google/osv-scanner-action/actions/scanner@v2.3.8
+        uses: google/osv-scanner-action/osv-scanner-action@v2.3.8
         with:
           scan-args: |-
             --lockfile=app/gradle.lockfile
