@@ -876,6 +876,25 @@ class LogicTest {
         assertEquals(-1, Logic.pickCaptionIndex(emptyList(), "", off = false))
     }
 
+    @Test fun aliasFormatDanSubtitleTtml() {
+        // Kind server "dash"/"hls" sama dengan mpd/m3u8.
+        assertEquals("mpd", Logic.normalizeStreamExt("dash"))
+        assertEquals("mpd", Logic.normalizeStreamExt(".MPD"))
+        assertEquals("m3u8", Logic.normalizeStreamExt("hls"))
+        assertEquals("mkv", Logic.normalizeStreamExt("matroska"))
+        assertEquals("mp4", Logic.normalizeStreamExt("mp4"))
+        val dash = PlaySource("https://x/a", "Original", 720, "", "dash", "server")
+        assertEquals(0, Logic.formatRank(dash))
+        // Subtitle TTML/WebVTT tidak ditebak SubRip.
+        assertEquals("ttml", Logic.captionMimeKind("ttml", "/api/stream/abc"))
+        assertEquals("ttml", Logic.captionMimeKind("dfxp", "/api/stream/abc"))
+        assertEquals("vtt", Logic.captionMimeKind("webvtt", "/api/stream/abc"))
+        // Batas video ikut layar landscape, portrait dibalik.
+        assertEquals(1920 to 1080, Logic.maxVideoSizePx(1920, 1080))
+        assertEquals(1600 to 720, Logic.maxVideoSizePx(720, 1600))
+        assertEquals(640 to 360, Logic.maxVideoSizePx(0, 0))
+    }
+
     @Test fun fallbackLompatUrlSamaDanCaptionKode() {
         fun src(url: String, q: Int) =
             PlaySource(url, "Dub Indonesia", q, "", "mpd", "browser")

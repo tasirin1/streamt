@@ -32,6 +32,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -40,6 +41,7 @@ import androidx.media3.common.Player
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -3102,16 +3104,33 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         val dataSourceFactory = OkHttpDataSource.Factory(client)
         val mediaSourceFactory = DefaultMediaSourceFactory(this)
             .setDataSourceFactory(dataSourceFactory)
+        // Representasi adaptif dibatasi resolusi layar: layar
+        // 1080p/720p tidak men-decode 4K percuma.
+        val metrics = resources.displayMetrics
+        val (maxW, maxH) = Logic.maxVideoSizePx(
+            metrics.widthPixels, metrics.heightPixels,
+        )
+        val trackSelector = DefaultTrackSelector(this).apply {
+            parameters = buildUponParameters()
+                .setMaxVideoSize(maxW, maxH)
+                .build()
+        }
         return ExoPlayer.Builder(this)
             .setMediaSourceFactory(mediaSourceFactory)
+            .setTrackSelector(trackSelector)
+            // Fokus audio: telepon/aplikasi lain tidak bertumpuk
+            // suara film; cabut headset menjeda, bukan speaker.
+            .setAudioAttributes(AudioAttributes.DEFAULT, true)
+            .setHandleAudioBecomingNoisy(true)
             .build()
     }
 
     private fun mediaItem(url: String, ext: String): MediaItem {
         val builder = MediaItem.Builder().setUri(Uri.parse(url))
-        when (ext.lowercase()) {
+        when (Logic.normalizeStreamExt(ext)) {
             "mpd" -> builder.setMimeType(MimeTypes.APPLICATION_MPD)
             "m3u8" -> builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+            "mkv" -> builder.setMimeType(MimeTypes.VIDEO_MATROSKA)
         }
         val caption = currentCaptions.getOrNull(captionIndex)
         if (caption != null) {
@@ -3122,6 +3141,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     when (Logic.captionMimeKind(caption.ext, caption.url)) {
                         "vtt" -> MimeTypes.TEXT_VTT
                         "ssa" -> MimeTypes.TEXT_SSA
+                        "ttml" -> MimeTypes.APPLICATION_TTML
                         else -> MimeTypes.APPLICATION_SUBRIP
                     },
                 )

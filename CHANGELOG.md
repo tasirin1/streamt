@@ -4,6 +4,16 @@
 
 ### Fixed
 
+- Format stream alias "dash"/"hls" dari server/provider
+  kini dikenali sebagai DASH/HLS (dulu URL proksi opaque
+  tanpa MIME manifest ditebak progressive dan gagal), mkv
+  diberi MIME matroska, subtitle TTML/DFXP/WebVTT tidak
+  lagi ditebak SubRip. Representasi adaptif DASH/HLS
+  dibatasi resolusi layar (layar 1080p/720p tidak men-decode
+  4K percuma) dan player kini memegang fokus audio (suara
+  tidak bertumpuk telepon/aplikasi lain, cabut headset
+  menjeda).
+
 - Poster/thumbnail di-decode mengikuti lebar kartu nyata
   (2x), bukan tetap 320x480dp yang di TV/HP density tinggi
   jadi bitmap 640x960/880x1320 untuk kartu ±100dp: memori

@@ -435,8 +435,22 @@ object Logic {
         }
     }
 
+    /**
+     * Ekstensi stream dinormalisasi: server/provider bisa
+     * menyebut kind "dash"/"hls" bukan "mpd"/"m3u8". Tanpa ini
+     * player tidak diberi MIME manifest dan URL proksi opaque
+     * (tanpa ekstensi) ditebak progressive: manifest gagal.
+     */
+    fun normalizeStreamExt(ext: String): String =
+        when (ext.trim().lowercase().removePrefix(".")) {
+            "dash" -> "mpd"
+            "hls", "mpegurl", "x-mpegurl" -> "m3u8"
+            "matroska" -> "mkv"
+            else -> ext.trim().lowercase().removePrefix(".")
+        }
+
     /** DASH terbukti jalan lewat proksi; mp4 resource sering 428 dari IP server. */
-    fun formatRank(source: PlaySource): Int = when (source.ext.lowercase()) {
+    fun formatRank(source: PlaySource): Int = when (normalizeStreamExt(source.ext)) {
         "mpd" -> 0
         "m3u8" -> 1
         "mp4" -> 2
@@ -1370,10 +1384,24 @@ object Logic {
      */
     fun captionMimeKind(ext: String, url: String): String =
         when (streamExt(url, ext)) {
-            "vtt" -> "vtt"
+            "vtt", "webvtt" -> "vtt"
             "ass", "ssa" -> "ssa"
+            // TTML/DFXP dulu ditebak SubRip dan gagal tampil.
+            "ttml", "dfxp", "xml" -> "ttml"
             else -> "srt"
         }
+
+    /**
+     * Batas ukuran video player = resolusi layar landscape:
+     * DASH/HLS adaptif tidak memilih representasi 4K di layar
+     * 1080p/720p (decoder + data terbuang di STB/HP kentang).
+     * Layar portrait HP dibalik: film selalu landscape.
+     */
+    fun maxVideoSizePx(widthPx: Int, heightPx: Int): Pair<Int, Int> {
+        val w = maxOf(widthPx, heightPx).coerceAtLeast(640)
+        val h = minOf(widthPx, heightPx).coerceAtLeast(360)
+        return w to h
+    }
 
     /**
      * Pilihan subtitle pengguna dipertahankan antar-sumber
