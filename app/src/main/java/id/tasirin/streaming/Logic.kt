@@ -556,10 +556,7 @@ object Logic {
         items.filter { matchesAdultCategory(it, section) }
 
     /** Saring ketat termasuk MovieBox (cadangan katalog Midnight). */
-    fun filterAdultCategoryStrict(
-        items: List<CatalogItem>,
-        section: String
-    ): List<CatalogItem> {
+    fun filterAdultCategoryStrict(items: List<CatalogItem>, section: String): List<CatalogItem> {
         val terms = adultCategoryTerms(section)
         if (terms.isEmpty()) return items
         return items.filter { item ->
@@ -578,16 +575,16 @@ object Logic {
      * sinonim beberapa halaman mengisi kategori tetap relevan.
      */
     fun adultCategoryQueries(section: String): List<String> = when (section.lowercase()) {
-            "hentai", "anime hentai" -> listOf("hentai", "anime hentai", "ecchi")
-            "ecchi" -> listOf("ecchi", "hentai")
-            "jav" -> listOf("jav", "japanese uncensored")
-            "uncensored" -> listOf("uncensored", "jav uncensored")
-            "adult" -> listOf("adult", "porn")
-            "erotic" -> listOf("erotic", "erotica")
-            "porn" -> listOf("porn", "xxx")
-            "sex" -> listOf("sex")
-            else -> emptyList()
-        }
+        "hentai", "anime hentai" -> listOf("hentai", "anime hentai", "ecchi")
+        "ecchi" -> listOf("ecchi", "hentai")
+        "jav" -> listOf("jav", "japanese uncensored")
+        "uncensored" -> listOf("uncensored", "jav uncensored")
+        "adult" -> listOf("adult", "porn")
+        "erotic" -> listOf("erotic", "erotica")
+        "porn" -> listOf("porn", "xxx")
+        "sex" -> listOf("sex")
+        else -> emptyList()
+    }
 
     /** Halaman upstream untuk satu halaman katalog kategori. */
     fun adultCategoryPages(page: Int): List<Int> = listOf(page * 2 - 1, page * 2)
