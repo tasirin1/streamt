@@ -697,84 +697,85 @@
         <error line="3036" column="31" source="standard:multiline-if-else" />
         <error line="3087" column="53" source="standard:trailing-comma-on-call-site" />
         <error line="3094" column="22" source="standard:trailing-comma-on-call-site" />
-        <error line="3185" column="22" source="standard:parameter-list-wrapping" />
-        <error line="3185" column="22" source="standard:function-signature" />
-        <error line="3185" column="37" source="standard:parameter-list-wrapping" />
-        <error line="3185" column="37" source="standard:function-signature" />
-        <error line="3186" column="30" source="standard:parameter-list-wrapping" />
-        <error line="3186" column="30" source="standard:function-signature" />
-        <error line="3186" column="46" source="standard:trailing-comma-on-declaration-site" />
-        <error line="3214" column="52" source="standard:trailing-comma-on-call-site" />
-        <error line="3215" column="14" source="standard:trailing-comma-on-call-site" />
-        <error line="3227" column="52" source="standard:trailing-comma-on-call-site" />
-        <error line="3228" column="14" source="standard:trailing-comma-on-call-site" />
-        <error line="3245" column="82" source="standard:trailing-comma-on-call-site" />
-        <error line="3261" column="82" source="standard:trailing-comma-on-call-site" />
-        <error line="3285" column="58" source="standard:statement-wrapping" />
-        <error line="3285" column="71" source="standard:statement-wrapping" />
-        <error line="3285" column="77" source="standard:statement-wrapping" />
-        <error line="3288" column="82" source="standard:trailing-comma-on-call-site" />
-        <error line="3297" column="28" source="standard:trailing-comma-on-call-site" />
-        <error line="3298" column="14" source="standard:trailing-comma-on-call-site" />
-        <error line="3306" column="54" source="standard:argument-list-wrapping" />
-        <error line="3307" column="45" source="standard:trailing-comma-on-call-site" />
-        <error line="3308" column="71" source="standard:trailing-comma-on-call-site" />
-        <error line="3317" column="28" source="standard:trailing-comma-on-call-site" />
-        <error line="3318" column="14" source="standard:trailing-comma-on-call-site" />
-        <error line="3331" column="58" source="standard:trailing-comma-on-call-site" />
-        <error line="3338" column="64" source="standard:trailing-comma-on-call-site" />
-        <error line="3351" column="52" source="standard:trailing-comma-on-call-site" />
-        <error line="3352" column="42" source="standard:trailing-comma-on-call-site" />
-        <error line="3359" column="43" source="standard:trailing-comma-on-call-site" />
-        <error line="3360" column="23" source="standard:statement-wrapping" />
-        <error line="3360" column="42" source="standard:statement-wrapping" />
-        <error line="3360" column="62" source="standard:statement-wrapping" />
-        <error line="3360" column="63" source="standard:trailing-comma-on-call-site" />
-        <error line="3392" column="52" source="standard:trailing-comma-on-call-site" />
-        <error line="3393" column="44" source="standard:trailing-comma-on-call-site" />
-        <error line="3401" column="46" source="standard:trailing-comma-on-call-site" />
-        <error line="3402" column="23" source="standard:statement-wrapping" />
-        <error line="3402" column="42" source="standard:statement-wrapping" />
-        <error line="3402" column="65" source="standard:statement-wrapping" />
-        <error line="3402" column="66" source="standard:trailing-comma-on-call-site" />
-        <error line="3419" column="74" source="standard:trailing-comma-on-call-site" />
-        <error line="3433" column="82" source="standard:trailing-comma-on-call-site" />
-        <error line="3443" column="59" source="standard:multiline-if-else" />
-        <error line="3444" column="22" source="standard:multiline-if-else" />
-        <error line="3466" column="41" source="standard:argument-list-wrapping" />
-        <error line="3466" column="44" source="standard:argument-list-wrapping" />
-        <error line="3466" column="47" source="standard:argument-list-wrapping" />
-        <error line="3466" column="48" source="standard:trailing-comma-on-call-site" />
-        <error line="3471" column="57" source="standard:multiline-if-else" />
-        <error line="3472" column="22" source="standard:multiline-if-else" />
-        <error line="3481" column="28" source="standard:trailing-comma-on-call-site" />
-        <error line="3482" column="14" source="standard:trailing-comma-on-call-site" />
-        <error line="3501" column="17" source="standard:function-signature" />
-        <error line="3501" column="41" source="standard:parameter-list-wrapping" />
-        <error line="3501" column="52" source="standard:trailing-comma-on-declaration-site" />
-        <error line="3501" column="53" source="standard:function-signature" />
-        <error line="3513" column="55" source="standard:trailing-comma-on-call-site" />
-        <error line="3520" column="28" source="standard:trailing-comma-on-declaration-site" />
-        <error line="3532" column="63" source="standard:trailing-comma-on-call-site" />
-        <error line="3571" column="33" source="standard:argument-list-wrapping" />
-        <error line="3571" column="47" source="standard:trailing-comma-on-call-site" />
-        <error line="3574" column="39" source="standard:condition-wrapping" />
-        <error line="3574" column="53" source="standard:condition-wrapping" />
-        <error line="3594" column="14" source="standard:trailing-comma-on-call-site" />
-        <error line="3643" column="48" source="standard:trailing-comma-on-call-site" />
-        <error line="3656" column="56" source="standard:trailing-comma-on-call-site" />
-        <error line="3657" column="46" source="standard:trailing-comma-on-call-site" />
-        <error line="3664" column="75" source="standard:trailing-comma-on-call-site" />
-        <error line="3668" column="81" source="standard:trailing-comma-on-call-site" />
-        <error line="3691" column="53" source="standard:multiline-if-else" />
-        <error line="3692" column="18" source="standard:multiline-if-else" />
-        <error line="3692" column="43" source="standard:trailing-comma-on-call-site" />
+        <error line="3184" column="22" source="standard:parameter-list-wrapping" />
+        <error line="3184" column="22" source="standard:function-signature" />
+        <error line="3184" column="37" source="standard:parameter-list-wrapping" />
+        <error line="3184" column="37" source="standard:function-signature" />
+        <error line="3185" column="30" source="standard:parameter-list-wrapping" />
+        <error line="3185" column="30" source="standard:function-signature" />
+        <error line="3185" column="46" source="standard:trailing-comma-on-declaration-site" />
+        <error line="3213" column="52" source="standard:trailing-comma-on-call-site" />
+        <error line="3214" column="14" source="standard:trailing-comma-on-call-site" />
+        <error line="3226" column="52" source="standard:trailing-comma-on-call-site" />
+        <error line="3227" column="14" source="standard:trailing-comma-on-call-site" />
+        <error line="3244" column="82" source="standard:trailing-comma-on-call-site" />
+        <error line="3260" column="82" source="standard:trailing-comma-on-call-site" />
+        <error line="3284" column="58" source="standard:statement-wrapping" />
+        <error line="3284" column="71" source="standard:statement-wrapping" />
+        <error line="3284" column="77" source="standard:statement-wrapping" />
+        <error line="3287" column="82" source="standard:trailing-comma-on-call-site" />
+        <error line="3296" column="28" source="standard:trailing-comma-on-call-site" />
+        <error line="3297" column="14" source="standard:trailing-comma-on-call-site" />
+        <error line="3305" column="54" source="standard:argument-list-wrapping" />
+        <error line="3306" column="45" source="standard:trailing-comma-on-call-site" />
+        <error line="3307" column="71" source="standard:trailing-comma-on-call-site" />
+        <error line="3316" column="28" source="standard:trailing-comma-on-call-site" />
+        <error line="3317" column="14" source="standard:trailing-comma-on-call-site" />
+        <error line="3330" column="58" source="standard:trailing-comma-on-call-site" />
+        <error line="3337" column="64" source="standard:trailing-comma-on-call-site" />
+        <error line="3350" column="52" source="standard:trailing-comma-on-call-site" />
+        <error line="3351" column="42" source="standard:trailing-comma-on-call-site" />
+        <error line="3358" column="43" source="standard:trailing-comma-on-call-site" />
+        <error line="3359" column="23" source="standard:statement-wrapping" />
+        <error line="3359" column="42" source="standard:statement-wrapping" />
+        <error line="3359" column="62" source="standard:statement-wrapping" />
+        <error line="3359" column="63" source="standard:trailing-comma-on-call-site" />
+        <error line="3391" column="52" source="standard:trailing-comma-on-call-site" />
+        <error line="3392" column="44" source="standard:trailing-comma-on-call-site" />
+        <error line="3400" column="46" source="standard:trailing-comma-on-call-site" />
+        <error line="3401" column="23" source="standard:statement-wrapping" />
+        <error line="3401" column="42" source="standard:statement-wrapping" />
+        <error line="3401" column="65" source="standard:statement-wrapping" />
+        <error line="3401" column="66" source="standard:trailing-comma-on-call-site" />
+        <error line="3418" column="74" source="standard:trailing-comma-on-call-site" />
+        <error line="3432" column="82" source="standard:trailing-comma-on-call-site" />
+        <error line="3442" column="59" source="standard:multiline-if-else" />
+        <error line="3443" column="22" source="standard:multiline-if-else" />
+        <error line="3465" column="41" source="standard:argument-list-wrapping" />
+        <error line="3465" column="44" source="standard:argument-list-wrapping" />
+        <error line="3465" column="47" source="standard:argument-list-wrapping" />
+        <error line="3465" column="48" source="standard:trailing-comma-on-call-site" />
+        <error line="3470" column="57" source="standard:multiline-if-else" />
+        <error line="3471" column="22" source="standard:multiline-if-else" />
+        <error line="3480" column="28" source="standard:trailing-comma-on-call-site" />
+        <error line="3481" column="14" source="standard:trailing-comma-on-call-site" />
+        <error line="3500" column="17" source="standard:function-signature" />
+        <error line="3500" column="41" source="standard:parameter-list-wrapping" />
+        <error line="3500" column="52" source="standard:trailing-comma-on-declaration-site" />
+        <error line="3500" column="53" source="standard:function-signature" />
+        <error line="3512" column="55" source="standard:trailing-comma-on-call-site" />
+        <error line="3519" column="28" source="standard:trailing-comma-on-declaration-site" />
+        <error line="3531" column="63" source="standard:trailing-comma-on-call-site" />
+        <error line="3570" column="33" source="standard:argument-list-wrapping" />
+        <error line="3570" column="47" source="standard:trailing-comma-on-call-site" />
+        <error line="3573" column="39" source="standard:condition-wrapping" />
+        <error line="3573" column="53" source="standard:condition-wrapping" />
+        <error line="3593" column="14" source="standard:trailing-comma-on-call-site" />
+        <error line="3642" column="48" source="standard:trailing-comma-on-call-site" />
+        <error line="3655" column="56" source="standard:trailing-comma-on-call-site" />
+        <error line="3656" column="46" source="standard:trailing-comma-on-call-site" />
+        <error line="3663" column="75" source="standard:trailing-comma-on-call-site" />
+        <error line="3667" column="81" source="standard:trailing-comma-on-call-site" />
+        <error line="3690" column="53" source="standard:multiline-if-else" />
+        <error line="3691" column="18" source="standard:multiline-if-else" />
+        <error line="3691" column="43" source="standard:trailing-comma-on-call-site" />
+        <error line="3734" column="1" source="standard:indent" />
         <error line="3735" column="1" source="standard:indent" />
         <error line="3736" column="1" source="standard:indent" />
+        <error line="3736" column="55" source="standard:multiline-if-else" />
         <error line="3737" column="1" source="standard:indent" />
-        <error line="3737" column="55" source="standard:multiline-if-else" />
+        <error line="3737" column="18" source="standard:multiline-if-else" />
         <error line="3738" column="1" source="standard:indent" />
-        <error line="3738" column="18" source="standard:multiline-if-else" />
         <error line="3739" column="1" source="standard:indent" />
         <error line="3740" column="1" source="standard:indent" />
         <error line="3741" column="1" source="standard:indent" />
@@ -793,77 +794,76 @@
         <error line="3754" column="1" source="standard:indent" />
         <error line="3755" column="1" source="standard:indent" />
         <error line="3756" column="1" source="standard:indent" />
+        <error line="3756" column="47" source="standard:condition-wrapping" />
         <error line="3757" column="1" source="standard:indent" />
-        <error line="3757" column="47" source="standard:condition-wrapping" />
         <error line="3758" column="1" source="standard:indent" />
         <error line="3759" column="1" source="standard:indent" />
+        <error line="3759" column="55" source="standard:condition-wrapping" />
         <error line="3760" column="1" source="standard:indent" />
-        <error line="3760" column="55" source="standard:condition-wrapping" />
         <error line="3761" column="1" source="standard:indent" />
+        <error line="3761" column="27" source="standard:multiline-if-else" />
         <error line="3762" column="1" source="standard:indent" />
-        <error line="3762" column="27" source="standard:multiline-if-else" />
         <error line="3763" column="1" source="standard:indent" />
         <error line="3764" column="1" source="standard:indent" />
         <error line="3765" column="1" source="standard:indent" />
         <error line="3766" column="1" source="standard:indent" />
         <error line="3767" column="1" source="standard:indent" />
         <error line="3768" column="1" source="standard:indent" />
-        <error line="3769" column="1" source="standard:indent" />
-        <error line="3783" column="41" source="standard:condition-wrapping" />
-        <error line="3793" column="86" source="standard:trailing-comma-on-call-site" />
-        <error line="3869" column="82" source="standard:trailing-comma-on-call-site" />
-        <error line="3891" column="57" source="standard:statement-wrapping" />
-        <error line="3891" column="66" source="standard:statement-wrapping" />
-        <error line="3891" column="72" source="standard:statement-wrapping" />
-        <error line="3903" column="83" source="standard:trailing-comma-on-call-site" />
-        <error line="3928" column="73" source="standard:trailing-comma-on-call-site" />
-        <error line="3953" column="40" source="standard:multiline-if-else" />
-        <error line="3954" column="18" source="standard:multiline-if-else" />
-        <error line="3962" column="50" source="standard:argument-list-wrapping" />
-        <error line="3962" column="62" source="standard:argument-list-wrapping" />
-        <error line="3962" column="68" source="standard:argument-list-wrapping" />
-        <error line="3962" column="71" source="standard:argument-list-wrapping" />
-        <error line="3962" column="83" source="standard:argument-list-wrapping" />
-        <error line="3962" column="89" source="standard:argument-list-wrapping" />
-        <error line="3962" column="92" source="standard:argument-list-wrapping" />
-        <error line="3962" column="101" source="standard:max-line-length" />
-        <error line="3962" column="105" source="standard:argument-list-wrapping" />
-        <error line="3962" column="113" source="standard:argument-list-wrapping" />
-        <error line="3962" column="114" source="standard:argument-list-wrapping" />
-        <error line="3992" column="36" source="standard:argument-list-wrapping" />
-        <error line="3992" column="50" source="standard:trailing-comma-on-call-site" />
-        <error line="4002" column="47" source="standard:condition-wrapping" />
-        <error line="4021" column="34" source="standard:condition-wrapping" />
-        <error line="4044" column="32" source="standard:argument-list-wrapping" />
-        <error line="4044" column="59" source="standard:argument-list-wrapping" />
-        <error line="4045" column="50" source="standard:trailing-comma-on-call-site" />
-        <error line="4074" column="52" source="standard:trailing-comma-on-call-site" />
-        <error line="4075" column="40" source="standard:trailing-comma-on-call-site" />
-        <error line="4189" column="44" source="standard:argument-list-wrapping" />
-        <error line="4189" column="56" source="standard:argument-list-wrapping" />
-        <error line="4189" column="84" source="standard:argument-list-wrapping" />
-        <error line="4189" column="101" source="standard:max-line-length" />
-        <error line="4189" column="102" source="standard:argument-list-wrapping" />
-        <error line="4203" column="47" source="standard:condition-wrapping" />
-        <error line="4209" column="61" source="standard:trailing-comma-on-call-site" />
-        <error line="4217" column="16" source="standard:multiline-if-else" />
-        <error line="4262" column="49" source="standard:argument-list-wrapping" />
-        <error line="4262" column="56" source="standard:trailing-comma-on-call-site" />
-        <error line="4273" column="33" source="standard:argument-list-wrapping" />
-        <error line="4273" column="46" source="standard:argument-list-wrapping" />
-        <error line="4273" column="56" source="standard:trailing-comma-on-call-site" />
-        <error line="4328" column="34" source="standard:argument-list-wrapping" />
-        <error line="4328" column="51" source="standard:argument-list-wrapping" />
-        <error line="4328" column="66" source="standard:argument-list-wrapping" />
-        <error line="4328" column="75" source="standard:trailing-comma-on-call-site" />
-        <error line="4342" column="55" source="standard:trailing-comma-on-call-site" />
-        <error line="4366" column="5" source="standard:class-signature" />
-        <error line="4393" column="23" source="standard:trailing-comma-on-declaration-site" />
-        <error line="4400" column="26" source="standard:argument-list-wrapping" />
-        <error line="4400" column="29" source="standard:argument-list-wrapping" />
-        <error line="4400" column="32" source="standard:argument-list-wrapping" />
-        <error line="4400" column="43" source="standard:argument-list-wrapping" />
-        <error line="4400" column="61" source="standard:trailing-comma-on-call-site" />
+        <error line="3782" column="41" source="standard:condition-wrapping" />
+        <error line="3792" column="86" source="standard:trailing-comma-on-call-site" />
+        <error line="3868" column="82" source="standard:trailing-comma-on-call-site" />
+        <error line="3890" column="57" source="standard:statement-wrapping" />
+        <error line="3890" column="66" source="standard:statement-wrapping" />
+        <error line="3890" column="72" source="standard:statement-wrapping" />
+        <error line="3902" column="83" source="standard:trailing-comma-on-call-site" />
+        <error line="3927" column="73" source="standard:trailing-comma-on-call-site" />
+        <error line="3952" column="40" source="standard:multiline-if-else" />
+        <error line="3953" column="18" source="standard:multiline-if-else" />
+        <error line="3961" column="50" source="standard:argument-list-wrapping" />
+        <error line="3961" column="62" source="standard:argument-list-wrapping" />
+        <error line="3961" column="68" source="standard:argument-list-wrapping" />
+        <error line="3961" column="71" source="standard:argument-list-wrapping" />
+        <error line="3961" column="83" source="standard:argument-list-wrapping" />
+        <error line="3961" column="89" source="standard:argument-list-wrapping" />
+        <error line="3961" column="92" source="standard:argument-list-wrapping" />
+        <error line="3961" column="101" source="standard:max-line-length" />
+        <error line="3961" column="105" source="standard:argument-list-wrapping" />
+        <error line="3961" column="113" source="standard:argument-list-wrapping" />
+        <error line="3961" column="114" source="standard:argument-list-wrapping" />
+        <error line="3991" column="36" source="standard:argument-list-wrapping" />
+        <error line="3991" column="50" source="standard:trailing-comma-on-call-site" />
+        <error line="4001" column="47" source="standard:condition-wrapping" />
+        <error line="4020" column="34" source="standard:condition-wrapping" />
+        <error line="4043" column="32" source="standard:argument-list-wrapping" />
+        <error line="4043" column="59" source="standard:argument-list-wrapping" />
+        <error line="4044" column="50" source="standard:trailing-comma-on-call-site" />
+        <error line="4073" column="52" source="standard:trailing-comma-on-call-site" />
+        <error line="4074" column="40" source="standard:trailing-comma-on-call-site" />
+        <error line="4188" column="44" source="standard:argument-list-wrapping" />
+        <error line="4188" column="56" source="standard:argument-list-wrapping" />
+        <error line="4188" column="84" source="standard:argument-list-wrapping" />
+        <error line="4188" column="101" source="standard:max-line-length" />
+        <error line="4188" column="102" source="standard:argument-list-wrapping" />
+        <error line="4202" column="47" source="standard:condition-wrapping" />
+        <error line="4208" column="61" source="standard:trailing-comma-on-call-site" />
+        <error line="4216" column="16" source="standard:multiline-if-else" />
+        <error line="4261" column="49" source="standard:argument-list-wrapping" />
+        <error line="4261" column="56" source="standard:trailing-comma-on-call-site" />
+        <error line="4272" column="33" source="standard:argument-list-wrapping" />
+        <error line="4272" column="46" source="standard:argument-list-wrapping" />
+        <error line="4272" column="56" source="standard:trailing-comma-on-call-site" />
+        <error line="4327" column="34" source="standard:argument-list-wrapping" />
+        <error line="4327" column="51" source="standard:argument-list-wrapping" />
+        <error line="4327" column="66" source="standard:argument-list-wrapping" />
+        <error line="4327" column="75" source="standard:trailing-comma-on-call-site" />
+        <error line="4341" column="55" source="standard:trailing-comma-on-call-site" />
+        <error line="4365" column="5" source="standard:class-signature" />
+        <error line="4392" column="23" source="standard:trailing-comma-on-declaration-site" />
+        <error line="4399" column="26" source="standard:argument-list-wrapping" />
+        <error line="4399" column="29" source="standard:argument-list-wrapping" />
+        <error line="4399" column="32" source="standard:argument-list-wrapping" />
+        <error line="4399" column="43" source="standard:argument-list-wrapping" />
+        <error line="4399" column="61" source="standard:trailing-comma-on-call-site" />
     </file>
     <file name="src/main/java/id/tasirin/streaming/MovieBoxMobile.kt">
         <error line="3" column="1" source="standard:import-ordering" />

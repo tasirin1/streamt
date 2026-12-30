@@ -3154,8 +3154,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     }
 
     /** Resolve mp4 penonton sendiri; label/kualitas host didahulukan. */
-    private fun resolveViewerDirectMp4(meta: JSONObject): Pair<PlaySource, String>? =
-        runCatching {
+    private fun resolveViewerDirectMp4(meta: JSONObject): Pair<PlaySource, String>? = runCatching {
             val provider = meta.optString("provider", "moviebox")
             val detail = api.detail(
                 provider,
