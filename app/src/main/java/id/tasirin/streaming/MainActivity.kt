@@ -57,6 +57,7 @@ import kotlin.math.abs
  * room, dan chat dari server website pemilik. HP sentuh + STB/TV
  * D-pad satu APK, Android 6 ke atas.
  */
+@androidx.media3.common.util.UnstableApi
 class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private val api = Api()
@@ -3082,7 +3083,6 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         }
     }
 
-    @androidx.media3.common.util.UnstableApi
     private fun buildPlayer(): ExoPlayer {
         // Header token room/cookie dewasa hanya ditambahkan
         // untuk alamat server sendiri: stream/subtitle absolut
@@ -3127,7 +3127,6 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             .build()
     }
 
-    @androidx.media3.common.util.UnstableApi
     private fun mediaItem(url: String, ext: String): MediaItem {
         val builder = MediaItem.Builder().setUri(Uri.parse(url))
         when (Logic.normalizeStreamExt(ext)) {
@@ -3242,7 +3241,6 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             ).firstOrNull()
     }.getOrNull()
 
-    @androidx.media3.common.util.UnstableApi
     private fun startPlayer(
         url: String, title: String, ext: String,
         positionSec: Double, playing: Boolean,
@@ -3665,7 +3663,6 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     }
 
     /** Layar penuh immersive: bar sistem sembunyi, film melebar. */
-    @androidx.media3.common.util.UnstableApi
     private fun enterFullscreen() {
         // Auto fullscreen sejak film diputar: immersive landscape,
         // video memenuhi layar, panel hanya sementara dari kontrol.
@@ -4376,7 +4373,6 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
      * pause tak sengaja), tekanan berikut bekerja normal.
      * Sentuh HP tidak berubah.
      */
-    @androidx.media3.common.util.UnstableApi
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val keyName = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
