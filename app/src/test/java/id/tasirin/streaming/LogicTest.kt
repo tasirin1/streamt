@@ -1550,6 +1550,48 @@ class LogicTest {
         assertEquals(false, Logic.validRoomCode("ABCDEFGHIJKLM"))
     }
 
+    @Test fun pilihanResolusiPlayer() {
+        fun src(label: String, q: Int, ext: String = "mpd") =
+            PlaySource("https://x/$label$q$ext", label, q, "", ext, "server")
+        val sources = listOf(
+            src("Dub Indonesia", 1080), src("Dub Indonesia", 720, "mp4"),
+            src("Dub Indonesia", 720), src("Dub Indonesia", 480),
+            src("Original", 2160), src("Original", 360),
+        )
+        // Menu hanya resolusi dub yang sama + track adaptif.
+        assertEquals(
+            listOf(1080, 720, 480),
+            Logic.resolutionChoices(sources, 0, listOf(720, 480)),
+        )
+        assertEquals(
+            listOf(1080, 720, 480, 240),
+            Logic.resolutionChoices(sources, 0, listOf(240)),
+        )
+        // Pindah resolusi tidak mengganti dub, DASH didahulukan.
+        assertEquals(
+            "mpd",
+            Logic.pickSourceForResolution(sources, 0, 720)?.ext,
+        )
+        assertEquals(null, Logic.pickSourceForResolution(sources, 0, 360))
+        // Otomatis + batas layar tidak dilampaui pilihan.
+        assertEquals("Otomatis", Logic.resolutionLabel(0))
+        assertEquals("720p", Logic.resolutionLabel(720))
+        assertEquals(0, Logic.sanitizeResolutionChoice(99999))
+        assertEquals(1280 to 720, Logic.maxVideoSizeForChoice(1920, 1080, 720))
+        assertEquals(1920 to 1080, Logic.maxVideoSizeForChoice(1920, 1080, 2160))
+        assertEquals(1920 to 1080, Logic.maxVideoSizeForChoice(1920, 1080, 0))
+        // Sumber otomatis menghormati cap, tetap dub teratas.
+        assertEquals(720, Logic.preferredAutoSource(sources, 720)?.quality)
+        assertEquals(480, Logic.preferredAutoSource(sources, 500)?.quality)
+        assertEquals(1080, Logic.preferredAutoSource(sources, 0)?.quality)
+        assertEquals(
+            360,
+            Logic.preferredAutoSource(
+                listOf(src("Original", 2160), src("Original", 360)), 144,
+            )?.quality,
+        )
+    }
+
     @Test fun volumeTambahanGainAman() {
         assertEquals(100, Logic.sanitizeVolumePercent(50))
         assertEquals(200, Logic.sanitizeVolumePercent(300))

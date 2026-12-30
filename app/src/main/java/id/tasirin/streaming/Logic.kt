@@ -1798,6 +1798,108 @@ object Logic {
         return w to h
     }
 
+    // Pilihan resolusi player (pemilik 2026-12-30 17:14):
+    // 0 = Otomatis (ABR bebas sampai batas layar), selain itu
+    // tinggi video pilihan pengguna (mis. 720). Audit: tanpa
+    // kunci ini ABR DASH/HLS naik-turun sendiri dan kedipan
+    // artifact muncul saat representasi berganti; mp4 tunggal
+    // tidak punya track lain, jadi pilihan diterapkan dengan
+    // pindah sumber dub yang sama di posisi yang sama.
+    fun sanitizeResolutionChoice(choice: Int): Int =
+        if (choice in 144..4320) choice else 0
+
+    fun resolutionLabel(choice: Int): String =
+        if (choice <= 0) "Otomatis" else "${choice}p"
+
+    /**
+     * Batas ukuran video untuk pilihan resolusi: pilihan
+     * mengecilkan batas layar (lebar ikut 16:9), tidak pernah
+     * melebihi layar. Otomatis = batas layar apa adanya.
+     */
+    fun maxVideoSizeForChoice(
+        widthPx: Int,
+        heightPx: Int,
+        choice: Int
+    ): Pair<Int, Int> {
+        val (screenW, screenH) = maxVideoSizePx(widthPx, heightPx)
+        val h = sanitizeResolutionChoice(choice)
+        if (h <= 0 || h >= screenH) return screenW to screenH
+        val w = (h * 16 / 9).coerceAtMost(screenW)
+        return w to h
+    }
+
+    /**
+     * Resolusi yang ditawarkan menu: tinggi track adaptif
+     * yang benar-benar ada plus kualitas sumber dub yang
+     * sama dengan sumber sekarang (pindah resolusi tidak
+     * boleh diam-diam mengganti dub). Urut besar ke kecil.
+     */
+    fun resolutionChoices(
+        sources: List<PlaySource>,
+        currentIndex: Int,
+        trackHeights: List<Int>
+    ): List<Int> {
+        val current = sources.getOrNull(currentIndex)
+        val dub = current?.let { normalizeDubLabel(it.label) }
+        val fromSources = sources
+            .filter { dub == null || normalizeDubLabel(it.label) == dub }
+            .map { it.quality }
+        return (fromSources + trackHeights)
+            .filter { it in 144..4320 }
+            .distinct()
+            .sortedDescending()
+    }
+
+    /**
+     * Sumber dub sama pada resolusi pilihan: format terbukti
+     * jalan dulu (DASH/HLS sebelum mp4), codec mampu perangkat
+     * dulu. Null = tidak ada sumber persis itu (menu hanya
+     * menawarkan yang ada, jadi null berarti daftar berubah).
+     */
+    fun pickSourceForResolution(
+        sources: List<PlaySource>,
+        currentIndex: Int,
+        choice: Int,
+        hevcSupported: Boolean = true
+    ): PlaySource? {
+        val current = sources.getOrNull(currentIndex) ?: return null
+        if (choice <= 0) return current
+        val dub = normalizeDubLabel(current.label)
+        return sources
+            .filter {
+                normalizeDubLabel(it.label) == dub && it.quality == choice
+            }
+            .minWithOrNull(
+                compareBy<PlaySource> { codecRank(it, hevcSupported) }
+                    .thenBy { formatRank(it) }
+            )
+    }
+
+    /**
+     * Sumber otomatis (riwayat/preload/episode berikut/direct
+     * play) menghormati pilihan resolusi tersimpan: di dalam
+     * kelompok dub teratas yang sama, kualitas tertinggi yang
+     * tidak melebihi pilihan; semua di atas pilihan = yang
+     * terkecil. Otomatis = sumber teratas apa adanya.
+     * Klik manual di detail tidak lewat sini.
+     */
+    fun preferredAutoSource(
+        sources: List<PlaySource>,
+        choice: Int
+    ): PlaySource? {
+        val first = sources.firstOrNull() ?: return null
+        val cap = sanitizeResolutionChoice(choice)
+        if (cap <= 0 || first.quality <= cap) return first
+        val dub = normalizeDubLabel(first.label)
+        val sameDub = sources.filter {
+            normalizeDubLabel(it.label) == dub && it.quality > 0
+        }
+        return sameDub.filter { it.quality <= cap }
+            .maxByOrNull { it.quality }
+            ?: sameDub.minByOrNull { it.quality }
+            ?: first
+    }
+
     /**
      * Pilihan subtitle pengguna dipertahankan antar-sumber
      * (fallback error), episode berikut (auto-next), dan

@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+## [0.1.28] - 2026-12-30
+
+### Added
+
+- Pemilihan resolusi di menu gear player (pemilik 17:14):
+  Otomatis + resolusi yang benar-benar tersedia (track
+  DASH/HLS + sumber dub yang sama), label sederhana,
+  pilihan tersimpan, fokus D-pad/sentuh. Track adaptif
+  dikunci di tempat tanpa restart posisi; mp4/sumber
+  tunggal pindah sumber dub sama di posisi yang sama
+  tanpa menyiarkan sync ke room. Sumber otomatis
+  (riwayat/preload/episode berikut/direct-play)
+  menghormati pilihan tersimpan.
+
+### Fixed
+
+- Audit player/resolusi: track selector sebelumnya lokal
+  di buildPlayer sehingga batas ABR tidak bisa diubah
+  saat film jalan dan representasi DASH/HLS bebas
+  naik-turun (kedipan artifact saat berganti). Selector
+  kini field, pilihan resolusi mengunci track/membatasi
+  ABR, dan dikunci lagi di manifest episode berikut
+  hanya bila track aktif belum sesuai.
+
 ## [0.1.27] - 2026-12-30
 
 ### Changed
