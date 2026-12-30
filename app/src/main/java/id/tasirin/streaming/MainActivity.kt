@@ -148,6 +148,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var nowResumeKey = ""
     private var pendingResumeKey = ""
     private var currentStreamUrl = ""
+    // Identitas sync (id proksi absolut) bisa beda dari src
+    // player lokal mp4 langsung; anchor dibandingkan ke ini.
+    private var currentSyncUrl = ""
+    private var remoteMeta: JSONObject? = null
+    private var remoteTitle = ""
+    private var viewerDirectTried = false
     private var currentCaptions: List<Caption> = emptyList()
     private var captionIndex = 0 // -1 = mati
     // Pilihan subtitle pengguna: dipertahankan antar-fallback/
@@ -1095,6 +1101,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         currentCaptions = emptyList()
         captionIndex = -1
         currentStreamUrl = ""
+        currentSyncUrl = ""
+        remoteMeta = null
+        viewerDirectTried = false
         roomPlayingState = null
         roomBannerBox = null
         roomBannerText = null
@@ -2944,12 +2953,17 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     currentCaptions = safeCaptions
                     captionIndex = chosenIndex
                     nowQualityLabel = Logic.sourceLabel(source)
+                    // Tanpa varian terbukti, mp4 diputar langsung
+                    // dari perangkat ini (proksi ditolak CDN 428);
+                    // sync di bawah tetap streamPath proksi + meta.
+                    val directUrl = Logic.directMp4Url(source, sources)
                     startPlayer(
-                        api.absolute(streamPath),
+                        directUrl.ifEmpty { api.absolute(streamPath) },
                         "${detail.item.title} ${Logic.episodeLabel(ep)}",
                         source.ext,
                         positionSec = startPos,
                         playing = true,
+                        syncUrl = api.absolute(streamPath),
                     )
                     // Siarkan ke room hanya bila host: penonton
                     // yang memilih sumber sendiri tidak merebut sync.
@@ -3088,9 +3102,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     private fun startPlayer(
         url: String, title: String, ext: String,
         positionSec: Double, playing: Boolean,
+        syncUrl: String = url,
     ) {
         nowTitle = title
         currentStreamUrl = url
+        currentSyncUrl = syncUrl
         resumeClampPending = positionSec > 0
         ++screenInstance
         screenKind = "player"
@@ -3467,6 +3483,83 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
 
             override fun onPlayerError(error: PlaybackException) {
                 if (exo !== player) return
+                // Penonton: proksi mp4 gagal (428 IP server) ->
+                // resolve mp4 sendiri dari meta dan putar langsung
+                // lokal. URL host tidak pernah diterima; identitas
+                // sync tetap id proksi host.
+                val meta = remoteMeta
+                if (!api.isHost && !viewerDirectTried && meta != null &&
+                    meta.optString("ext").lowercase() == "mp4" &&
+                    meta.optString("detailPath").isNotEmpty()
+                ) {
+                    viewerDirectTried = true
+                    toast("Film gagal lewat server, mencoba langsung…")
+                    val syncUrl = currentSyncUrl
+                    val title = remoteTitle
+                    val posSec = exo.currentPosition / 1000.0
+                    val wasPlaying = exo.playWhenReady
+                    io.execute {
+                        val pick = runCatching {
+                            val provider = meta.optString(
+                                "provider", "moviebox",
+                            )
+                            val detail = api.detail(
+                                provider,
+                                meta.optString("detailPath"),
+                                knownAdult = meta.optBoolean("adult"),
+                            )
+                            val ep = Episode(
+                                meta.optInt("se"), meta.optInt("ep"), "",
+                            )
+                            val resolved = fetchSourcesFor(detail, ep)
+                            resolved.first
+                                .map { it to Logic.directMp4Candidate(it) }
+                                .filter { it.second.isNotEmpty() }
+                                .sortedWith(
+                                    compareBy<Pair<PlaySource, String>> {
+                                        if (Logic.normalizeDubLabel(
+                                                it.first.label,
+                                            ) == Logic.normalizeDubLabel(
+                                                meta.optString("label"),
+                                            )
+                                        ) 0 else 1
+                                    }.thenBy {
+                                        if (it.first.quality ==
+                                            meta.optInt("quality")
+                                        ) 0 else 1
+                                    }.thenBy {
+                                        kotlin.math.abs(
+                                            it.first.quality -
+                                                meta.optInt("quality"),
+                                        )
+                                    },
+                                ).firstOrNull()
+                        }.getOrNull()
+                        main.post {
+                            if (player !== exo ||
+                                currentSyncUrl != syncUrl
+                            ) return@post
+                            if (pick == null) {
+                                toast(
+                                    "Film tidak bisa diputar. " +
+                                        "Coba sumber lain.",
+                                )
+                            } else {
+                                applyingRemote = true
+                                startPlayer(
+                                    pick.second, title, "mp4",
+                                    positionSec = posSec,
+                                    playing = wasPlaying,
+                                    syncUrl = syncUrl,
+                                )
+                                main.postDelayed(
+                                    { applyingRemote = false }, 1500,
+                                )
+                            }
+                        }
+                    }
+                    return
+                }
                 val detail = nowDetail
                 val ep = nowEpisode
                 val nextIndex = Logic.nextFallbackIndex(
@@ -4119,7 +4212,10 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         } else lbl
         val absolute = api.absolute(url)
         val exo = player
-        if (exo == null || currentStreamUrl != absolute) {
+        if (exo == null || currentSyncUrl != absolute) {
+            remoteMeta = meta
+            remoteTitle = title
+            viewerDirectTried = false
             // Film host membatalkan async lokal yang sedang jalan:
             // hasil lama tidak menimpa film host.
             playGeneration++

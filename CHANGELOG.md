@@ -4,6 +4,16 @@
 
 ### Fixed
 
+- mp4 tanpa varian terbukti (DASH/HLS/server) diputar
+  langsung dari perangkat yang me-resolve: mp4 resource
+  MovieBox terikat IP peminta dan proksi server ditolak
+  CDN 428 (log pemilik Tukang Ojek Pengkolan S1 E17,
+  hanya 2 mp4). Register-source tetap jalan dan sync
+  tetap id proksi + meta; URL langsung hanya lokal,
+  tidak disiarkan ke penonton. Penonton yang proksinya
+  gagal me-resolve mp4 sendiri dari meta lalu langsung
+  lokal, posisi mengikuti host.
+
 - Sumber putar paritas website: detector subject-api/get,
   play-info retry h264, dan H5 cadangan bila tanpa DASH
   dikumpulkan dari perangkat; header mode normal tidak

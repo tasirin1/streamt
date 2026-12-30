@@ -150,6 +150,55 @@ class LogicTest {
         assertTrue(Logic.episodeMatches(null, 1, 1))
     }
 
+    @Test fun mp4LangsungHanyaTanpaVarianTerbukti() {
+        // E17 pemilik: hanya mp4 perangkat, proksi ditolak 428.
+        // Langsung dari perangkat yang resolve; sync tetap proksi.
+        val mp4 = PlaySource(
+            "https://bcdn4.hakunaymatata.com/a.mp4?sign=x",
+            "Original Audio", 480, "h264", "mp4", "browser",
+        )
+        val mp4360 = mp4.copy(
+            url = "https://bcdn4.hakunaymatata.com/b.mp4", quality = 360,
+        )
+        assertEquals(mp4.url, Logic.directMp4Url(mp4, listOf(mp4, mp4360)))
+        val dash = PlaySource(
+            "https://sbcdn7.hakunaymatata.com/a.mpd",
+            "Original Audio", 720, "hevc", "mpd", "browser",
+        )
+        assertEquals("", Logic.directMp4Url(mp4, listOf(mp4, dash)))
+        assertEquals(
+            "",
+            Logic.directMp4Url(
+                mp4.copy(signCookie = "CloudFront-Policy=x"),
+                listOf(mp4),
+            ),
+        )
+        assertEquals(
+            "",
+            Logic.directMp4Url(mp4.copy(origin = "server"), listOf(mp4)),
+        )
+        assertEquals(
+            "",
+            Logic.directMp4Url(mp4.copy(provider = "xvideos"), listOf(mp4)),
+        )
+        assertEquals(
+            "",
+            Logic.directMp4Url(
+                mp4.copy(url = "http://bcdn4.hakunaymatata.com/a.mp4"),
+                listOf(mp4),
+            ),
+        )
+        assertEquals(
+            "",
+            Logic.directMp4Url(
+                mp4.copy(url = "https://127.0.0.1/a.mp4"), listOf(mp4),
+            ),
+        )
+        // Kandidat penonton: resolve sendiri, tetap mp4 saja.
+        assertEquals(mp4.url, Logic.directMp4Candidate(mp4))
+        assertEquals("", Logic.directMp4Candidate(dash))
+    }
+
     @Test fun gabunganJudulSamaSatuKartu() {
         fun item(title: String, provider: String) = CatalogItem(
             "1", title, "movie", "", "2024", "", "", "slug", provider,

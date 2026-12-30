@@ -512,15 +512,63 @@ object Logic {
         isHttpUrl(url) && !isServerUrl(url)
 
     /**
-     * Player hanya menerima stream proksi opaque server
-     * (register-source/sumber server), tidak pernah URL CDN
-     * langsung: website sebagai perantara persis, signCookie
-     * hanya di server. Dugaan pemilik 2026-12-30 teruji log:
+     * Identitas sync hanya stream proksi opaque server
+     * (register-source/sumber server): URL CDN langsung tidak
+     * pernah disiarkan. Dugaan pemilik 2026-12-30 teruji log:
      * aplikasi memang sudah register-source, yang ditolak
-     * 428 adalah IP server mengambil mp4 resource.
+     * 428 adalah IP server mengambil mp4 resource. Karena itu
+     * mp4 tanpa varian terbukti diputar langsung lokal dari
+     * perangkat yang resolve (directMp4Url), sync tetap proksi.
      */
     fun isProxyStreamPath(path: String): Boolean =
         Regex("^/api/stream/[A-Za-z0-9_-]+$").matches(path.trim())
+
+    /**
+     * Kandidat mp4 langsung dari perangkat yang me-resolve:
+     * mp4 resource MovieBox terikat IP peminta, proksi server
+     * ditolak CDN 428, sedangkan perangkat ini diberi URL
+     * untuk IP-nya sendiri. Hanya mp4 browser MovieBox/MVW
+     * https publik tanpa signCookie. URL hanya diputar lokal;
+     * sync tetap id proksi + meta, tidak disiarkan ke penonton.
+     */
+    fun directMp4Candidate(source: PlaySource): String {
+        if (source.origin != "browser") return ""
+        if (source.provider != "moviebox" &&
+            source.provider != "moviebox-web"
+        ) return ""
+        if (source.signCookie.isNotEmpty()) return ""
+        if (source.ext.lowercase() != "mp4") return ""
+        val url = source.url.trim()
+        if (!url.lowercase().startsWith("https://")) return ""
+        val host = url.substringAfter("://").substringBefore("/")
+            .substringBefore(":").lowercase().trimEnd('.')
+        if (host.isEmpty() || host == "localhost" ||
+            host.endsWith(".local") || host.endsWith(".internal") ||
+            host.contains(":") ||
+            Regex("^(0\\.|127\\.|10\\.|192\\.168\\.|169\\.254\\.)")
+                .containsMatchIn(host) ||
+            Regex("^172\\.(1[6-9]|2\\d|3[01])\\.").containsMatchIn(host) ||
+            Regex("^100\\.(6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.")
+                .containsMatchIn(host)
+        ) return ""
+        return url
+    }
+
+    /**
+     * Langsung hanya bila daftar ini tidak punya varian
+     * terbukti jalan lewat proksi (DASH/HLS/sumber server):
+     * jalur proksi tetap pilihan utama.
+     */
+    fun directMp4Url(
+        source: PlaySource,
+        sources: List<PlaySource>,
+    ): String {
+        val hasProven = sources.any {
+            it.origin == "server" || it.ext.lowercase() in
+                setOf("mpd", "m3u8")
+        }
+        return if (hasProven) "" else directMp4Candidate(source)
+    }
 
     /** Episode detector/resource cocok se/ep yang diminta. */
     fun episodeMatches(raw: String?, se: Int, ep: Int): Boolean {
