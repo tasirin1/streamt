@@ -26,3 +26,74 @@ Aturan kerja repo ini (owner: tasirin1):
   perbaiki = akar masalah, patch minimal, build gagal didahulukan.
 - Klaim selesai wajib bukti verifikasi nyata (tes/CI dibaca, cek di
   perangkat pemilik). CI hijau saja bukan bukti selesai.
+
+## Keputusan repo: tetap pisah (pemilik 2026-12-30)
+
+Repo ini dan `tasirin-cloudstream-web` (Node, deploy Koyeb)
+**sengaja tetap terpisah**: toolchain, CI, siklus rilis beda
+(APK bertanda tangan vs deploy server). Kontrak bersama
+didokumentasikan di AGENTS.md kedua repo; ubah kontrak =
+ubah kedua dokumen + kedua sisi kode dalam rilis sama.
+
+## Arsitektur
+
+- Satu APK HP sentuh + STB/TV D-pad. Mode TV rel navigasi
+  samping kiri + grid poster mengikuti lebar; mode HP bar
+  bawah; pilihan manual Otomatis/HP/TV. Bytecode JVM 1.8.
+- Klien server website yang sama, asal Koyeb satu-satunya
+  alamat publik (workers.dev dibuang 2026-12-29 diblokir
+  operator pemilik; jangan kembalikan).
+- Berkas utama: `MainActivity.kt` UI/player, `Logic.kt`
+  logika murni teruji, `Api.kt` HTTP server,
+  `MovieBoxMobile.kt` resolve sumber perangkat,
+  `Secrets.kt` string sensitif terenkripsi XOR.
+
+## Kontrak terbukti (jangan dirusak)
+
+- API mobile MovieBox menolak IP datacenter (403 wilayah):
+  sumber di-resolve dari perangkat, didaftarkan proksi
+  server (`register-source`), penonton memutar id opaque
+  `/api/stream/<id>` terikat room.
+- Putar terbukti DASH hevc proksi + signCookie. Mp4
+  terikat IP peminta, ditolak CDN 428 dari IP server: mp4
+  tanpa DASH/HLS diputar langsung perangkat yang
+  me-resolve, URL tidak disiarkan; penonton resolve sendiri.
+- Layout kunci jenis provider, bukan flag mode: MovieBox/
+  Web poster tegak + detail; dewasa khusus thumbnail lebar
+  direct-play. Tanpa simbol 18+, Mode Dewasa samar.
+- Sync mengikuti host; keluar player bisa gabung lagi
+  (Gabung nonton / Chat saja). Kode room normalisasi server.
+- Preload episode berikut senyap tanpa indikator teks,
+  transisi tanpa kontrol/layar hitam, auto-next hanya
+  sisa <=2 detik. Klik Riwayat langsung putar.
+
+## Closed-source / anti-bocor
+
+- Repo private (2026-12-30); unduh APK butuh login GitHub.
+- Release R8 full mode minify+obfuscate+shrink, kamus
+  obfuscation, log produksi dibuang. Jangan matikan minify.
+- Endpoint/kunci di `Secrets.kt` terenkripsi runtime.
+  Batas jujur: penyerang mahir tetap bisa ekstrak nilai
+  runtime; ini menaikkan biaya bongkar.
+- allowBackup=false, cleartext mati, hanya MainActivity
+  exported. Log tanpa URL bertanda tangan/token.
+
+## Signing, CI, Dependabot
+
+- Keystore permanen GitHub Secrets `RELEASE_KEYSTORE_*`;
+  cache CI tidak persisten, jangan kembali. Sidik SHA-256
+  awalan `ED:F1:96:D5` akhiran `45:12:A7`; verifikasi APK
+  rilis, update menimpa tanpa uninstall.
+- CI: Build APK, audit detekt/ktlint/Lint/Kover, CodeQL,
+  Gitleaks, OSV. Baseline utang lama; temuan baru merah,
+  perbaiki akar jangan longgarkan. Repo private code
+  scanning tidak aktif, SARIF mati, analisis gerbang lokal.
+- Cap Dependabot disengaja demi STB/compileSdk 34: Glide 5,
+  core-ktx >=1.15, appcompat >=1.8, OkHttp 5, Kotlin 2.x,
+  AGP 9, RecyclerView >=1.4, ktlint plugin >=13 ditolak.
+- PR jangan ditutup sebelum selesai terbukti CI hijau;
+  PR/CI saringan kode. PR tanpa kunci permanen.
+- Kontrak terbukti dulu, uji matriks, tes regresi
+  gagal-dulu, log menentukan bukan tebakan. Laporan versi/
+  commit/tes dibaca/cek perangkat; belum terverifikasi
+  dinyatakan belum.

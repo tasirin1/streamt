@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
  */
 class Api {
     companion object {
-        const val BASE = Logic.SERVER_BASE
+        val BASE: String get() = Logic.SERVER_BASE
         const val MAX_BODY_BYTES = 4_000_000L
         const val API_CALL_TIMEOUT_SEC = 90L
         const val WS_PING_SEC = 20L
