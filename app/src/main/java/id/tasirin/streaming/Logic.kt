@@ -164,17 +164,6 @@ object Logic {
         return (cardDp * 3 / 2).coerceIn(POSTER_TV_MIN_DP, POSTER_TV_MAX_DP)
     }
 
-        val cardDp = (contentDp / safeSpan).coerceAtLeast(48)
-        return if (wide) {
-            val wideCardDp = cardDp * wideSpanSize(tv, safeSpan)
-            val w = (wideCardDp * 2).coerceIn(320, 480)
-            w to (w * 9 / 16)
-        } else {
-            val w = (cardDp * 2).coerceIn(160, 320)
-            w to (w * 3 / 2)
-        }
-    }
-
     /**
      * Ukuran decode poster (dp) mengikuti lebar kartu nyata,
      * 2x untuk ketajaman. Dulu tetap 320x480dp: di TV density
@@ -183,6 +172,17 @@ object Logic {
      * dan jank scroll di STB/HP kentang tanpa manfaat visual.
      * Thumbnail lebar dibatasi 480dp, poster 320dp.
      */
+    const val POSTER_DECODE_MIN_DP = 160
+    const val POSTER_DECODE_MAX_DP = 320
+    const val WIDE_DECODE_MIN_DP = 320
+    const val WIDE_DECODE_MAX_DP = 480
+    const val HP_GRID_PADDING_DP = 32
+    const val CARD_MIN_DP = 48
+    const val WIDE_RATIO_NUM = 9
+    const val WIDE_RATIO_DEN = 16
+    const val POSTER_RATIO_NUM = 3
+    const val POSTER_RATIO_DEN = 2
+
     fun posterDecodeDp(
         wide: Boolean,
         tv: Boolean,
@@ -193,16 +193,16 @@ object Logic {
         val contentDp = if (tv) {
             widthDp - REL_DAN_PADDING_DP
         } else {
-            widthDp - 32
+            widthDp - HP_GRID_PADDING_DP
         }
-        val cardDp = (contentDp / safeSpan).coerceAtLeast(48)
+        val cardDp = (contentDp / safeSpan).coerceAtLeast(CARD_MIN_DP)
         return if (wide) {
             val wideCardDp = cardDp * wideSpanSize(tv, safeSpan)
-            val w = (wideCardDp * 2).coerceIn(320, 480)
-            w to (w * 9 / 16)
+            val w = (wideCardDp * 2).coerceIn(WIDE_DECODE_MIN_DP, WIDE_DECODE_MAX_DP)
+            w to (w * WIDE_RATIO_NUM / WIDE_RATIO_DEN)
         } else {
-            val w = (cardDp * 2).coerceIn(160, 320)
-            w to (w * 3 / 2)
+            val w = (cardDp * 2).coerceIn(POSTER_DECODE_MIN_DP, POSTER_DECODE_MAX_DP)
+            w to (w * POSTER_RATIO_NUM / POSTER_RATIO_DEN)
         }
     }
 
@@ -1419,9 +1419,12 @@ object Logic {
      * 1080p/720p (decoder + data terbuang di STB/HP kentang).
      * Layar portrait HP dibalik: film selalu landscape.
      */
+    const val MIN_VIDEO_WIDTH_PX = 640
+    const val MIN_VIDEO_HEIGHT_PX = 360
+
     fun maxVideoSizePx(widthPx: Int, heightPx: Int): Pair<Int, Int> {
-        val w = maxOf(widthPx, heightPx).coerceAtLeast(640)
-        val h = minOf(widthPx, heightPx).coerceAtLeast(360)
+        val w = maxOf(widthPx, heightPx).coerceAtLeast(MIN_VIDEO_WIDTH_PX)
+        val h = minOf(widthPx, heightPx).coerceAtLeast(MIN_VIDEO_HEIGHT_PX)
         return w to h
     }
 

@@ -25,6 +25,7 @@ class Api {
         const val BASE = Logic.SERVER_BASE
         const val MAX_BODY_BYTES = 4_000_000L
         const val API_CALL_TIMEOUT_SEC = 90L
+        const val WS_PING_SEC = 20L
     }
 
     // Timeout sambung pendek supaya gagal cepat terasa; baca tetap
@@ -37,7 +38,7 @@ class Api {
         // gagal terdeteksi OkHttp dan jalur reconnect jalan,
         // tidak menunggu watchdog aplikasi 70 detik. Hanya
         // WebSocket yang memakai ping frame; HTTP/player tidak.
-        .pingInterval(20, TimeUnit.SECONDS)
+        .pingInterval(WS_PING_SEC, TimeUnit.SECONDS)
         .build()
 
     // Klien API ber-callTimeout: respons menetes pelan tidak
