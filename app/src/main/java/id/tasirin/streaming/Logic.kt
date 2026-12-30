@@ -1308,7 +1308,8 @@ object Logic {
     fun hasPrivacyResidue(keys: Set<String>): Boolean =
         keys.any {
             it == "history" || it == "searchHistory" ||
-                it.startsWith("resume:") || it in DETAIL_PREF_KEYS ||
+                it.startsWith("resume:") || it == "resumeIndex" ||
+                it in DETAIL_PREF_KEYS ||
                 it == browseSectionPrefKey(true)
         }
 
@@ -1341,6 +1342,27 @@ object Logic {
     /** Kunci resume per judul+episode di penyimpanan lokal. */
     fun resumeKey(provider: String, detailPath: String, se: Int, ep: Int): String =
         "resume:$provider|$detailPath|$se|$ep"
+
+    // Resume dibatasi judul/episode terbaru: kunci per episode
+    // dulu menumpuk selamanya di SharedPreferences (dimuat
+    // utuh tiap proses mulai, flash STB kecil).
+    const val MAX_RESUME_KEYS = 60
+
+    /**
+     * Indeks resume terbaru-di-depan sesudah [key] disimpan:
+     * kunci naik ke depan, sisanya dipotong [max]; kembalikan
+     * indeks baru + kunci yang harus dihapus dari penyimpanan.
+     */
+    fun resumeIndexUpdate(
+        index: List<String>,
+        key: String,
+        max: Int = MAX_RESUME_KEYS,
+    ): Pair<List<String>, List<String>> {
+        val ordered = (listOf(key) + index.filter { it != key })
+            .filter { it.startsWith("resume:") }
+        val kept = ordered.take(max.coerceAtLeast(1))
+        return kept to ordered.drop(kept.size)
+    }
 
     /**
      * Lanjut posisi hanya bila sudah cukup jauh dari awal dan

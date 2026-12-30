@@ -1378,6 +1378,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     val editor = prefs.edit()
                         .remove("history")
                         .remove("searchHistory")
+                        .remove("resumeIndex")
                         .remove(Logic.browseSectionPrefKey(true))
                     for (key in Logic.DETAIL_PREF_KEYS) editor.remove(key)
                     for (key in prefs.all.keys) {
@@ -3877,11 +3878,29 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         if (!force && abs(pos - lastResumeSavedPos) < RESUME_SAVE_MIN_MOVE_SEC) {
             return
         }
-        val editor = getSharedPreferences("tasirin", MODE_PRIVATE).edit()
+        val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
+        val editor = prefs.edit()
         when (Logic.resumeAction(pos, dur)) {
             "save" -> {
                 lastResumeSavedPos = pos
-                editor.putFloat(nowResumeKey, pos.toFloat()).apply()
+                editor.putFloat(nowResumeKey, pos.toFloat())
+                // Indeks resume dibatasi 60 terbaru; kunci lama
+                // (termasuk warisan tanpa indeks) dihapus supaya
+                // penyimpanan tidak menumpuk selamanya.
+                val index = (prefs.getString("resumeIndex", "") ?: "")
+                    .lines().filter { it.isNotBlank() }
+                val (kept, removed) = Logic.resumeIndexUpdate(
+                    index, nowResumeKey,
+                )
+                editor.putString("resumeIndex", kept.joinToString("\n"))
+                for (key in removed) editor.remove(key)
+                val legacy = prefs.all.keys.filter {
+                    it.startsWith("resume:") && it !in kept
+                }
+                if (legacy.size + kept.size > Logic.MAX_RESUME_KEYS) {
+                    for (key in legacy) editor.remove(key)
+                }
+                editor.apply()
             }
             "clear" -> {
                 lastResumeSavedPos = -1.0

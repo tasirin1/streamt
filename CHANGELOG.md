@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- Posisi lanjut (resume) dibatasi 60 judul/episode
+  terbaru: kunci per episode dulu menumpuk selamanya di
+  penyimpanan lokal yang dimuat utuh tiap aplikasi mulai.
+
 - Format stream alias "dash"/"hls" dari server/provider
   kini dikenali sebagai DASH/HLS (dulu URL proksi opaque
   tanpa MIME manifest ditebak progressive dan gagal), mkv

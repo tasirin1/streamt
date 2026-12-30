@@ -876,6 +876,23 @@ class LogicTest {
         assertEquals(-1, Logic.pickCaptionIndex(emptyList(), "", off = false))
     }
 
+    @Test fun indeksResumeDibatasiTerbaru() {
+        val lama = (1..70).map { "resume:moviebox|judul$it|0|0" }
+        val (kept, removed) = Logic.resumeIndexUpdate(
+            lama, "resume:moviebox|baru|1|2",
+        )
+        assertEquals(Logic.MAX_RESUME_KEYS, kept.size)
+        assertEquals("resume:moviebox|baru|1|2", kept.first())
+        assertEquals(11, removed.size)
+        // Kunci yang disimpan lagi naik ke depan tanpa duplikat.
+        val (kept2, removed2) = Logic.resumeIndexUpdate(
+            listOf("resume:a|1|0|0", "resume:b|2|0|0"),
+            "resume:b|2|0|0",
+        )
+        assertEquals(listOf("resume:b|2|0|0", "resume:a|1|0|0"), kept2)
+        assertEquals(emptyList<String>(), removed2)
+    }
+
     @Test fun aliasFormatDanSubtitleTtml() {
         // Kind server "dash"/"hls" sama dengan mpd/m3u8.
         assertEquals("mpd", Logic.normalizeStreamExt("dash"))
