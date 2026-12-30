@@ -150,11 +150,10 @@ object Logic {
         controllerVisible: Boolean,
         sheetOpen: Boolean,
         keyName: String
-    ): Boolean =
-        screen == "player" &&
-            !controllerVisible &&
-            !sheetOpen &&
-            keyName in DPAD_WAKE_KEYS
+    ): Boolean = screen == "player" &&
+        !controllerVisible &&
+        !sheetOpen &&
+        keyName in DPAD_WAKE_KEYS
 
     // Danmaku ala website: 6 lane di paruh atas video, lane
     // dilacak sampai kosong supaya pesan tidak bertabrakan.

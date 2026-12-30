@@ -3999,7 +3999,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
      * pause tak sengaja), tekanan berikut bekerja normal.
      * Sentuh HP tidak berubah.
      */
-    @OptIn(androidx.media3.common.util.UnstableApi::class)
+    @androidx.media3.common.util.UnstableApi
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val keyName = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
