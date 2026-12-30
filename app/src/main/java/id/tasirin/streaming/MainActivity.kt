@@ -61,11 +61,20 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private val io = Executors.newCachedThreadPool()
     private val main = Handler(Looper.getMainLooper())
 
-    private val isTv: Boolean by lazy {
+    /** Deteksi perangkat TV/STB (leanback atau tanpa sentuh). */
+    private val detectedTv: Boolean by lazy {
         val uiMode = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
         uiMode.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
             !packageManager.hasSystemFeature("android.hardware.touchscreen")
     }
+
+    // Pilihan tampilan manual Pengaturan: auto/hp/tv tersimpan.
+    // Mode TV navigasi rel samping kiri (bar bawah tidak bisa
+    // dijangkau D-pad STB, usul pemilik 2026-12-30); mode HP
+    // bar bawah seperti website.
+    private var navPref = "auto"
+    private val isTv: Boolean
+        get() = Logic.tvMode(navPref, detectedTv)
 
     private lateinit var root: FrameLayout
     private var screen: View? = null
@@ -180,6 +189,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
         myName = prefs.getString("name", "") ?: ""
         danmakuOn = prefs.getString("danmaku", "on") != "off"
+        navPref = prefs.getString("navMode", "auto") ?: "auto"
         adultSaved = prefs.getBoolean("adultSaved", false)
         roomCode = prefs.getString("room", "") ?: ""
         if (Logic.shouldRestoreSession(
@@ -327,7 +337,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /** Orientasi mengikuti layar: player landscape, lain portrait. */
     private fun applyOrientation(screen: String) {
-        requestedOrientation = when (Logic.orientationMode(screen, isTv)) {
+        // Orientasi mengikuti perangkat ATAU mode TV manual:
+        // mode HP manual di STB tetap landscape (layar TV),
+        // hanya navigasinya yang bar bawah.
+        requestedOrientation = when (
+            Logic.orientationMode(screen, detectedTv || isTv)
+        ) {
             "landscape" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             "sensorLandscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -752,8 +767,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             grid,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
         )
-        rootCol.addView(bottomBar("cari"))
-        show(rootCol)
+        show(navShell("cari", rootCol))
         attachChatPanel()
 
         val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
@@ -1062,13 +1076,79 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         showJoin()
     }
 
+    /** Sel navigasi ikon+label, dipakai bar bawah dan rel TV. */
+    private fun navCell(
+        active: String, key: String, label: String, iconRes: Int,
+        iconDp: Int, labelSp: Float, action: () -> Unit,
+    ): View {
+        val isActive = key == active
+        val cell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            isFocusable = true
+            isClickable = true
+            contentDescription = label
+            // Fokus D-pad bingkai merah jelas (bg_nav_item).
+            setBackgroundResource(R.drawable.bg_nav_item)
+            setPadding(dp(2), dp(4), dp(2), dp(2))
+        }
+        val icon = ImageView(this).apply {
+            setImageResource(iconRes)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            if (!isActive) alpha = 0.55f
+        }
+        cell.addView(
+            icon,
+            LinearLayout.LayoutParams(dp(iconDp), dp(iconDp)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(3)
+            },
+        )
+        cell.addView(
+            text(
+                label, labelSp,
+                if (isActive) Color.WHITE
+                else Color.rgb(154, 163, 178),
+                bold = isActive,
+            ).apply {
+                gravity = Gravity.CENTER
+                maxLines = 1
+                includeFontPadding = false
+            },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        cell.setOnClickListener { action() }
+        return cell
+    }
+
+    private fun navItems(
+        active: String, iconDp: Int, labelSp: Float,
+    ): List<View> = listOf(
+        navCell(active, "beranda", "Beranda", R.drawable.ic_nav_home, iconDp, labelSp) {
+            showCatalog()
+        },
+        navCell(active, "cari", "Cari", R.drawable.ic_nav_search, iconDp, labelSp) {
+            showSearch()
+        },
+        navCell(active, "chat", "Chat", R.drawable.ic_nav_chat, iconDp, labelSp) {
+            toggleChat()
+        },
+        navCell(active, "riwayat", "Riwayat", R.drawable.ic_nav_history, iconDp, labelSp) {
+            showHistory()
+        },
+        navCell(active, "anda", "Anda", R.drawable.ic_nav_user, iconDp, labelSp) {
+            showSettings()
+        },
+    )
+
     /**
-     * Bar bawah ala website: Beranda/Cari/Chat/Riwayat/Anda.
-     * Lima kolom sama lebar, ikon garis 24dp satu gaya, label
-     * 11sp sejajar di bawah ikon; aktif putih tebal, tidak aktif
-     * abu. Garis atas tipis + latar gelap seperti website,
-     * tinggi tetap 64dp + padding aman bawah. Di TV item bisa
-     * difokus D-pad (bingkai merah bg_nav_item).
+     * Bar bawah ala website (mode HP): Beranda/Cari/Chat/
+     * Riwayat/Anda lima kolom sama lebar, ikon garis 24dp,
+     * label 11sp, aktif putih tebal, garis atas tipis,
+     * tinggi tetap 64dp + padding aman bawah.
      */
     private fun bottomBar(active: String): View {
         val wrap = LinearLayout(this).apply {
@@ -1088,56 +1168,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(6), dp(4), dp(8))
         }
-        fun item(key: String, label: String, iconRes: Int, action: () -> Unit) {
-            val isActive = key == active
-            val cell = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                isFocusable = true
-                isClickable = true
-                contentDescription = label
-                setBackgroundResource(R.drawable.bg_nav_item)
-                setPadding(dp(2), dp(4), dp(2), dp(2))
-            }
-            val icon = ImageView(this).apply {
-                setImageResource(iconRes)
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                if (!isActive) alpha = 0.55f
-            }
-            cell.addView(
-                icon,
-                LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    bottomMargin = dp(3)
-                },
-            )
-            cell.addView(
-                text(
-                    label, 11f,
-                    if (isActive) Color.WHITE
-                    else Color.rgb(154, 163, 178),
-                    bold = isActive,
-                ).apply {
-                    gravity = Gravity.CENTER
-                    maxLines = 1
-                    includeFontPadding = false
-                },
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-            cell.setOnClickListener { action() }
-            bar.addView(
-                cell,
-                LinearLayout.LayoutParams(0, dp(50), 1f),
-            )
+        for (cell in navItems(active, 24, 11f)) {
+            bar.addView(cell, LinearLayout.LayoutParams(0, dp(50), 1f))
         }
-        item("beranda", "Beranda", R.drawable.ic_nav_home) { showCatalog() }
-        item("cari", "Cari", R.drawable.ic_nav_search) { showSearch() }
-        item("chat", "Chat", R.drawable.ic_nav_chat) { toggleChat() }
-        item("riwayat", "Riwayat", R.drawable.ic_nav_history) { showHistory() }
-        item("anda", "Anda", R.drawable.ic_nav_user) { showSettings() }
         wrap.addView(
             bar,
             LinearLayout.LayoutParams(
@@ -1146,6 +1179,94 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         )
         return wrap
     }
+
+    /**
+     * Rel samping kiri mode TV: navigasi yang sama vertikal
+     * ikon+label, dijangkau D-pad arah kiri dari konten dan
+     * kembali arah kanan. Bar bawah hilang di TV karena
+     * tidak bisa diklik/dijangkau remote STB (pemilik
+     * 2026-12-30). Player fullscreen tanpa rel.
+     */
+    private fun sideRail(active: String): View {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.rgb(18, 21, 28))
+        }
+        val rail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(12), dp(8), dp(12))
+        }
+        rail.addView(
+            ImageView(this).apply {
+                setImageResource(R.drawable.ic_launcher)
+                contentDescription = "Tasirin Streaming"
+            },
+            LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(16)
+            },
+        )
+        for (cell in navItems(active, 28, 12f)) {
+            rail.addView(
+                cell,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(68),
+                ).apply { topMargin = dp(4) },
+            )
+        }
+        wrap.addView(
+            rail,
+            LinearLayout.LayoutParams(dp(96), ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+        wrap.addView(
+            View(this).apply {
+                setBackgroundColor(Color.rgb(38, 44, 56))
+            },
+            LinearLayout.LayoutParams(
+                dp(1), ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        return wrap
+    }
+
+    /**
+     * Bungkus konten layar dengan navigasi mode aktif:
+     * TV rel samping kiri (konten bergeser kanan, tidak
+     * tertutup), HP bar bawah. Fokus awal tetap di konten
+     * (katalog/detail/pengaturan mengatur fokusnya sendiri);
+     * rel dicapai arah kiri, kembali arah kanan.
+     */
+    private fun navShell(active: String, content: View): View =
+        if (Logic.navPlacement(isTv) == "side") {
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(
+                    sideRail(active),
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+                addView(
+                    content,
+                    LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.MATCH_PARENT, 1f,
+                    ),
+                )
+            }
+        } else {
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(
+                    content,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
+                    ),
+                )
+                addView(bottomBar(active))
+            }
+        }
 
     private fun recordHistory(item: CatalogItem, ep: Episode? = null) {
         val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
@@ -1247,8 +1368,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             scroll,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
         )
-        rootCol.addView(bottomBar("riwayat"))
-        show(rootCol)
+        show(navShell("riwayat", rootCol))
         attachChatPanel()
         if (isTv) firstFocus?.requestFocus()
     }
@@ -1312,6 +1432,23 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             packageManager.getPackageInfo(packageName, 0).versionName
         }.getOrNull() ?: "-"
         row("Versi aplikasi", version)
+        // Dua mode tampilan: HP bar bawah, TV rel samping
+        // kiri untuk D-pad STB. Ketuk memutar
+        // Otomatis → TV → HP, tersimpan, layar digambar ulang.
+        val navBtn = button(Logic.navModeLabel(navPref, detectedTv))
+        navBtn.setOnClickListener {
+            navPref = Logic.nextNavPref(navPref)
+            getSharedPreferences("tasirin", MODE_PRIVATE).edit()
+                .putString("navMode", navPref).apply()
+            showSettings()
+        }
+        col.addView(
+            navBtn,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(16) },
+        )
         val danmakuBtn = button(
             "Chat lewat di video: " + if (danmakuOn) "Nyala" else "Mati",
         )
@@ -1380,8 +1517,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             scroll,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
         )
-        rootCol.addView(bottomBar("anda"))
-        show(rootCol)
+        show(navShell("anda", rootCol))
         attachChatPanel()
         copyBtn.requestFocus()
     }
@@ -1592,8 +1728,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
             ),
         )
-        col.addView(bottomBar("beranda"))
-        show(col)
+        show(navShell("beranda", col))
         attachChatPanel()
 
         // Snapshot section/mode/query saat mulai fetch: klik
@@ -2412,8 +2547,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             scroll,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
         )
-        rootCol.addView(bottomBar("beranda"))
-        show(rootCol)
+        show(navShell("beranda", rootCol))
         attachChatPanel()
         loadSources(detail, selected, sourcesBox)
         back.requestFocus()

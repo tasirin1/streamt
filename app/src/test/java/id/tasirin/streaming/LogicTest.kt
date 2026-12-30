@@ -906,6 +906,33 @@ class LogicTest {
         assertEquals(100, Logic.cleanSearchQuery("x".repeat(300)).length)
     }
 
+    @Test fun modeTvRelSampingModeHpBarBawah() {
+        // Otomatis mengikuti deteksi leanback.
+        assertEquals(true, Logic.tvMode("auto", detectedTv = true))
+        assertEquals(false, Logic.tvMode("auto", detectedTv = false))
+        // Pilihan manual menang dua arah.
+        assertEquals(true, Logic.tvMode("tv", detectedTv = false))
+        assertEquals(false, Logic.tvMode("hp", detectedTv = true))
+        // Nilai rusak kembali Otomatis.
+        assertEquals(true, Logic.tvMode("aneh", detectedTv = true))
+        assertEquals("side", Logic.navPlacement(tv = true))
+        assertEquals("bottom", Logic.navPlacement(tv = false))
+        assertEquals("tv", Logic.nextNavPref("auto"))
+        assertEquals("hp", Logic.nextNavPref("tv"))
+        assertEquals("auto", Logic.nextNavPref("hp"))
+        assertEquals(
+            "Tampilan: Otomatis (TV, rel samping)",
+            Logic.navModeLabel("auto", detectedTv = true),
+        )
+        assertEquals(
+            "Tampilan: HP (bar bawah)",
+            Logic.navModeLabel("hp", detectedTv = true),
+        )
+        // Fokus rel: item aktif dikenal, tak dikenal Beranda.
+        assertEquals(4, Logic.navIndex("anda"))
+        assertEquals(0, Logic.navIndex("player"))
+    }
+
     @Test fun kodeRoomApaAdanya() {
         assertEquals("abc-123", Logic.normalizeRoomCode("  abc-123 "))
         assertEquals("ABC123", Logic.normalizeRoomCode("ABC123"))

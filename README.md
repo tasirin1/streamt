@@ -32,8 +32,10 @@ opaque.
   sementara, sumber gagal otomatis mencoba sumber berikutnya.
 - Room: chat kirim/terima, host putar film penonton ikut, sync
   play/pause/seek/anchor/stop dua arah dengan website.
-- Bar bawah Beranda/Cari/Chat/Riwayat/Anda; Pengaturan lewat
-  Anda (profil, anggota, salin undangan, Mode Dewasa samar
+- Dua mode tampilan: HP bar bawah, TV rel samping kiri
+  Beranda/Cari/Chat/Riwayat/Anda untuk D-pad STB (pilihan
+  Otomatis/HP/TV di Pengaturan); Pengaturan lewat Anda
+  (profil, anggota, salin undangan, Mode Dewasa samar
   bergerbang umur, Keluar room). Header tanpa gear.
 - Riwayat tontonan lokal; hapus riwayat ikut hapus resume.
 

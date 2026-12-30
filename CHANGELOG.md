@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-30
+
+### Added
+
+- Dua mode tampilan: mode HP bar bawah, mode TV navigasi
+  Beranda/Cari/Chat/Riwayat/Anda jadi rel samping kiri
+  ikon+label fokus D-pad merah (bar bawah tidak bisa
+  dijangkau remote STB). Deteksi leanback otomatis +
+  pilihan manual Otomatis/HP/TV di Pengaturan tersimpan.
+  Player fullscreen tetap tanpa rel.
+
 ### Changed
 
 - Kover 0.7.6 ke 0.9.11 dengan DSL baru `kover { reports }`

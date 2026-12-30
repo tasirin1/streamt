@@ -87,6 +87,44 @@ object Logic {
         else -> "portrait"
     }
 
+    /**
+     * Dua mode tampilan (usul pemilik 2026-12-30): HP bar
+     * bawah, TV rel samping kiri karena bar bawah tidak bisa
+     * diklik/dijangkau D-pad di STB. Pilihan manual di
+     * Pengaturan menang atas deteksi leanback; nilai tak
+     * dikenal kembali Otomatis.
+     */
+    fun tvMode(pref: String, detectedTv: Boolean): Boolean = when (pref) {
+        "tv" -> true
+        "hp" -> false
+        else -> detectedTv
+    }
+
+    /** Letak navigasi utama mengikuti mode tampilan. */
+    fun navPlacement(tv: Boolean): String = if (tv) "side" else "bottom"
+
+    /** Tombol Pengaturan memutar Otomatis → TV → HP → Otomatis. */
+    fun nextNavPref(pref: String): String = when (pref) {
+        "auto" -> "tv"
+        "tv" -> "hp"
+        else -> "auto"
+    }
+
+    /** Label pilihan tampilan + hasil efektifnya saat Otomatis. */
+    fun navModeLabel(pref: String, detectedTv: Boolean): String = when (pref) {
+        "tv" -> "Tampilan: TV (rel samping)"
+        "hp" -> "Tampilan: HP (bar bawah)"
+        else -> "Tampilan: Otomatis (" +
+            if (detectedTv) "TV, rel samping)" else "HP, bar bawah)"
+    }
+
+    /** Urutan item navigasi utama, sama bar bawah dan rel TV. */
+    val NAV_KEYS = listOf("beranda", "cari", "chat", "riwayat", "anda")
+
+    /** Indeks item aktif untuk fokus awal rel; tak dikenal = 0. */
+    fun navIndex(active: String): Int =
+        NAV_KEYS.indexOf(active).coerceAtLeast(0)
+
     /** Label tombol layar penuh player mengikuti keadaannya. */
     fun fullscreenLabel(isFullscreen: Boolean): String =
         if (isFullscreen) "Keluar penuh" else "Layar penuh"
