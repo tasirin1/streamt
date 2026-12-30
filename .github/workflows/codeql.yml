@@ -12,7 +12,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      security-events: write
       actions: read
     steps:
       - uses: actions/checkout@v7
@@ -29,10 +28,38 @@ jobs:
           build-mode: manual
       - name: Build untuk CodeQL
         run: gradle assembleDebug --stacktrace
-      # Repo private: code scanning GitHub tidak aktif,
-      # hasil analisis tidak diunggah; analisis tetap jalan
-      # dan gagal bila menemukan masalah/build rusak.
+      # Repo private: code scanning GitHub tidak aktif
+      # (unggah SARIF = annotation error "Code scanning is
+      # not enabled"), jadi upload: never. Analisis tetap
+      # gerbang: SARIF lokal diperiksa langkah berikut dan
+      # job gagal bila ada temuan.
       - uses: github/codeql-action/analyze@v4
         with:
           category: "/language:java-kotlin"
           upload: never
+          output: codeql-sarif
+      - name: Gerbang temuan CodeQL (SARIF lokal)
+        run: |
+          python3 - <<'PY'
+          import glob, json, sys
+          findings = []
+          for path in glob.glob('codeql-sarif/*.sarif'):
+              data = json.load(open(path))
+              for run in data.get('runs', []):
+                  findings += run.get('results', [])
+          print(f'Temuan CodeQL: {len(findings)}')
+          for f in findings[:50]:
+              loc = (f.get('locations') or [{}])[0]
+              phys = loc.get('physicalLocation', {})
+              uri = phys.get('artifactLocation', {}).get('uri', '?')
+              line = phys.get('region', {}).get('startLine', '?')
+              print(f.get('ruleId'), uri, line)
+          sys.exit(1 if findings else 0)
+          PY
+      - name: Simpan SARIF CodeQL sebagai artefak
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: codeql-sarif
+          path: codeql-sarif
+          if-no-files-found: warn

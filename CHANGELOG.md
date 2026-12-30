@@ -38,6 +38,13 @@
   selesai); ended palsu dicatat log ended-rejected dan
   kontrol ditampilkan untuk seek/putar lagi. Seek sync
   dibatasi durasi sumber sendiri.
+- CI repo private: unggah SARIF ke code scanning
+  dimatikan (annotation error "Code scanning is not
+  enabled"); CodeQL tetap gerbang lewat SARIF lokal
+  (job gagal bila ada temuan) dan SARIF CodeQL/OSV
+  disimpan sebagai artefak. Notice Gradle 8.13 out of
+  date dinilai informasional: toolchain tidak dirombak
+  tanpa bukti kompatibilitas AGP/Kotlin.
 - Artifact/kedipan saat menonton ditelusuri dari log
   Koyeb (DASH 480/1080 tanpa stream-error segmen; error
   428 hanya jalur mp4 lama) dan kode (ABR tanpa penahan

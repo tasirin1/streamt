@@ -4281,8 +4281,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             override fun onVideoInputFormatChanged(
                 eventTime: AnalyticsListener.EventTime,
                 format: androidx.media3.common.Format,
-                decoderReuseEvaluation:
-                    androidx.media3.exoplayer.DecoderReuseEvaluation?
+                decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?
             ) {
                 // Ganti resolusi/codec ABR tercatat di sini:
                 // kedipan bersamaan baris ini = ABR/decoder.

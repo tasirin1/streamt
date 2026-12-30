@@ -1312,10 +1312,10 @@ object Logic {
      * seek lewat akhir memicu ended palsu lalu loncat.
      */
     fun clampSeekPosition(positionSec: Double, durationSec: Double): Double = if (durationSec > 5) {
-            positionSec.coerceIn(0.0, durationSec - 3)
-        } else {
-            positionSec.coerceAtLeast(0.0)
-        }
+        positionSec.coerceIn(0.0, durationSec - 3)
+    } else {
+        positionSec.coerceAtLeast(0.0)
+    }
 
     /** Warm-up terbatas: manifest dibatasi, file range awal. */
     fun preloadWarmKind(ext: String): String =

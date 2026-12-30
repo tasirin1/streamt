@@ -12,7 +12,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      security-events: write
       actions: read
     steps:
       - uses: actions/checkout@v7
@@ -55,12 +54,13 @@ jobs:
             --format=sarif
             --output-file=results.sarif
       # Repo private: code scanning GitHub tidak aktif,
-      # unggah SARIF gagal bukan karena CVE. Pindaian di
-      # atas tetap gerbangnya; unggah hanya pelaporan.
-      - name: Unggah SARIF ke code scanning
+      # unggah SARIF ke sana hanya menghasilkan annotation
+      # error. SARIF disimpan sebagai artefak lokal saja;
+      # gerbangnya langkah pindai di atas (gagal bila CVE).
+      - name: Simpan SARIF OSV sebagai artefak
         if: always()
-        continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v4
+        uses: actions/upload-artifact@v7
         with:
-          sarif_file: results.sarif
-          category: osv-scanner
+          name: osv-sarif
+          path: results.sarif
+          if-no-files-found: warn
