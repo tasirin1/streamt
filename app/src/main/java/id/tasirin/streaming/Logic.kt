@@ -124,6 +124,33 @@ object Logic {
         else -> "Tampilan: Otomatis (HP, bar bawah)"
     }
 
+    /**
+     * Kolom grid poster: HP tetap 4; TV jangan cuma 4
+     * (pemilik 2026-12-30) — mengikuti lebar nyata layar,
+     * TV 1080p (960dp) 8 per baris, lebih lebar 10.
+     */
+    fun catalogSpan(tv: Boolean, widthDp: Int): Int = when {
+        !tv -> 4
+        widthDp >= 1400 -> 10
+        widthDp >= 900 -> 8
+        widthDp >= 700 -> 6
+        else -> 5
+    }
+
+    /**
+     * Lebar thumbnail dewasa dalam satuan kolom: HP 1 kolom
+     * penuh; TV 2-3 per baris rapi, bukan selebar layar.
+     */
+    fun wideSpanSize(tv: Boolean, span: Int): Int =
+        if (tv) maxOf(2, (span + 2) / 3) else span
+
+    /** Tinggi poster tegak mengikuti lebar kartu TV. */
+    fun posterHeightDp(tv: Boolean, widthDp: Int, span: Int): Int {
+        if (!tv) return 128
+        val cardDp = (widthDp - 112) / maxOf(1, span)
+        return (cardDp * 3 / 2).coerceIn(140, 210)
+    }
+
     /** Urutan item navigasi utama, sama bar bawah dan rel TV. */
     val NAV_KEYS = listOf("beranda", "cari", "chat", "riwayat", "anda")
 

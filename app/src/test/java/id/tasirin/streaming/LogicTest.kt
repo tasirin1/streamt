@@ -935,6 +935,19 @@ class LogicTest {
         assertEquals(0, Logic.navIndex("player"))
     }
 
+    @Test fun gridTvLebihBanyakPosterHpTetapEmpat() {
+        assertEquals(4, Logic.catalogSpan(tv = false, widthDp = 1920))
+        assertEquals(8, Logic.catalogSpan(tv = true, widthDp = 960))
+        assertEquals(10, Logic.catalogSpan(tv = true, widthDp = 1440))
+        assertEquals(6, Logic.catalogSpan(tv = true, widthDp = 800))
+        // Thumbnail dewasa TV 2-3 per baris, HP penuh.
+        assertEquals(3, Logic.wideSpanSize(tv = true, span = 8))
+        assertEquals(4, Logic.wideSpanSize(tv = true, span = 10))
+        assertEquals(4, Logic.wideSpanSize(tv = false, span = 4))
+        assertEquals(128, Logic.posterHeightDp(false, 400, 4))
+        assertEquals(159, Logic.posterHeightDp(true, 960, 8))
+    }
+
     @Test fun dpadPertamaMembangunkanKontrolPlayer() {
         for (key in listOf("ok", "up", "down", "left", "right")) {
             assertEquals(true, Logic.wakeController("player", false, false, key))

@@ -12,6 +12,9 @@
   dijangkau remote STB). Deteksi leanback otomatis +
   pilihan manual Otomatis/HP/TV di Pengaturan tersimpan.
   Player fullscreen tetap tanpa rel.
+- Grid poster mode TV mengikuti lebar layar (TV 1080p
+  8 per baris, bukan 4), thumbnail dewasa 2-3 per baris;
+  mode HP tetap 4 poster dan thumbnail selebar layar.
 
 ### Fixed
 

@@ -89,6 +89,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var statusView: TextView? = null
     private var retryBtn: Button? = null
     private var catalogAdapter: CatalogAdapter? = null
+    private var gridSpan = 4
+    private var gridWidthDp = 0
     private var currentSection = ""
     private var catalogPage = 1
     private var catalogLoading = false
@@ -359,6 +361,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private fun screenHeightDp(): Int =
         (resources.displayMetrics.heightPixels / resources.displayMetrics.density).toInt()
+
+    private fun screenWidthDp(): Int =
+        (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
 
     private fun text(
         s: String, size: Float = 16f, color: Int = Color.rgb(242, 244, 248),
@@ -753,7 +758,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         rootCol.addView(historyBox)
         val grid = RecyclerView(this)
-        val span = if (isTv) 6 else 4
+        gridWidthDp = screenWidthDp()
+        val span = Logic.catalogSpan(isTv, gridWidthDp)
+        gridSpan = span
         val layoutManager = GridLayoutManager(this, span)
         grid.layoutManager = layoutManager
         grid.setPadding(dp(8), dp(4), dp(8), dp(28))
@@ -765,7 +772,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         grid.adapter = adapter
         layoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int =
-                if (adapter.isWide(position)) span else 1
+                if (adapter.isWide(position)) {
+                    Logic.wideSpanSize(isTv, span)
+                } else {
+                    1
+                }
         }
         rootCol.addView(
             grid,
@@ -1686,7 +1697,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         col.addView(statusRow)
 
         val grid = RecyclerView(this)
-        val span = if (isTv) 6 else 4
+        gridWidthDp = screenWidthDp()
+        val span = Logic.catalogSpan(isTv, gridWidthDp)
+        gridSpan = span
         val layoutManager = GridLayoutManager(this, span)
         grid.layoutManager = layoutManager
         grid.setPadding(dp(8), dp(4), dp(8), dp(28))
@@ -1700,7 +1713,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // Thumbnail dewasa lebar 1 kolom penuh di bawah poster.
         layoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int =
-                if (adapter.isWide(position)) span else 1
+                if (adapter.isWide(position)) {
+                    Logic.wideSpanSize(isTv, span)
+                } else {
+                    1
+                }
         }
         col.addView(
             grid,
@@ -2131,7 +2148,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setBackgroundColor(Color.rgb(35, 41, 54))
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(if (isTv) 210 else 128),
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(Logic.posterHeightDp(isTv, gridWidthDp, gridSpan))
                 )
             }
             col.addView(poster)
@@ -2172,7 +2190,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             holder.poster.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 if (wide) ViewGroup.LayoutParams.WRAP_CONTENT
-                else dp(if (isTv) 210 else 128),
+                else dp(Logic.posterHeightDp(isTv, gridWidthDp, gridSpan))
             )
             loadPoster(holder.poster, item.poster, wide)
             holder.view.setOnClickListener { onClick(item) }
