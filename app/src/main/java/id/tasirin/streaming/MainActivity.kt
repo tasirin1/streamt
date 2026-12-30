@@ -55,6 +55,9 @@ import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
@@ -70,6 +73,65 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private val mobile = MovieBoxMobile(api.http)
     private val io = Executors.newCachedThreadPool()
     private val main = Handler(Looper.getMainLooper())
+
+    // Activity sudah dihancurkan (keluar aplikasi): tugas
+    // async yang selesai sesudahnya tidak boleh menyentuh
+    // UI/dialog/player lagi, dan submit baru ke executor
+    // yang sudah shutdown tidak boleh melempar
+    // RejectedExecutionException tak tertangkap di thread
+    // io (dialog "telah berhenti" di STB sesudah keluar).
+    @Volatile
+    private var destroyed = false
+
+    private fun postUi(action: () -> Unit) {
+        if (!Logic.shouldRunAsync(destroyed)) return
+        main.post { if (!destroyed) action() }
+    }
+
+    private fun postUiDelayed(action: () -> Unit, delayMs: Long) {
+        if (!Logic.shouldRunAsync(destroyed)) return
+        main.postDelayed({ if (!destroyed) action() }, delayMs)
+    }
+
+    private fun postUiDelayed(runnable: Runnable, delayMs: Long) {
+        if (!Logic.shouldRunAsync(destroyed)) return
+        main.postDelayed(
+            { if (!destroyed) runnable.run() }, delayMs,
+        )
+    }
+
+    private fun runIo(task: () -> Unit) {
+        if (destroyed) return
+        try {
+            io.execute {
+                // Jaring pengaman terakhir: exception async
+                // yang tidak tertangkap pemanggil (mis. fetch
+                // sumber non-RoomGate) tidak membunuh proses.
+                try {
+                    task()
+                } catch (_: Exception) {
+                    // Pemanggil yang peduli sudah menangani
+                    // errornya sendiri di dalam task.
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            // Executor sudah shutdown saat keluar aplikasi.
+        }
+    }
+
+    private fun <T> submitIo(task: () -> T): Future<T> {
+        val future = FutureTask(task)
+        if (destroyed) {
+            future.cancel(false)
+            return future
+        }
+        try {
+            io.execute(future)
+        } catch (_: RejectedExecutionException) {
+            future.cancel(false)
+        }
+        return future
+    }
 
     /** Deteksi perangkat TV/STB (leanback atau tanpa sentuh). */
     private val detectedTv: Boolean by lazy {
@@ -298,7 +360,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             wasPlayingBeforeBackground = false
             applyingRemote = true
             exo.play()
-            main.postDelayed({ applyingRemote = false }, 800)
+            postUiDelayed({ applyingRemote = false }, 800)
             // Host kembali dari latar: penonton diselaraskan
             // sekarang, bukan menunggu anchor berikut. Anchor
             // latar tidak dikirim (lihat scheduleAnchor) supaya
@@ -349,7 +411,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             wasPlayingBeforeBackground = true
             applyingRemote = true
             exo.pause()
-            main.postDelayed({ applyingRemote = false }, 800)
+            postUiDelayed({ applyingRemote = false }, 800)
         }
         super.onStop()
     }
@@ -370,11 +432,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         api.ping()
                     }
                 }
-                main.postDelayed(this, 25_000)
+                postUiDelayed(this, 25_000)
             }
         }
         heartbeatRunnable = runnable
-        main.postDelayed(runnable, 25_000)
+        postUiDelayed(runnable, 25_000)
     }
 
     private fun stopHeartbeat() {
@@ -383,13 +445,24 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     override fun onDestroy() {
+        // Tandai mati paling dulu: callback async/UI yang
+        // tiba sesudah ini dibuang, bukan menyentuh activity
+        // yang sudah dihancurkan.
+        destroyed = true
+        main.removeCallbacksAndMessages(null)
+        activeDialog?.dismiss()
+        activeDialog = null
         stopHeartbeat()
         releasePlayer()
         // Hanya keluar room bila pengguna menutup aplikasi;
         // activity dihancurkan sistem (pindah aplikasi/recreate)
         // sesi tersimpan dipulihkan di onCreate berikutnya.
         if (isFinishing) api.leaveRoom()
-        io.shutdownNow()
+        // shutdown, bukan shutdownNow: thread io yang sedang
+        // fetch tidak diinterupsi di tengah OkHttp; hasilnya
+        // dibuang postUi karena destroyed. Submit baru
+        // sesudah ini ditolak aman oleh runIo/submitIo.
+        io.shutdown()
         super.onDestroy()
     }
 
@@ -557,11 +630,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     private fun toast(msg: String) {
-        main.post { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+        postUi { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
     }
 
     private fun setStatus(msg: String) {
-        main.post { statusView?.text = msg }
+        postUi { statusView?.text = msg }
     }
 
     /** Hasil fetch paralel + penanda error (error != kosong). */
@@ -575,7 +648,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun parallelItems(
         jobs: List<() -> List<CatalogItem>>,
     ): FetchResult {
-        val futures = jobs.map { job -> io.submit<List<CatalogItem>> { job() } }
+        val futures = jobs.map { job -> submitIo { job() } }
         var hadError = false
         var roomGate = false
         val pages = futures.map { f ->
@@ -662,7 +735,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             retry.visibility = View.GONE
             joinBtn.isEnabled = false
             api.joinRoom(myName, roomCode, this)
-            main.postDelayed({ joinBtn.isEnabled = true }, 4000)
+            postUiDelayed({ joinBtn.isEnabled = true }, 4000)
         }
         joinBtn.setOnClickListener { doJoin() }
         retry.setOnClickListener { doJoin() }
@@ -718,6 +791,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         cancelLabel: String = "Batal",
         action: () -> Unit,
     ) {
+        if (destroyed) return
         val dialog = android.app.Dialog(this)
         activeDialog = dialog
         val col = LinearLayout(this).apply {
@@ -921,9 +995,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val q = query
             val generation = searchGeneration
             setStatus("Memuat lagi…")
-            io.execute {
+            runIo {
                 val result = fetch(next, adult, q)
-                main.post {
+                postUi {
                     if (!Logic.shouldApplyAsync(
                             instance, screenInstance,
                             generation, searchGeneration,
@@ -1022,10 +1096,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             retrySearchBtn.visibility = View.GONE
             val adult = adultMode
             val q = query
-            io.execute {
+            runIo {
                 val result = fetch(1, adult, q)
                 val merged = Logic.mergeCatalog(result.pages)
-                main.post {
+                postUi {
                     if (!Logic.shouldApplyAsync(
                             instance, screenInstance,
                             generation, searchGeneration,
@@ -1952,10 +2026,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             retryCatalogBtn.visibility = View.GONE
             val section = currentSection
             val adult = adultMode
-            io.execute {
+            runIo {
                 val result = fetchPage(1, section, adult)
                 val merged = Logic.mergeCatalog(result.pages)
-                main.post {
+                postUi {
                     if (!Logic.shouldApplyAsync(
                             instance, screenInstance,
                             generation, catalogGeneration,
@@ -2029,9 +2103,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val adult = adultMode
             val generation = catalogGeneration
             setStatus("Memuat lagi…")
-            io.execute {
+            runIo {
                 val result = fetchPage(next, section, adult)
-                main.post {
+                postUi {
                     if (!Logic.shouldApplyAsync(
                             instance, screenInstance,
                             generation, catalogGeneration,
@@ -2153,7 +2227,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         if (adultMode) {
             renderChips(Logic.adultChips(emptyList()))
-            io.execute {
+            runIo {
                 val byProvider = Logic.ADULT_PROVIDERS.associateWith { provider ->
                     runCatching { api.sections(provider) }
                         .getOrDefault(emptyList())
@@ -2168,7 +2242,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         }
                     },
                 )
-                main.post {
+                postUi {
                     if (screenKind == "catalog" && adultMode &&
                         instance == screenInstance
                     ) {
@@ -2178,10 +2252,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
         } else {
             renderChips(listOf("" to "Semua"))
-            io.execute {
+            runIo {
                 val sections = runCatching { api.sections("moviebox") }
                     .getOrDefault(emptyList())
-                main.post {
+                postUi {
                     if (screenKind == "catalog" && !adultMode &&
                         instance == screenInstance
                     ) {
@@ -2401,13 +2475,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         setStatus("Memuat detail…")
         val instance = screenInstance
         val generation = ++detailGeneration
-        io.execute {
+        runIo {
             try {
                 val detail = api.detail(
                     item.provider, item.detailPath,
                     knownAdult = Logic.isAdultItem(item),
                 )
-                main.post {
+                postUi {
                     if (Logic.shouldApplyAsync(
                             instance, screenInstance,
                             generation, detailGeneration,
@@ -2446,7 +2520,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         setStatus("Menyiapkan putar…")
         val instance = screenInstance
         val generation = ++playGeneration
-        io.execute {
+        runIo {
             try {
                 val detail = api.detail(
                     item.provider, item.detailPath,
@@ -2458,7 +2532,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     ep.se, ep.ep,
                 )
                 val sorted = Logic.sortSources(sources, hevcSupported)
-                main.post {
+                postUi {
                     if (!Logic.shouldApplyAsync(
                             instance, screenInstance,
                             generation, playGeneration,
@@ -2505,7 +2579,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         currentGeneration: Int,
         action: () -> Unit,
     ) {
-        main.post {
+        postUi {
             val current = Logic.shouldApplyAsync(instance, screenInstance, generation, currentGeneration)
             if (current && !manualLeave) {
                 pendingAfterRejoin = action
@@ -2553,9 +2627,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             disconnectSinceMs = System.currentTimeMillis()
             val warn = Runnable { maybeWarnDisconnect() }
             disconnectWarnRunnable = warn
-            main.postDelayed(warn, Logic.RECONNECT_WARN_AFTER_MS)
+            postUiDelayed(warn, Logic.RECONNECT_WARN_AFTER_MS)
         }
-        main.postDelayed({
+        postUiDelayed({
             rejoinScheduled = false
             if (api.joinInFlight) {
                 // Join sedang berjalan: jangan tutup socketnya
@@ -2569,7 +2643,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 api.joinRoom(myName, roomCode, this)
                 // Deadline joined: socket menggantung tanpa
                 // joined/failure tidak boleh macet selamanya.
-                main.postDelayed({
+                postUiDelayed({
                     if (!api.joined && api.joinInFlight &&
                         Logic.shouldAutoRejoin(manualLeave, roomCode.isNotEmpty())
                     ) {
@@ -2745,7 +2819,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // Perangkat + server selalu digabung paralel: server
         // dilewati bila ada DASH dulu membuang dub/caption yang
         // hanya ada di server.
-        val deviceFuture = io.submit<Pair<List<PlaySource>, List<Caption>>> {
+        val deviceFuture = submitIo {
             if (Logic.isAdultProvider(detail.item.provider)) {
                 emptyList<PlaySource>() to emptyList()
             } else runCatching {
@@ -2841,7 +2915,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 }.getOrDefault(emptyList<PlaySource>() to emptyList())
             }
         }
-        val all = jobs.map { job -> io.submit<Pair<List<PlaySource>, List<Caption>>> { job() } }
+        val all = jobs.map { job -> submitIo { job() } }
             .map { f -> runCatching { f.get() }.getOrDefault(emptyList<PlaySource>() to emptyList()) }
         return Logic.sortSources(all.flatMap { it.first }, hevcSupported) to
             Logic.sortCaptions(all.flatMap { it.second })
@@ -2966,13 +3040,13 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             ) first?.requestFocus()
         }
 
-        io.execute {
+        runIo {
           try {
             // Fase 1: sumber provider sendiri tampil dulu
             // (parsial cepat ala website), fase 2 provider lain
             // menyusul tanpa mengosongkan yang sudah tampil.
             val own = fetchSourcesFor(detail, ep)
-            main.post {
+            postUi {
                 if (Logic.shouldApplyAsync(
                         instance, screenInstance,
                         generation, sourcesGeneration,
@@ -2984,7 +3058,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             val other = fetchOtherProviderSources(detail, ep)
             val mergedSources = Logic.sortSources(own.first + other.first, hevcSupported)
             val mergedCaptions = Logic.sortCaptions(own.second + other.second)
-            main.post {
+            postUi {
                 if (Logic.shouldApplyAsync(
                         instance, screenInstance,
                         generation, sourcesGeneration,
@@ -2994,7 +3068,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 }
             }
           } catch (e: Api.RoomGateException) {
-            main.post {
+            postUi {
                 val current = Logic.shouldApplyAsync(instance, screenInstance, generation, sourcesGeneration)
                 if (!current || manualLeave) {
                     return@post
@@ -3046,7 +3120,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         setStatus("Menyiapkan putar…")
         val instance = screenInstance
         val generation = ++playGeneration
-        io.execute {
+        runIo {
             try {
                 val streamPath = if (preloaded != null) {
                     preloaded.streamPath
@@ -3074,7 +3148,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     .getFloat(resumeKey, 0f).toDouble()
                 val startPos = startPositionSec
                     ?: if (Logic.shouldResume(savedPos)) savedPos else 0.0
-                main.post {
+                postUi {
                     // Pilihan sumber lama yang selesai belakangan
                     // (atau sesudah Back/stop) tidak menimpa yang
                     // baru dan tidak menghidupkan film lagi.
@@ -3171,7 +3245,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 // Register-source kena 401: sambung ulang lalu
                 // ulangi pilihan sumber yang sama, bukan toast
                 // "gabung room dulu" jalan buntu.
-                main.post {
+                postUi {
                     if (Logic.shouldApplyAsync(
                             instance, screenInstance,
                             generation, playGeneration,
@@ -3300,9 +3374,9 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             val title = remoteTitle
             val posSec = exo.currentPosition / 1000.0
             val wasPlaying = exo.playWhenReady
-            io.execute {
+            runIo {
                 val pick = resolveViewerDirectMp4(meta)
-                main.post {
+                postUi {
                     if (player === exo && currentSyncUrl == syncUrl) {
                         if (pick == null) {
                             toast(
@@ -3319,7 +3393,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                                 positionSec = posSec,
                                 playing = wasPlaying
                             )
-                            main.postDelayed(
+                            postUiDelayed(
                                 { applyingRemote = false },
                                 REMOTE_HOLD_MS
                             )
@@ -3704,7 +3778,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     if (durSec > 0 && posSec > durSec - 15) {
                         applyingRemote = true
                         exo.seekTo(0)
-                        main.postDelayed({ applyingRemote = false }, 800)
+                        postUiDelayed({ applyingRemote = false }, 800)
                     }
                 }
                 if (playbackState == Player.STATE_READY) {
@@ -3849,7 +3923,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         exo.setMediaItem(mediaItem(currentStreamUrl, ext), pos)
         exo.playWhenReady = wasPlaying
         exo.prepare()
-        main.postDelayed({ applyingRemote = false }, 800)
+        postUiDelayed({ applyingRemote = false }, 800)
         val chosen = currentCaptions.getOrNull(captionIndex)
         toast(
             if (captionIndex < 0 || chosen == null) "Subtitle mati"
@@ -4028,11 +4102,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         val meta = remoteMeta
         preloadActiveKey = forKey
         val generation = ++preloadGeneration
-        io.execute {
+        runIo {
             val result = runCatching {
                 preloadNextEpisode(detail, ep, meta, forKey)
             }
-            main.post { finishPreload(generation, forKey, result) }
+            postUi { finishPreload(generation, forKey, result) }
         }
     }
 
@@ -4195,11 +4269,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         pendingEndedNext = true
         toast("Memuat ${Logic.episodeLabel(next)}…")
         val generation = ++playGeneration
-        io.execute {
+        runIo {
             try {
                 val resolved = resolveEpisodeSources(detail, next)
                 val sorted = resolved.first
-                main.post {
+                postUi {
                     if (!Logic.isCurrentGeneration(generation, playGeneration)) {
                         return@post
                     }
@@ -4224,7 +4298,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             } catch (e: Api.RoomGateException) {
                 // 401 saat auto-next dulu membunuh thread diam-diam:
                 // sambung ulang lalu ulangi episode berikut.
-                main.post {
+                postUi {
                     if (Logic.isCurrentGeneration(generation, playGeneration) &&
                         screenKind == "player" &&
                         !manualLeave
@@ -4274,11 +4348,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 api.ping()
                 saveResumePosition()
                 maybePreloadNext()
-                main.postDelayed(this, 5000)
+                postUiDelayed(this, 5000)
             }
         }
         anchorRunnable = runnable
-        main.postDelayed(runnable, 5000)
+        postUiDelayed(runnable, 5000)
     }
 
     private fun saveResumePosition(force: Boolean = false) {
@@ -4436,7 +4510,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     // ---------- callback room ----------
 
     override fun onJoined(json: JSONObject) {
-        main.post {
+        postUi {
             // Callback antre sesudah keluar manual tidak
             // menghidupkan lagi sesi/room.
             if (manualLeave) return@post
@@ -4532,7 +4606,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     }
 
     override fun onChat(name: String, text: String, system: Boolean) {
-        main.post {
+        postUi {
             if (manualLeave) return@post
             chatLines.add(Logic.capChatLine(name, text, system))
             val trimmed = Logic.trimChatLines(chatLines)
@@ -4599,7 +4673,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
 
     override fun onMembers(members: List<String>, hostId: String) {
         this.members = members
-        main.post {
+        postUi {
             if (manualLeave) return@post
             membersView?.text = "Room $roomCode · ${members.size} orang"
             settingsMembersView?.text = membersLabel()
@@ -4637,7 +4711,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     }
 
     override fun onSync(action: String, state: JSONObject, hostId: String) {
-        main.post {
+        postUi {
             if (manualLeave) return@post
             // State dicatat selalu (termasuk anchor saat
             // penonton jelajah katalog) supaya banner judulnya
@@ -4771,7 +4845,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             } else {
                 startPlayer(absolute, title, ext, position, playing)
             }
-            main.postDelayed({ applyingRemote = false }, 1500)
+            postUiDelayed({ applyingRemote = false }, 1500)
         } else {
             applyingRemote = true
             val currentSec = exo.currentPosition / 1000.0
@@ -4781,12 +4855,12 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 exo.seekTo((position * 1000).toLong())
             }
             exo.playWhenReady = playing
-            main.postDelayed({ applyingRemote = false }, 800)
+            postUiDelayed({ applyingRemote = false }, 800)
         }
     }
 
     override fun onError(message: String) {
-        main.post {
+        postUi {
             if (manualLeave) return@post
             // Konten sudah tampil: status katalog dipertahankan,
             // error cukup toast (bukan banner tertinggal).
@@ -4820,7 +4894,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     override fun onClosed() {
         // Koneksi putus sesudah masuk room (mis. server redeploy):
         // sambung ulang otomatis, layar pengguna tidak diganggu.
-        main.post { scheduleRejoin() }
+        postUi { scheduleRejoin() }
     }
 
     /**

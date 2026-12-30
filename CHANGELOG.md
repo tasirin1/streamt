@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.1.22] - 2026-12-30
+
+### Fixed
+
+- Crash dialog "Tasirin Streaming telah berhenti" di STB
+  sesudah keluar aplikasi: onDestroy mematikan executor
+  dengan shutdownNow sementara tugas async (katalog,
+  sumber, preload episode berikut) masih submit sub-tugas
+  dan callback UI/WebSocket tiba sesudah activity
+  dihancurkan. Sekarang activity ditandai destroyed paling
+  dulu, semua callback main dibuang, dialog aktif ditutup,
+  submit/execute sesudah shutdown ditolak aman, exception
+  async tak tertangkap tidak membunuh proses, dan executor
+  shutdown tanpa interupsi fetch berjalan.
+
 ## [0.1.21] - 2026-12-30
 
 ### Changed

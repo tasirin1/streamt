@@ -23,6 +23,14 @@ class LogicTest {
         assertEquals(15000L, Logic.rejoinDelayMs(9))
     }
 
+    @Test fun asyncDibuangSesudahKeluarAplikasi() {
+        // Crash STB 2026-12-30: keluar aplikasi lalu dialog
+        // "telah berhenti" — hasil async/callback sesudah
+        // onDestroy tidak boleh menyentuh UI lagi.
+        assertTrue(Logic.shouldRunAsync(destroyed = false))
+        assertFalse(Logic.shouldRunAsync(destroyed = true))
+    }
+
     @Test fun sesiRoomDipulihkanSesudahPindahAplikasi() {
         // Bug 0.1.2: pindah aplikasi lalu kembali, aplikasi
         // melempar ke layar gabung room padahal belum keluar.

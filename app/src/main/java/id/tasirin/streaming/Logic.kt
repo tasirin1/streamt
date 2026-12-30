@@ -76,6 +76,14 @@ object Logic {
     /** 401 server = token room tidak dikenal lagi (mis. server redeploy). */
     fun isRoomGateError(status: Int): Boolean = status == 401
 
+    /**
+     * Kerja async/UI hanya jalan selama activity hidup:
+     * sesudah keluar aplikasi (onDestroy) hasil fetch,
+     * preload, dan callback WebSocket dibuang, bukan
+     * menyentuh UI/dialog yang sudah dihancurkan.
+     */
+    fun shouldRunAsync(destroyed: Boolean): Boolean = !destroyed
+
     /** Sambung ulang otomatis hanya bila pengguna masih di room. */
     fun shouldAutoRejoin(manualLeave: Boolean, inRoom: Boolean): Boolean =
         inRoom && !manualLeave
