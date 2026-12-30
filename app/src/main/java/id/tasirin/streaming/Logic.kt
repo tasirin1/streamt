@@ -38,6 +38,7 @@ data class Caption(
 
 object Logic {
     private const val EP_CODE_BASE = 100
+
     // Satu-satunya alamat server aplikasi: asal Koyeb langsung
     // (keputusan pemilik 2026-12-29; alamat perantara dibuang total
     // sesudah terbukti timeout dari jaringan operator pemilik).
@@ -405,6 +406,7 @@ object Logic {
         val deduped = sources.distinctBy {
             "${it.url}|${it.quality}|${it.label}|${it.signCookie}"
         }
+
         // mp4 resource hasil resolve perangkat terikat IP peminta
         // dan ditolak CDN 428 lewat proksi server (log Koyeb
         // 2026-12-30): sembunyikan HANYA bila dub+resolusi yang
@@ -530,13 +532,13 @@ object Logic {
             se == 0 && ep == 0 -> true
             text.isEmpty() -> true
             m != null ->
-                m.groupValues[1].toInt() == se &&
-                    m.groupValues[2].toInt() == ep
+                m.groupValues[1].toInt() == se
+                    && m.groupValues[2].toInt() == ep
             code == null -> false
             else ->
-                code == 0 || code == ep ||
-                    code == se * EP_CODE_BASE + ep ||
-                    code == se * EP_CODE_BASE * EP_CODE_BASE + ep
+                code == 0 || code == ep
+                    || code == se * EP_CODE_BASE + ep
+                    || code == se * EP_CODE_BASE * EP_CODE_BASE + ep
         }
     }
 

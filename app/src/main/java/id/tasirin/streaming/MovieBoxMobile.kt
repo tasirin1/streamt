@@ -20,6 +20,17 @@ import javax.crypto.spec.SecretKeySpec
  * perangkat tidak. Hasilnya didaftarkan ke proksi server room
  * supaya penonton lain memutar alamat opaque yang sama.
  */
+data class SourceRequest(
+    val detailId: String,
+    val dubs: List<Dub>,
+    val se: Int,
+    val ep: Int,
+    val adult: Boolean,
+    val provider: String,
+    val detailPath: String,
+    val clientToken: String
+)
+
 class MovieBoxMobile(private val http: OkHttpClient) {
 
     companion object {
@@ -412,6 +423,13 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         val clientToken: String
     )
 
+    private data class Raw(
+        val url: String,
+        val quality: Int,
+        val codec: String,
+        val signCookie: String
+    )
+
     private class Sink {
         val out = ArrayList<PlaySource>()
         val caps = ArrayList<Caption>()
@@ -500,41 +518,33 @@ class MovieBoxMobile(private val http: OkHttpClient) {
             .mapNotNull { it.trim().toIntOrNull() }
             .filter { it > 0 }
         for (q in qualities.ifEmpty { listOf(0) }) {
-            addSource(
-                req,
-                sink,
+            val raw = Raw(
                 stream.optString("url"),
                 q,
                 stream.optString("codecName"),
                 stream.optString("signCookie")
             )
+            addSource(req, sink, raw)
         }
         addCaptions(stream.optJSONArray("extCaptions"), sink.caps)
     }
 
-    private fun addSource(
-        req: Req,
-        sink: Sink,
-        url: String,
-        quality: Int,
-        codec: String,
-        signCookie: String
-    ) {
-        val lower = url.lowercase()
+    private fun addSource(req: Req, sink: Sink, raw: Raw) {
+        val lower = raw.url.lowercase()
         val blocked = lower.contains("placeholder") ||
             lower.contains("anti_piracy") ||
             lower.contains("macdn.aoneroom.com/other/")
-        if (Logic.isHttpUrl(url) && !blocked) {
+        if (Logic.isHttpUrl(raw.url) && !blocked) {
             val ext = lower.substringBefore("?").substringAfterLast(".", "")
             sink.out.add(
                 PlaySource(
-                    url,
+                    raw.url,
                     req.dub.label,
-                    quality,
-                    codec,
+                    raw.quality,
+                    raw.codec,
                     ext,
                     "browser",
-                    signCookie,
+                    raw.signCookie,
                     req.provider
                 )
             )
@@ -563,12 +573,12 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                         "resolution",
                         detector.optInt("resolution")
                     )
-                    addSource(req, sink, url, quality, res.optString("codecName"), "")
+                    addSource(req, sink, Raw(url, quality, res.optString("codecName"), ""))
                 }
             }
         }
         if (episodeOk(detector, req)) {
-            addSource(req, sink, detector.optString("downloadUrl"), 0, "", "")
+            addSource(req, sink, Raw(detector.optString("downloadUrl"), 0, "", ""))
         }
     }
 
@@ -618,7 +628,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                 if (episodeOk(item, req)) {
                     val url = item.optString("resourceLink")
                         .ifEmpty { item.optString("url") }
-                    addSource(req, sink, url, item.optInt("resolution"), "", "")
+                    addSource(req, sink, Raw(url, item.optInt("resolution"), "", ""))
                     addCaptions(item.optJSONArray("extCaptions"), sink.caps)
                 }
             }
@@ -655,29 +665,24 @@ class MovieBoxMobile(private val http: OkHttpClient) {
      * dapat 7 sumber (pemilik 2026-12-30).
      */
     fun sources(
-        detailId: String,
-        dubs: List<Dub>,
-        se: Int,
-        ep: Int,
-        adult: Boolean = false,
-        provider: String = "moviebox",
-        detailPath: String = "",
-        clientToken: String = ""
+        request: SourceRequest
     ): Pair<List<PlaySource>, List<Caption>> {
-        ensureToken(adult)
-        val fallback = listOf(Dub(detailId, "Original Audio", detailPath))
-        val wanted = Logic.selectDubs(dubs.ifEmpty { fallback })
+        ensureToken(request.adult)
+        val fallback = listOf(
+            Dub(request.detailId, "Original Audio", request.detailPath)
+        )
+        val wanted = Logic.selectDubs(request.dubs.ifEmpty { fallback })
         val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
         val futures = wanted.map { dub ->
             pool.submit<Pair<List<PlaySource>, List<Caption>>> {
                 val req = Req(
                     dub,
-                    se,
-                    ep,
-                    adult,
-                    provider,
-                    detailPath,
-                    clientToken
+                    request.se,
+                    request.ep,
+                    request.adult,
+                    request.provider,
+                    request.detailPath,
+                    request.clientToken
                 )
                 dubSources(req)
             }

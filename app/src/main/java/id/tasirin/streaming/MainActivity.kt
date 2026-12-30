@@ -2653,11 +2653,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 emptyList<PlaySource>() to emptyList()
             } else runCatching {
                 mobile.sources(
-                    detail.item.id, detail.dubs, ep.se, ep.ep,
-                    adult = Logic.isAdultItem(detail.item),
-                    provider = detail.item.provider,
-                    detailPath = detail.item.detailPath,
-                    clientToken = api.clientToken()
+                    SourceRequest(
+                        detail.item.id,
+                        detail.dubs,
+                        ep.se,
+                        ep.ep,
+                        Logic.isAdultItem(detail.item),
+                        detail.item.provider,
+                        detail.item.detailPath,
+                        api.clientToken()
+                    )
                 )
             }.getOrDefault(emptyList<PlaySource>() to emptyList())
         }
