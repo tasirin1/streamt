@@ -83,7 +83,7 @@ class LogicTest {
         assertTrue(Logic.decodeHistory("rusak").isEmpty())
     }
 
-    @Test fun riwayatLangsungPutarEpisodeDanSumberOtomatis() {
+    @Test fun riwayatLangsungPutarEpisodeTerakhir() {
         // Saran pemilik 2026-12-30: klik Riwayat langsung putar
         // lanjut episode terakhir, bukan detail pilih manual.
         val episodes = listOf(
@@ -149,8 +149,15 @@ class LogicTest {
                 emptyList(), adultProvider = true,
             ),
         )
+    }
+
+    @Test fun sumberOtomatisBerikutDibatasiEmpat() {
         // Gagal otomatis sumber berikut, dibatasi 4 URL berbeda;
         // habis jatah = pilihan manual cadangan.
+        fun src(url: String, label: String) =
+            PlaySource(url, label, 720, "", "mpd", "browser")
+        val dub = src("https://x/dub.mpd", "Indonesian Dub")
+        val sub = src("https://x/sub.mpd", "Sub Indonesia")
         val banyak = (1..6).map { src("https://x/$it.mpd", "Original") }
         assertEquals(4, Logic.autoSourceAttemptLimit(banyak))
         assertEquals(

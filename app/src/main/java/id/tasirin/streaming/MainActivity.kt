@@ -2647,56 +2647,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     item.provider, item.detailPath,
                     knownAdult = Logic.isAdultItem(item),
                 )
-                val historyEpisodes = Logic.decodeHistoryEpisodes(
-                    getSharedPreferences("tasirin", MODE_PRIVATE)
-                        .getString("history", "") ?: "",
-                )
-                val ep = Logic.historyEpisode(
-                    detail.episodes,
-                    historyEpisodes[Logic.historyKey(item)]
-                        ?: historyEpisodes[Logic.historyKey(detail.item)],
-                )
-                val own = fetchSourcesFor(detail, ep)
-                val resolved = if (Logic.shouldCollectOtherProviders(
-                        own.first,
-                        Logic.isAdultProvider(detail.item.provider),
-                    )
-                ) {
-                    val other = fetchOtherProviderSources(detail, ep)
-                    Logic.sortSources(
-                        own.first + other.first, hevcSupported,
-                    ) to Logic.sortCaptions(own.second + other.second)
-                } else {
-                    own
-                }
+                val ep = historyEpisodeFor(detail, item)
+                val resolved = resolveAutoSources(detail, ep)
                 postUi {
-                    if (!Logic.shouldApplyAsync(
+                    if (Logic.shouldApplyAsync(
                             instance, screenInstance,
                             generation, playGeneration,
                         )
                     ) {
-                        return@postUi
-                    }
-                    if (Logic.isAdultItem(detail.item) && !adultMode) {
-                        toast("Judul ini hanya tampil di Mode Dewasa.")
-                        setStatus("Judul ini hanya tampil di Mode Dewasa.")
-                        return@postUi
-                    }
-                    val first = resolved.first.firstOrNull()
-                    if (first == null) {
-                        // Kosong bukan jalan buntu: detail manual
-                        // memuat ulang sumber + tombol coba lagi.
-                        autoPlayManualFallback(detail)
-                    } else {
-                        autoPlayDetail = detail
-                        autoPlayEpisode = ep
-                        autoPlayCaptions = resolved.second
-                        autoPlayAttempts = 1
-                        playerErrorFallbacks = 0
-                        playSource(
-                            detail, ep, first,
-                            resolved.second, resolved.first,
-                        )
+                        startAutoPlay(detail, ep, resolved)
                     }
                 }
             } catch (e: Api.RoomGateException) {
@@ -2721,6 +2680,74 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
             }
         }
+    }
+
+    /** Episode terakhir riwayat untuk detail ini. */
+    private fun historyEpisodeFor(
+        detail: Api.Detail,
+        item: CatalogItem,
+    ): Episode {
+        val historyEpisodes = Logic.decodeHistoryEpisodes(
+            getSharedPreferences("tasirin", MODE_PRIVATE)
+                .getString("history", "") ?: "",
+        )
+        return Logic.historyEpisode(
+            detail.episodes,
+            historyEpisodes[Logic.historyKey(item)]
+                ?: historyEpisodes[Logic.historyKey(detail.item)],
+        )
+    }
+
+    /**
+     * Sumber otomatis satu episode: provider sendiri dulu,
+     * provider lain dikumpulkan bila kosong/belum Dub
+     * Indonesia; urutan akhir sortSources.
+     */
+    private fun resolveAutoSources(
+        detail: Api.Detail,
+        ep: Episode,
+    ): Pair<List<PlaySource>, List<Caption>> {
+        val own = fetchSourcesFor(detail, ep)
+        if (!Logic.shouldCollectOtherProviders(
+                own.first,
+                Logic.isAdultProvider(detail.item.provider),
+            )
+        ) {
+            return own
+        }
+        val other = fetchOtherProviderSources(detail, ep)
+        return Logic.sortSources(
+            own.first + other.first, hevcSupported,
+        ) to Logic.sortCaptions(own.second + other.second)
+    }
+
+    /** Mulai rantai otomatis, atau manual cadangan bila kosong. */
+    private fun startAutoPlay(
+        detail: Api.Detail,
+        ep: Episode,
+        resolved: Pair<List<PlaySource>, List<Caption>>,
+    ) {
+        if (Logic.isAdultItem(detail.item) && !adultMode) {
+            toast("Judul ini hanya tampil di Mode Dewasa.")
+            setStatus("Judul ini hanya tampil di Mode Dewasa.")
+            return
+        }
+        val first = resolved.first.firstOrNull()
+        if (first == null) {
+            // Kosong bukan jalan buntu: detail manual
+            // memuat ulang sumber + tombol coba lagi.
+            autoPlayManualFallback(detail)
+            return
+        }
+        autoPlayDetail = detail
+        autoPlayEpisode = ep
+        autoPlayCaptions = resolved.second
+        autoPlayAttempts = 1
+        playerErrorFallbacks = 0
+        playSource(
+            detail, ep, first,
+            resolved.second, resolved.first,
+        )
     }
 
     /**
