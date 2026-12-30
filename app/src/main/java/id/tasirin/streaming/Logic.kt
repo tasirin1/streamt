@@ -1805,34 +1805,38 @@ object Logic {
     // artifact muncul saat representasi berganti; mp4 tunggal
     // tidak punya track lain, jadi pilihan diterapkan dengan
     // pindah sumber dub yang sama di posisi yang sama.
-    fun sanitizeResolutionChoice(choice: Int): Int =
-        if (choice in 144..4320) choice else 0
+    const val MIN_RESOLUTION = 144
+    const val MAX_RESOLUTION = 4320
 
-    fun resolutionLabel(choice: Int): String =
-        if (choice <= 0) "Otomatis" else "${choice}p"
+    fun sanitizeResolutionChoice(choice: Int): Int {
+        return if (choice in MIN_RESOLUTION..MAX_RESOLUTION) choice else 0
+    }
+
+    fun resolutionLabel(choice: Int): String {
+        return if (choice <= 0) "Otomatis" else "${choice}p"
+    }
 
     /**
      * Batas ukuran video untuk pilihan resolusi: pilihan
      * mengecilkan batas layar (lebar ikut 16:9), tidak pernah
      * melebihi layar. Otomatis = batas layar apa adanya.
      */
-    fun maxVideoSizeForChoice(
-        widthPx: Int,
-        heightPx: Int,
-        choice: Int
-    ): Pair<Int, Int> {
+    fun maxVideoSizeForChoice(widthPx: Int, heightPx: Int, choice: Int): Pair<Int, Int> {
         val (screenW, screenH) = maxVideoSizePx(widthPx, heightPx)
         val h = sanitizeResolutionChoice(choice)
-        if (h <= 0 || h >= screenH) return screenW to screenH
-        val w = (h * 16 / 9).coerceAtMost(screenW)
-        return w to h
+        return if (h <= 0 || h >= screenH) {
+            screenW to screenH
+        } else {
+            (h * 16 / 9).coerceAtMost(screenW) to h
+        }
     }
 
     /**
      * Resolusi yang ditawarkan menu: tinggi track adaptif
      * yang benar-benar ada plus kualitas sumber dub yang
      * sama dengan sumber sekarang (pindah resolusi tidak
-     * boleh diam-diam mengganti dub). Urut besar ke kecil.
+     * boleh diam-diam mengganti dub, syarat pemilik 17:16).
+     * Urut besar ke kecil.
      */
     fun resolutionChoices(
         sources: List<PlaySource>,
@@ -1845,7 +1849,7 @@ object Logic {
             .filter { dub == null || normalizeDubLabel(it.label) == dub }
             .map { it.quality }
         return (fromSources + trackHeights)
-            .filter { it in 144..4320 }
+            .filter { it in MIN_RESOLUTION..MAX_RESOLUTION }
             .distinct()
             .sortedDescending()
     }
@@ -1853,8 +1857,8 @@ object Logic {
     /**
      * Sumber dub sama pada resolusi pilihan: format terbukti
      * jalan dulu (DASH/HLS sebelum mp4), codec mampu perangkat
-     * dulu. Null = tidak ada sumber persis itu (menu hanya
-     * menawarkan yang ada, jadi null berarti daftar berubah).
+     * dulu. Null = resolusi itu tidak ada di dub yang sama;
+     * jangan pindah dub diam-diam.
      */
     fun pickSourceForResolution(
         sources: List<PlaySource>,
@@ -1862,17 +1866,21 @@ object Logic {
         choice: Int,
         hevcSupported: Boolean = true
     ): PlaySource? {
-        val current = sources.getOrNull(currentIndex) ?: return null
-        if (choice <= 0) return current
-        val dub = normalizeDubLabel(current.label)
-        return sources
-            .filter {
-                normalizeDubLabel(it.label) == dub && it.quality == choice
-            }
-            .minWithOrNull(
-                compareBy<PlaySource> { codecRank(it, hevcSupported) }
-                    .thenBy { formatRank(it) }
-            )
+        val current = sources.getOrNull(currentIndex)
+        return when {
+            current == null -> null
+            choice <= 0 -> current
+            else -> sources
+                .filter {
+                    normalizeDubLabel(it.label) ==
+                        normalizeDubLabel(current.label) &&
+                        it.quality == choice
+                }
+                .minWithOrNull(
+                    compareBy<PlaySource> { codecRank(it, hevcSupported) }
+                        .thenBy { formatRank(it) }
+                )
+        }
     }
 
     /**
@@ -1883,21 +1891,23 @@ object Logic {
      * terkecil. Otomatis = sumber teratas apa adanya.
      * Klik manual di detail tidak lewat sini.
      */
-    fun preferredAutoSource(
-        sources: List<PlaySource>,
-        choice: Int
-    ): PlaySource? {
-        val first = sources.firstOrNull() ?: return null
+    fun preferredAutoSource(sources: List<PlaySource>, choice: Int): PlaySource? {
+        val first = sources.firstOrNull()
         val cap = sanitizeResolutionChoice(choice)
-        if (cap <= 0 || first.quality <= cap) return first
-        val dub = normalizeDubLabel(first.label)
-        val sameDub = sources.filter {
-            normalizeDubLabel(it.label) == dub && it.quality > 0
+        return when {
+            first == null -> null
+            cap <= 0 || first.quality <= cap -> first
+            else -> {
+                val dub = normalizeDubLabel(first.label)
+                val sameDub = sources.filter {
+                    normalizeDubLabel(it.label) == dub && it.quality > 0
+                }
+                sameDub.filter { it.quality <= cap }
+                    .maxByOrNull { it.quality }
+                    ?: sameDub.minByOrNull { it.quality }
+                    ?: first
+            }
         }
-        return sameDub.filter { it.quality <= cap }
-            .maxByOrNull { it.quality }
-            ?: sameDub.minByOrNull { it.quality }
-            ?: first
     }
 
     /**

@@ -240,6 +240,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     // Pilihan resolusi player tersimpan: 0 = Otomatis.
     private var resolutionChoice = 0
     private var trackSelector: DefaultTrackSelector? = null
+    // Ganti resolusi lokal tidak menyiarkan sync ke room.
+    private var suppressSyncBroadcast = false
     private var loudness: android.media.audiofx.LoudnessEnhancer? = null
     // Mode Dewasa: tersimpan diingat, efektif hanya sesudah
     // konfirmasi umur sekali per sesi aplikasi.
@@ -357,9 +359,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         myName = prefs.getString("name", "") ?: ""
         danmakuOn = prefs.getString("danmaku", "on") != "off"
         volumePercent = Logic.sanitizeVolumePercent(prefs.getInt("volumePercent", 100))
-        resolutionChoice = Logic.sanitizeResolutionChoice(
-            prefs.getInt("resolutionChoice", 0)
-        )
+        resolutionChoice = Logic.sanitizeResolutionChoice(prefs.getInt("resolutionChoice", 0))
         navPref = Logic.sanitizeNavPref(prefs.getString("navMode", "auto"))
         adultSaved = prefs.getBoolean("adultSaved", false)
         roomCode = Logic.normalizeRoomCode(prefs.getString("room", "") ?: "")
@@ -2658,9 +2658,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     ) {
                         return@postUi
                     }
-                    val first = Logic.preferredAutoSource(
-                        sorted, resolutionChoice
-                    )
+                    val first = Logic.preferredAutoSource(sorted, resolutionChoice)
                     if (first == null) {
                         toast("Sumber kosong untuk judul ini.")
                         setStatus(
@@ -2837,9 +2835,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             setStatus("Judul ini hanya tampil di Mode Dewasa.")
             return
         }
-        val first = Logic.preferredAutoSource(
-            resolved.first, resolutionChoice
-        )
+        val first = Logic.preferredAutoSource(resolved.first, resolutionChoice)
         if (first == null) {
             // Kosong bukan jalan buntu: detail manual
             // memuat ulang sumber + tombol coba lagi.
@@ -3547,7 +3543,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         sources: List<PlaySource> = listOf(source),
         startPositionSec: Double? = null,
         startPlaying: Boolean = true,
-        broadcastSync: Boolean = true,
     ) {
         // Hasil preload yang diserahkan auto-next dipakai apa
         // adanya (tanpa resolve/register ulang); preload lain
@@ -3557,6 +3552,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 !Logic.preloadStale(System.currentTimeMillis() - it.createdAtMs)
         }
         pendingPreloadedPlay = null
+        val broadcastSync = !suppressSyncBroadcast
+        suppressSyncBroadcast = false
         cancelPreloadAll()
         // Episode berikut judul sama selagi player aktif:
         // transisi mulus. Fallback sumber episode tujuan yang
@@ -3663,7 +3660,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     // yang memilih sumber sendiri tidak merebut sync.
                     // Host yang sedang reconnect: url diantrekan dan
                     // disiarkan sesudah joined, bukan hilang permanen.
-                    if (broadcastSync && !api.isHost && !api.joined && everJoined) {
+                    val notJoined = !api.joined && everJoined
+                    if (broadcastSync && !api.isHost && notJoined) {
                         pendingHostSync = "url" to JSONObject()
                             .put("url", streamPath)
                             .put("title", "${detail.item.title} ${Logic.episodeLabel(ep)}")
@@ -3846,16 +3844,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // Representasi adaptif dibatasi resolusi layar: layar
         // 1080p/720p tidak men-decode 4K percuma.
         val metrics = resources.displayMetrics
-        val (maxW, maxH) = Logic.maxVideoSizeForChoice(
-            metrics.widthPixels, metrics.heightPixels,
-            resolutionChoice,
+        val size = Logic.maxVideoSizeForChoice(
+            metrics.widthPixels,
+            metrics.heightPixels,
+            resolutionChoice
         )
         // Disimpan sebagai field: audit 2026-12-30, selector
         // lokal membuat pilihan resolusi tidak bisa diterapkan
         // saat film jalan dan ABR bebas naik-turun (kedipan).
         val selector = DefaultTrackSelector(this).apply {
             parameters = buildUponParameters()
-                .setMaxVideoSize(maxW, maxH)
+                .setMaxVideoSize(size.first, size.second)
                 .build()
         }
         trackSelector = selector
@@ -4362,18 +4361,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val menuSub = smallButton("Subtitle (CC)")
         menuSub.setOnClickListener { showSubtitleMenu(currentExt) }
         menuBox.addView(menuSub)
-        val menuResolution = smallButton(
-            "Resolusi: " + Logic.resolutionLabel(resolutionChoice)
-        )
+        val menuResolution = smallButton("Resolusi: " + Logic.resolutionLabel(resolutionChoice))
         playerResolutionBtn = menuResolution
         menuResolution.setOnClickListener { showResolutionMenu() }
-        menuBox.addView(
-            menuResolution,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) },
+        val resolutionParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
         )
+        resolutionParams.topMargin = dp(8)
+        menuBox.addView(menuResolution, resolutionParams)
         val menuDanmaku = smallButton(
             "Chat lewat: " + if (danmakuOn) "Nyala" else "Mati",
         )
@@ -4986,13 +4982,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /** Tinggi track video adaptif yang benar-benar ada. */
     private fun currentTrackHeights(): List<Int> {
-        val exo = player ?: return emptyList()
         val heights = mutableListOf<Int>()
-        for (group in exo.currentTracks.groups) {
-            if (group.type != C.TRACK_TYPE_VIDEO) continue
-            for (i in 0 until group.length) {
-                val h = group.getTrackFormat(i).height
-                if (h > 0) heights.add(h)
+        val groups = player?.currentTracks?.groups.orEmpty()
+        for (group in groups) {
+            if (group.type == C.TRACK_TYPE_VIDEO) {
+                for (i in 0 until group.length) {
+                    val h = group.getTrackFormat(i).height
+                    if (h > 0) {
+                        heights.add(h)
+                    }
+                }
             }
         }
         return heights
@@ -5004,42 +5003,48 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * jalan terus. False = tidak ada track persis itu.
      */
     private fun lockAdaptiveTrack(choice: Int): Boolean {
-        val exo = player ?: return false
-        val selector = trackSelector ?: return false
-        for (group in exo.currentTracks.groups) {
-            if (group.type != C.TRACK_TYPE_VIDEO) continue
-            for (i in 0 until group.length) {
-                if (group.getTrackFormat(i).height == choice &&
-                    group.isTrackSupported(i)
-                ) {
-                    selector.parameters = selector.parameters
-                        .buildUpon()
-                        .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                        .addOverride(
-                            TrackSelectionOverride(
-                                group.mediaTrackGroup, i
-                            )
-                        )
-                        .build()
-                    return true
+        val groups = player?.currentTracks?.groups.orEmpty()
+        var locked = false
+        for (group in groups) {
+            if (group.type == C.TRACK_TYPE_VIDEO && !locked) {
+                for (i in 0 until group.length) {
+                    val matches = group.getTrackFormat(i).height == choice &&
+                        group.isTrackSupported(i)
+                    if (matches && !locked) {
+                        trackSelector?.let { selector ->
+                            selector.parameters = selector.parameters
+                                .buildUpon()
+                                .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                                .addOverride(
+                                    TrackSelectionOverride(
+                                        group.mediaTrackGroup,
+                                        i
+                                    )
+                                )
+                                .build()
+                        }
+                        locked = trackSelector != null
+                    }
                 }
             }
         }
-        return false
+        return locked
     }
 
     /** Batas ABR mengikuti pilihan; Otomatis = batas layar. */
     private fun applyResolutionCap() {
-        val selector = trackSelector ?: return
         val metrics = resources.displayMetrics
-        val (maxW, maxH) = Logic.maxVideoSizeForChoice(
-            metrics.widthPixels, metrics.heightPixels,
-            resolutionChoice,
+        val size = Logic.maxVideoSizeForChoice(
+            metrics.widthPixels,
+            metrics.heightPixels,
+            resolutionChoice
         )
-        selector.parameters = selector.parameters.buildUpon()
-            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-            .setMaxVideoSize(maxW, maxH)
-            .build()
+        trackSelector?.let { selector ->
+            selector.parameters = selector.parameters.buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                .setMaxVideoSize(size.first, size.second)
+                .build()
+        }
     }
 
     /**
@@ -5047,7 +5052,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * dikunci di tempat, mp4/sumber tunggal pindah sumber
      * dub yang sama di posisi yang sama (transisi mulus,
      * tanpa menyiarkan sync: penonton/host lain tidak
-     * dipaksa ikut resolusi perangkat ini).
+     * dipaksa ikut resolusi perangkat ini). Resolusi yang
+     * tidak ada di dub sama tidak mengganti dub.
      */
     private fun applyResolution(choice: Int) {
         resolutionChoice = Logic.sanitizeResolutionChoice(choice)
@@ -5055,47 +5061,67 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             .putInt("resolutionChoice", resolutionChoice).apply()
         playerResolutionBtn?.text =
             "Resolusi: " + Logic.resolutionLabel(resolutionChoice)
-        val exo = player ?: return
-        if (resolutionChoice <= 0) {
-            applyResolutionCap()
-            toast("Resolusi otomatis")
-            return
+        val exo = player
+        when {
+            exo == null -> Unit
+            resolutionChoice <= 0 -> {
+                applyResolutionCap()
+                toast("Resolusi otomatis")
+            }
+            lockAdaptiveTrack(resolutionChoice) -> {
+                toast("Resolusi " + Logic.resolutionLabel(resolutionChoice))
+            }
+            else -> {
+                applyResolutionCap()
+                switchSourceForResolution(exo)
+                toast("Resolusi " + Logic.resolutionLabel(resolutionChoice))
+            }
         }
-        if (lockAdaptiveTrack(resolutionChoice)) {
-            toast("Resolusi " + Logic.resolutionLabel(resolutionChoice))
-            return
-        }
-        applyResolutionCap()
+    }
+
+    /** Pindah sumber dub sama pada resolusi pilihan. */
+    private fun switchSourceForResolution(exo: ExoPlayer) {
         val detail = nowDetail
         val ep = nowEpisode
         val target = Logic.pickSourceForResolution(
-            nowSources, nowSourceIndex, resolutionChoice,
-            hevcSupported,
+            nowSources,
+            nowSourceIndex,
+            resolutionChoice,
+            hevcSupported
         )
         val current = nowSources.getOrNull(nowSourceIndex)
-        if (detail != null && ep != null && target != null &&
-            target !== current
-        ) {
+        val canSwitch = detail != null && ep != null &&
+            target != null && target !== current
+        if (canSwitch && detail != null && ep != null && target != null) {
             pendingSeamlessTransition = true
+            suppressSyncBroadcast = true
             playSource(
-                detail, ep, target, currentCaptions, nowSources,
-                startPositionSec = exo.currentPosition / 1000.0,
-                startPlaying = exo.playWhenReady,
-                broadcastSync = false,
+                detail,
+                ep,
+                target,
+                currentCaptions,
+                nowSources,
+                exo.currentPosition / 1000.0,
+                exo.playWhenReady
             )
         }
-        toast("Resolusi " + Logic.resolutionLabel(resolutionChoice))
     }
 
     /** Menu resolusi: Otomatis + yang tersedia, fokus D-pad. */
     private fun showResolutionMenu() {
         val choices = Logic.resolutionChoices(
-            nowSources, nowSourceIndex, currentTrackHeights()
+            nowSources,
+            nowSourceIndex,
+            currentTrackHeights()
         )
         if (choices.isEmpty()) {
             toast("Resolusi lain tidak tersedia untuk judul ini.")
-            return
+        } else {
+            showResolutionDialog(choices)
         }
+    }
+
+    private fun showResolutionDialog(choices: List<Int>) {
         val dialog = android.app.Dialog(this)
         activeDialog = dialog
         val dialogStream = currentStreamUrl
@@ -5107,11 +5133,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         col.addView(text("Resolusi", 18f, bold = true))
         val all = listOf(0) + choices
         for (choice in all) {
-            val btn = button(
-                (if (choice == resolutionChoice) "✓ " else "") +
-                    Logic.resolutionLabel(choice),
-                accent = choice == resolutionChoice,
-            )
+            val label = (if (choice == resolutionChoice) "✓ " else "") +
+                Logic.resolutionLabel(choice)
+            val btn = button(label, accent = choice == resolutionChoice)
             btn.gravity = Gravity.START or Gravity.CENTER_VERTICAL
             btn.setOnClickListener {
                 dialog.dismiss()
@@ -5119,33 +5143,32 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     applyResolution(choice)
                 }
             }
-            col.addView(
-                btn,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(8) },
+            val params = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
             )
+            params.topMargin = dp(8)
+            col.addView(btn, params)
         }
         val scroll = ScrollView(this).apply { addView(col) }
         dialog.setContentView(scroll)
         dialog.window?.apply {
-            setBackgroundDrawable(
-                android.graphics.drawable.ColorDrawable(Color.TRANSPARENT),
+            val clear = android.graphics.drawable.ColorDrawable(
+                Color.TRANSPARENT
             )
-            setLayout(
-                minOf(dp(320), resources.displayMetrics.widthPixels - dp(48)),
-                dp(
-                    Logic.subtitleDialogHeightDp(
-                        all.size, screenHeightDp()
-                    )
-                ),
+            setBackgroundDrawable(clear)
+            val width = minOf(
+                dp(320),
+                resources.displayMetrics.widthPixels - dp(48)
             )
+            val height = dp(
+                Logic.subtitleDialogHeightDp(all.size, screenHeightDp())
+            )
+            setLayout(width, height)
         }
         dialog.show()
         val focus = all.indexOf(resolutionChoice)
-        col.getChildAt(if (focus < 0) 1 else focus + 1)
-            ?.requestFocus()
+        col.getChildAt(if (focus < 0) 1 else focus + 1)?.requestFocus()
     }
 
     /** Menu pilihan subtitle ala website, bukan siklus CC buta. */
@@ -5454,9 +5477,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             preferredLabel.isNotBlank() &&
                 Logic.preloadLabelMatches(it.label, preferredLabel)
         }
-        val source = Logic.preferredAutoSource(
-            labelMatched.ifEmpty { resolved.first }, resolutionChoice
-        ) ?: error(Logic.GENERIC_ERROR)
+        val candidates = labelMatched.ifEmpty { resolved.first }
+        val source = Logic.preferredAutoSource(candidates, resolutionChoice)
+            ?: error(Logic.GENERIC_ERROR)
         val streamPath = if (source.origin == "server") {
             source.url
         } else {
@@ -5593,9 +5616,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         pendingEndedNext = false
                         return@postUi
                     }
-                    val first = Logic.preferredAutoSource(
-                        sorted, resolutionChoice
-                    )
+                    val first = Logic.preferredAutoSource(sorted, resolutionChoice)
                     if (first == null) {
                         pendingEndedNext = false
                         toast("Sumber episode berikut kosong.")
