@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Kover 0.7.6 ke 0.9.11 dengan DSL baru `kover { reports }`
+  (DSL lama `koverReport` dihapus upstream); gerbang
+  coverage minimum 9 tetap.
+- Dependabot mengabaikan OkHttp >=5 (menuntut compileSdk 37)
+  dan Kotlin Android >=2 (menuntut Gradle >=8.14/AGP baru)
+  demi STB Android 6, compileSdk 34, Gradle 8.9.
+
 ## [0.1.13] - 2026-12-30
 
 ### Fixed
