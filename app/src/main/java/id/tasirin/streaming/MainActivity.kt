@@ -5917,9 +5917,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             // Gabung/reconnect ke room yang sudah memutar:
             // state dicatat buat banner gabung nonton di
             // katalog (reconnect tidak menyeret dari katalog).
-            if (state != null &&
-            Logic.isAllowedServerMediaUrl(state.optString("url"))
-        ) {
+            val stateUrl = state?.optString("url").orEmpty()
+            if (Logic.isAllowedServerMediaUrl(stateUrl)) {
                 recordRoomState(state)
             } else {
                 roomPlayingState = null

@@ -1612,11 +1612,11 @@ class LogicTest {
         assertEquals(current, Logic.acceptedPosterToken(200, "pendek", current))
         assertEquals(
             current,
-            Logic.acceptedPosterToken(200, "ada spasi di token ini ya", current),
+            Logic.acceptedPosterToken(200, "ada spasi di token ini ya", current)
         )
         assertEquals(
             current,
-            Logic.acceptedPosterToken(200, "a".repeat(600), current),
+            Logic.acceptedPosterToken(200, "a".repeat(600), current)
         )
     }
 
@@ -1644,14 +1644,14 @@ class LogicTest {
         assertFalse(Logic.isAllowedServerMediaUrl("https://asing.example/x.mp4"))
         assertFalse(
             Logic.isAllowedServerMediaUrl(
-                Logic.SERVER_BASE.replaceFirst("https://", "http://") + stream,
-            ),
+                Logic.SERVER_BASE.replaceFirst("https://", "http://") + stream
+            )
         )
         assertFalse(Logic.isAllowedServerMediaUrl("//asing.example/x.mp4"))
         assertFalse(
             Logic.isAllowedServerMediaUrl(
-                "https://pengguna@asing.example/x.mp4",
-            ),
+                "https://pengguna@asing.example/x.mp4"
+            )
         )
         assertFalse(Logic.isAllowedServerMediaUrl("data:video/mp4;base64,AAAA"))
         assertFalse(Logic.isAllowedServerMediaUrl("file:///sdcard/x.mp4"))
@@ -1667,8 +1667,9 @@ class LogicTest {
         assertFalse(Logic.chatSendAllowed(10_000L, 10_100L))
         assertTrue(
             Logic.chatSendAllowed(
-                10_000L, 10_000L + Logic.CHAT_MIN_INTERVAL_MS,
-            ),
+                10_000L,
+                10_000L + Logic.CHAT_MIN_INTERVAL_MS
+            )
         )
     }
 

@@ -431,12 +431,18 @@ object Logic {
 
     /** Provider yang dikenal aplikasi; di luar ini ditolak. */
     val KNOWN_PROVIDERS = setOf(
-        "moviebox", "moviebox-web", "xvideos", "xnxx",
-        "pornhub", "rule34video", "custom",
+        "moviebox",
+        "moviebox-web",
+        "xvideos",
+        "xnxx",
+        "pornhub",
+        "rule34video",
+        "custom"
     )
 
-    fun isKnownProvider(provider: String): Boolean =
-        provider.trim() in KNOWN_PROVIDERS
+    fun isKnownProvider(provider: String): Boolean {
+        return provider.trim() in KNOWN_PROVIDERS
+    }
 
     /**
      * Segmen path provider: hanya id dikenal, di-encode sebagai
@@ -461,7 +467,9 @@ object Logic {
      * tidak mengosongkan token yang sedang berlaku.
      */
     fun acceptedPosterToken(
-        status: Int, header: String?, current: String,
+        status: Int,
+        header: String?,
+        current: String
     ): String {
         if (status !in HTTP_SUCCESS_MIN..HTTP_SUCCESS_MAX) {
             return current
@@ -484,27 +492,25 @@ object Logic {
      */
     fun isAllowedServerMediaUrl(url: String): Boolean {
         val u = url.trim()
-        if (u.isEmpty() || u.any { it.isWhitespace() || it == '\\' }) {
-            return false
-        }
-        if (u.startsWith("/") && !u.startsWith("//")) {
-            if (!u.startsWith(S.E_API)) return false
-            return u.all {
-                it.isLetterOrDigit() || it in "/_~.%+=&?;-"
-            }
-        }
-        val lower = u.lowercase()
-        if (!lower.startsWith("https://")) return false
-        val authority = u.substring(8).substringBefore("/")
-            .substringBefore("?").substringBefore("#")
-        if (authority.contains("@")) return false
+        val authority = u.substringAfter("://", "")
+            .substringBefore("/").substringBefore("?")
+            .substringBefore("#")
         val host = authority.substringBefore(":").lowercase()
             .trimEnd('.')
         val port = authority.substringAfter(":", "")
         val serverHost = SERVER_BASE.substringAfter("://")
             .substringBefore("/").lowercase()
-        return host == serverHost &&
+        val relativeOk = u.startsWith(S.E_API) &&
+            !u.contains("..") && u.all {
+            it.isLetterOrDigit() || it in "/_~.%+=&?;-"
+        }
+        val absoluteOk = u.lowercase().startsWith("https://") &&
+            !authority.contains("@") &&
+            host == serverHost &&
             (port.isEmpty() || port == HTTPS_PORT)
+        return u.isNotEmpty() &&
+            u.none { it.isWhitespace() || it == '\\' } &&
+            (relativeOk || absoluteOk)
     }
 
     /** URL absolut server sendiri dinormalisasi jadi path relatif. */
@@ -520,8 +526,10 @@ object Logic {
     /** Jeda minimum antar-kirim chat klien (anti spam/flood). */
     const val CHAT_MIN_INTERVAL_MS = 600L
 
-    fun chatSendAllowed(lastSentMs: Long, nowMs: Long): Boolean =
-        lastSentMs <= 0L || nowMs - lastSentMs >= CHAT_MIN_INTERVAL_MS
+    fun chatSendAllowed(lastSentMs: Long, nowMs: Long): Boolean {
+        return lastSentMs <= 0L ||
+            nowMs - lastSentMs >= CHAT_MIN_INTERVAL_MS
+    }
 
     /** Kunci inti frame sync; data tambahan tidak menimpanya. */
     fun isSyncCoreKey(key: String): Boolean =
@@ -539,8 +547,10 @@ object Logic {
             // Huruf besar "HTTP://" dulu lolos dari proksi dan
             // dimuat langsung berheader token: bocor + sumber
             // terlihat. Skema asing (data:/file:) dibuang.
-            isHttpUrl(p) -> SERVER_BASE + S.E_POSTER_Q +
-                java.net.URLEncoder.encode(absoluteUrl(p), "UTF-8")
+            isHttpUrl(p) -> {
+                SERVER_BASE + S.E_POSTER_Q +
+                    java.net.URLEncoder.encode(absoluteUrl(p), "UTF-8")
+            }
             else -> ""
         }
     }
@@ -900,7 +910,8 @@ object Logic {
         val p = path.trim()
         if (!p.startsWith(S.E_STREAM)) return false
         val id = p.removePrefix(S.E_STREAM)
-        return id.isNotEmpty() && id.all {
+        return id.isNotEmpty() &&
+            id.all {
             it.isLetterOrDigit() || it == '_' || it == '-'
         }
     }

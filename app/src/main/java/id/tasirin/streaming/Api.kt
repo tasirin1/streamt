@@ -93,7 +93,9 @@ class Api {
         // Token poster hanya dari respons sukses berbentuk
         // token wajar; error tidak menimpa/mengosongkannya.
         posterToken = Logic.acceptedPosterToken(
-            response.code, response.header(S.H_POSTER), posterToken,
+            response.code,
+            response.header(S.H_POSTER),
+            posterToken
         )
         // Body dibatasi: respons raksasa tidak menghabiskan
         // memori STB (katalog/detail sah jauh di bawah batas).
@@ -144,7 +146,8 @@ class Api {
                 rating = o.optString("rating"),
                 detailPath = o.optString("detailPath"),
                 provider = Logic.knownProviderOr(
-                    o.optString("provider"), provider,
+                    o.optString("provider"),
+                    provider
                 ),
                 adult = o.optBoolean("adult"),
             )
@@ -156,11 +159,9 @@ class Api {
     ): List<CatalogItem> {
         val q = if (section.isEmpty()) "?page=$page"
         else "?section=${enc(section)}&page=$page"
-        return parseItems(
-            get(providerPath(provider, S.E_HOME + q))
-                .optJSONArray("items"),
-            provider,
-        )
+        val items = get(providerPath(provider, S.E_HOME + q))
+            .optJSONArray("items")
+        return parseItems(items, provider)
     }
 
     fun search(provider: String, query: String, page: Int = 1): List<CatalogItem> =
@@ -168,11 +169,10 @@ class Api {
             get(
                 providerPath(
                     provider,
-                    S.E_SEARCH + "?q=${enc(query)}&page=$page",
-                ),
-            )
-                .optJSONArray("items"),
-            provider,
+                    S.E_SEARCH + "?q=${enc(query)}&page=$page"
+                )
+            ).optJSONArray("items"),
+            provider
         )
 
     data class Detail(
@@ -189,8 +189,8 @@ class Api {
         val o = get(
             providerPath(
                 provider,
-                S.E_DETAIL + "?detailPath=${enc(detailPath)}",
-            ),
+                S.E_DETAIL + "?detailPath=${enc(detailPath)}"
+            )
         )
         val item = CatalogItem(
             id = o.optString("id"),
@@ -202,7 +202,8 @@ class Api {
             rating = o.optString("rating"),
             detailPath = o.optString("detailPath").ifEmpty { detailPath },
             provider = Logic.knownProviderOr(
-                o.optString("provider"), provider,
+                o.optString("provider"),
+                provider
             ),
             // Flag dewasa judul asal tidak hilang bila respons
             // detail server tidak menandainya: riwayat judul
@@ -238,8 +239,8 @@ class Api {
                 provider,
                 S.E_SOURCES +
                     "?id=${enc(id)}&detailPath=${enc(detailPath)}" +
-                    "&se=$se&ep=$ep",
-            ),
+                    "&se=$se&ep=$ep"
+            )
         )
         val arr = o.optJSONArray("sources") ?: JSONArray()
         val sources = (0 until arr.length()).mapNotNull { i ->
@@ -247,30 +248,37 @@ class Api {
             val url = s.optString("url")
             // Sumber server hanya proksi https server sendiri;
             // URL asing/http/skema lain ditolak, tidak diputar.
-            if (!Logic.isAllowedServerMediaUrl(url)) null
-            else PlaySource(
-                url = Logic.serverMediaPath(url),
-                label = s.optString("label"),
-                quality = s.optInt("quality"),
-                codec = s.optString("codec"),
-                ext = s.optString("ext").ifEmpty { s.optString("kind") },
-                origin = "server",
-                provider = provider,
-            )
+            if (!Logic.isAllowedServerMediaUrl(url)) {
+                null
+            } else {
+                PlaySource(
+                    url = Logic.serverMediaPath(url),
+                    label = s.optString("label"),
+                    quality = s.optInt("quality"),
+                    codec = s.optString("codec"),
+                    ext = s.optString("ext")
+                        .ifEmpty { s.optString("kind") },
+                    origin = "server",
+                    provider = provider
+                )
+            }
         }
         val caps = o.optJSONArray("captions") ?: JSONArray()
         val captions = (0 until caps.length()).mapNotNull { i ->
             val c = caps.optJSONObject(i) ?: return@mapNotNull null
             val url = c.optString("url")
-            if (!Logic.isAllowedServerMediaUrl(url)) null
-            else Caption(
-                c.optString("lang").ifEmpty { "Subtitle" },
-                Logic.serverMediaPath(url),
-                Logic.streamExt(
-                    url,
-                    c.optString("ext").ifEmpty { c.optString("format") },
-                ),
-            )
+            if (!Logic.isAllowedServerMediaUrl(url)) {
+                null
+            } else {
+                Caption(
+                    c.optString("lang").ifEmpty { "Subtitle" },
+                    Logic.serverMediaPath(url),
+                    Logic.streamExt(
+                        url,
+                        c.optString("ext").ifEmpty { c.optString("format") }
+                    )
+                )
+            }
         }
         return sources to captions
     }
@@ -374,7 +382,13 @@ class Api {
         Thread {
             val token = try {
                 fetchRoomToken(name, room)
-            } catch (e: Exception) {
+            } catch (e: IOException) {
+                if (generation == joinGeneration) {
+                    joinInFlight = false
+                    listener.onError(Logic.friendlyError(e))
+                }
+                return@Thread
+            } catch (e: IllegalStateException) {
                 if (generation == joinGeneration) {
                     joinInFlight = false
                     listener.onError(Logic.friendlyError(e))
@@ -392,7 +406,7 @@ class Api {
         room: String,
         token: String,
         generation: Int,
-        listener: RoomListener,
+        listener: RoomListener
     ) {
         // Origin sama dengan host tujuan: server menerima origin itu
         // (terbukti upgrade 101 dari alamat asal Koyeb). Token
@@ -533,10 +547,9 @@ class Api {
         val clean = Logic.cleanChatInput(text)
         val now = System.currentTimeMillis()
         if (clean.isEmpty() || !canSendChat(now)) return false
-        val sent = ws?.send(
-            JSONObject().put("type", "chat").put("text", clean)
-                .toString(),
-        ) ?: false
+        val frame = JSONObject().put("type", "chat")
+            .put("text", clean).toString()
+        val sent = ws?.send(frame) ?: false
         if (sent) lastChatSentMs = now
         return sent
     }
