@@ -1,14 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <baseline version="1.0">
-    <file name="build.gradle.kts">
-        <error line="54" column="77" source="standard:trailing-comma-on-call-site" />
-        <error line="66" column="27" source="standard:argument-list-wrapping" />
-        <error line="66" column="50" source="standard:argument-list-wrapping" />
-        <error line="66" column="81" source="standard:argument-list-wrapping" />
-        <error line="66" column="84" source="standard:argument-list-wrapping" />
-        <error line="66" column="101" source="standard:max-line-length" />
-        <error line="66" column="104" source="standard:argument-list-wrapping" />
-    </file>
     <file name="src/main/java/id/tasirin/streaming/Api.kt">
         <error line="3" column="1" source="standard:import-ordering" />
         <error line="67" column="1" source="standard:spacing-between-declarations-with-annotations" />

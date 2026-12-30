@@ -60,9 +60,7 @@ android {
                 keyAlias = System.getenv("RELEASE_KEY_ALIAS")
                 keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
             } else {
-                storeFile = file(
-                    System.getProperty("user.home") + "/.android/debug.keystore",
-                )
+                storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore")
                 storePassword = "android"
                 keyAlias = "androiddebugkey"
                 keyPassword = "android"
@@ -74,7 +72,10 @@ android {
             isDebuggable = false
             signingConfig = signingConfigs.getByName("sideload")
             isMinifyEnabled = false
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
     // Bytecode 1.8: target 17 belum terbukti di ART Android 6
