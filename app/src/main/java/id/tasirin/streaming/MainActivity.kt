@@ -4368,9 +4368,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         playerQualityView = qualityView
         menuBox.addView(qualityView)
         fun menuButton(label: String): Button = smallButton(label).apply {
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(4), dp(12), dp(4))
-            }
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+        }
         fun menuParams(top: Int = 0) = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(PLAYER_MENU_BUTTON_DP)
