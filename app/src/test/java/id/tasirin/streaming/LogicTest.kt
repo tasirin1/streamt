@@ -1110,6 +1110,34 @@ class LogicTest {
         assertEquals(159, Logic.posterHeightDp(true, 960, 8))
     }
 
+    @Test fun decodePosterIkutLebarKartu() {
+        // TV 960dp 8 kolom: kartu 106dp, decode 212x318dp
+        // (dulu 320x480dp = bitmap 640x960 di density 2).
+        assertEquals(
+            212 to 318,
+            Logic.posterDecodeDp(wide = false, tv = true, 960, 8),
+        )
+        // HP 360dp 4 kolom: kartu 82dp, decode 164x246dp.
+        assertEquals(
+            164 to 246,
+            Logic.posterDecodeDp(wide = false, tv = false, 360, 4),
+        )
+        // Thumbnail lebar TV 3 kolom kartu, dibatasi 480x270dp.
+        assertEquals(
+            480 to 270,
+            Logic.posterDecodeDp(wide = true, tv = true, 960, 8),
+        )
+        // Layar sangat kecil/lebar tidak menghasilkan nol/raksasa.
+        assertEquals(
+            160 to 240,
+            Logic.posterDecodeDp(wide = false, tv = false, 240, 4),
+        )
+        assertEquals(
+            320 to 480,
+            Logic.posterDecodeDp(wide = false, tv = true, 1920, 4),
+        )
+    }
+
     @Test fun dpadPertamaMembangunkanKontrolPlayer() {
         for (key in listOf("ok", "up", "down", "left", "right")) {
             assertEquals(true, Logic.wakeController("player", false, false, key))

@@ -4,6 +4,12 @@
 
 ### Fixed
 
+- Poster/thumbnail di-decode mengikuti lebar kartu nyata
+  (2x), bukan tetap 320x480dp yang di TV/HP density tinggi
+  jadi bitmap 640x960/880x1320 untuk kartu ±100dp: memori
+  dan jank scroll katalog di STB/HP kentang berkurang,
+  tampilan tidak berubah.
+
 - Kompatibilitas codec: perangkat tanpa decoder HEVC
   perangkat keras (STB/HP lama, HEVC perangkat lunak saja)
   kini mendahulukan sumber H.264/mp4 dalam dub yang sama,

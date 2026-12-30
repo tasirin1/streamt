@@ -204,10 +204,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var lastResumeSavedPos = -1.0
 
     private companion object {
-        const val POSTER_WIDE_W_DP = 640
-        const val POSTER_WIDE_H_DP = 360
-        const val POSTER_W_DP = 320
-        const val POSTER_H_DP = 480
         const val RESUME_SAVE_MIN_MOVE_SEC = 5.0
         const val NAV_RAIL_WIDTH_DP = 96
         const val NAV_RAIL_CELL_DP = 68
@@ -2339,12 +2335,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             if (adultMode) headers.addHeader("Cookie", "csweb-adult-mode=1")
         }
         val glideUrl = GlideUrl(url, headers.build())
+        // Decode mengikuti lebar kartu nyata (2x), bukan tetap
+        // 320x480dp yang jadi bitmap raksasa di density tinggi.
+        val widthDp = if (gridWidthDp > 0) gridWidthDp else screenWidthDp()
+        val span = if (gridSpan > 0) gridSpan else Logic.catalogSpan(isTv, widthDp)
+        val (decodeW, decodeH) = Logic.posterDecodeDp(wide, isTv, widthDp, span)
         if (wide) {
             // Thumbnail dewasa sumber sering ber bilah hitam
             // kiri-kanan tertanam; potong tengah 82% lebar dulu
             // lalu centerCrop 16:9 supaya penuh tanpa bilah.
             Glide.with(view).load(glideUrl)
-                .override(dp(POSTER_WIDE_W_DP), dp(POSTER_WIDE_H_DP))
+                .override(dp(decodeW), dp(decodeH))
                 .transform(
                     CropCenterWidth(0.82f),
                     com.bumptech.glide.load.resource.bitmap.CenterCrop(),
@@ -2352,7 +2353,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 .into(view)
         } else {
             Glide.with(view).load(glideUrl)
-                .override(dp(POSTER_W_DP), dp(POSTER_H_DP))
+                .override(dp(decodeW), dp(decodeH))
                 .centerCrop().into(view)
         }
     }

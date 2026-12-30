@@ -175,6 +175,37 @@ object Logic {
         }
     }
 
+    /**
+     * Ukuran decode poster (dp) mengikuti lebar kartu nyata,
+     * 2x untuk ketajaman. Dulu tetap 320x480dp: di TV density
+     * 2 itu bitmap 640x960 untuk kartu ±106dp (212px), di HP
+     * density 2,75 bitmap 880x1320 untuk kartu ±82dp — memori
+     * dan jank scroll di STB/HP kentang tanpa manfaat visual.
+     * Thumbnail lebar dibatasi 480dp, poster 320dp.
+     */
+    fun posterDecodeDp(
+        wide: Boolean,
+        tv: Boolean,
+        widthDp: Int,
+        span: Int,
+    ): Pair<Int, Int> {
+        val safeSpan = maxOf(1, span)
+        val contentDp = if (tv) {
+            widthDp - REL_DAN_PADDING_DP
+        } else {
+            widthDp - 32
+        }
+        val cardDp = (contentDp / safeSpan).coerceAtLeast(48)
+        return if (wide) {
+            val wideCardDp = cardDp * wideSpanSize(tv, safeSpan)
+            val w = (wideCardDp * 2).coerceIn(320, 480)
+            w to (w * 9 / 16)
+        } else {
+            val w = (cardDp * 2).coerceIn(160, 320)
+            w to (w * 3 / 2)
+        }
+    }
+
     /** Urutan item navigasi utama, sama bar bawah dan rel TV. */
     val NAV_KEYS = listOf("beranda", "cari", "chat", "riwayat", "anda")
 
