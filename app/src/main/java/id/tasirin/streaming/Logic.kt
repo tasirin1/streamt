@@ -164,6 +164,17 @@ object Logic {
         return (cardDp * 3 / 2).coerceIn(POSTER_TV_MIN_DP, POSTER_TV_MAX_DP)
     }
 
+        val cardDp = (contentDp / safeSpan).coerceAtLeast(48)
+        return if (wide) {
+            val wideCardDp = cardDp * wideSpanSize(tv, safeSpan)
+            val w = (wideCardDp * 2).coerceIn(320, 480)
+            w to (w * 9 / 16)
+        } else {
+            val w = (cardDp * 2).coerceIn(160, 320)
+            w to (w * 3 / 2)
+        }
+    }
+
     /** Urutan item navigasi utama, sama bar bawah dan rel TV. */
     val NAV_KEYS = listOf("beranda", "cari", "chat", "riwayat", "anda")
 
@@ -429,9 +440,12 @@ object Logic {
         else -> 1
     }
 
-    /** Error player kelas decoder Media3 (kode 4xxx). */
+    // Kelas error decoder Media3: kode 4xxx.
+    const val DECODER_ERROR_MIN = 4000
+    const val DECODER_ERROR_MAX = 4999
+
     fun isDecoderErrorCode(errorCode: Int): Boolean =
-        errorCode in 4000..4999
+        errorCode in DECODER_ERROR_MIN..DECODER_ERROR_MAX
 
     fun sortSources(
         sources: List<PlaySource>,
@@ -484,9 +498,10 @@ object Logic {
         current: Int,
         decoderError: Boolean = false,
     ): Int {
-        val currentSource = sources.getOrNull(current) ?: return -1
-        val currentUrl = currentSource.url
-        if (decoderError) {
+        val currentSource = sources.getOrNull(current)
+        val currentUrl = currentSource?.url.orEmpty()
+        var result = -1
+        if (currentSource != null && decoderError) {
             // Decoder gagal (mis. HEVC 10-bit di STB lama):
             // lompat langsung ke sumber non-HEVC terbaik di
             // seluruh daftar (dub sama didahulukan, lalu H.264,
@@ -511,11 +526,14 @@ object Logic {
                             )
                         },
                 )
-            if (candidate != null) return candidate
+            if (candidate != null) result = candidate
         }
-        return sources.indices.firstOrNull {
-            it > current && sources[it].url != currentUrl
-        } ?: -1
+        if (result < 0 && currentSource != null) {
+            result = sources.indices.firstOrNull {
+                it > current && sources[it].url != currentUrl
+            } ?: -1
+        }
+        return result
     }
 
     /**

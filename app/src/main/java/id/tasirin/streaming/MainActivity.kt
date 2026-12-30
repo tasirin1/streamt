@@ -2890,13 +2890,13 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
 
     // ---------- player + sync ----------
 
+    // Fallback error di tengah film: startPositionSec/startPlaying
+    // lanjut persis posisi + keadaan putar saat gagal, bukan
+    // resume tersimpan basi / selalu memutar walau sedang pause.
     private fun playSource(
         detail: Api.Detail, ep: Episode, source: PlaySource,
         captions: List<Caption>,
         sources: List<PlaySource> = listOf(source),
-        // Fallback error di tengah film: lanjut persis posisi +
-        // keadaan putar saat gagal, bukan resume tersimpan basi
-        // / selalu memutar walau pengguna sedang pause.
         startPositionSec: Double? = null,
         startPlaying: Boolean = true,
     ) {
