@@ -1551,9 +1551,8 @@ class LogicTest {
     }
 
     @Test fun pilihanResolusiPlayer() {
-        fun src(label: String, q: Int, ext: String = "mpd"): PlaySource {
-            return PlaySource("https://x/$label$q$ext", label, q, "", ext, "server")
-        }
+        fun src(label: String, q: Int, ext: String = "mpd"): PlaySource =
+            PlaySource("https://x/$label$q$ext", label, q, "", ext, "server")
         val sources = listOf(
             src("Dub Indonesia", 1080),
             src("Dub Indonesia", 720, "mp4"),

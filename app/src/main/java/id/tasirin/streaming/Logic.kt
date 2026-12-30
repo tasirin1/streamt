@@ -1805,16 +1805,12 @@ object Logic {
     // artifact muncul saat representasi berganti; mp4 tunggal
     // tidak punya track lain, jadi pilihan diterapkan dengan
     // pindah sumber dub yang sama di posisi yang sama.
-    const val MIN_RESOLUTION = 144
-    const val MAX_RESOLUTION = 4320
+    const val MIN_RES = 144
+    const val MAX_RES = 4320
 
-    fun sanitizeResolutionChoice(choice: Int): Int {
-        return if (choice in MIN_RESOLUTION..MAX_RESOLUTION) choice else 0
-    }
+    fun sanitizeResolutionChoice(choice: Int): Int = if (choice in MIN_RES..MAX_RES) choice else 0
 
-    fun resolutionLabel(choice: Int): String {
-        return if (choice <= 0) "Otomatis" else "${choice}p"
-    }
+    fun resolutionLabel(choice: Int): String = if (choice <= 0) "Otomatis" else "${choice}p"
 
     /**
      * Batas ukuran video untuk pilihan resolusi: pilihan
@@ -1849,7 +1845,7 @@ object Logic {
             .filter { dub == null || normalizeDubLabel(it.label) == dub }
             .map { it.quality }
         return (fromSources + trackHeights)
-            .filter { it in MIN_RESOLUTION..MAX_RESOLUTION }
+            .filter { it in MIN_RES..MAX_RES }
             .distinct()
             .sortedDescending()
     }
@@ -1870,16 +1866,16 @@ object Logic {
         return when {
             current == null -> null
             choice <= 0 -> current
-            else -> sources
-                .filter {
+            else ->
+                sources.filter {
                     normalizeDubLabel(it.label) ==
                         normalizeDubLabel(current.label) &&
                         it.quality == choice
                 }
-                .minWithOrNull(
-                    compareBy<PlaySource> { codecRank(it, hevcSupported) }
-                        .thenBy { formatRank(it) }
-                )
+                    .minWithOrNull(
+                        compareBy<PlaySource> { codecRank(it, hevcSupported) }
+                            .thenBy { formatRank(it) }
+                    )
         }
     }
 

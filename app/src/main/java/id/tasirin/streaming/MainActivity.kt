@@ -237,9 +237,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private val danmakuLaneFreeAt = LongArray(Logic.DANMAKU_LANES)
     private var danmakuOn = true
     private var volumePercent = 100
+
     // Pilihan resolusi player tersimpan: 0 = Otomatis.
     private var resolutionChoice = 0
     private var trackSelector: DefaultTrackSelector? = null
+
     // Ganti resolusi lokal tidak menyiarkan sync ke room.
     private var suppressSyncBroadcast = false
     private var loudness: android.media.audiofx.LoudnessEnhancer? = null
@@ -3683,30 +3685,32 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                                     .put("provider", source.provider),
                             )
                     }
-                    if (broadcastSync && api.isHost) api.sendSync(
-                        "url",
-                        JSONObject()
-                            .put("url", streamPath)
-                            .put("title", "${detail.item.title} ${Logic.episodeLabel(ep)}")
-                            .put("position", startPos)
-                            .put("playing", startPlaying)
-                            .put(
-                                "meta",
-                                JSONObject()
-                                    .put("id", detail.item.id)
-                                    .put("detailPath", detail.item.detailPath)
-                                    .put("se", ep.se)
-                                    .put("ep", ep.ep)
-                                    .put("label", Logic.normalizeDubLabel(source.label))
-                                    .put("quality", source.quality)
-                                    .put("ext", source.ext)
-                                    .put("captionUrl", caption?.url ?: "")
-                                    .put("captionLang", caption?.lang ?: "")
-                                    .put("captionExt", caption?.ext ?: "")
-                                    .put("adult", Logic.isAdultItem(detail.item))
-                                    .put("provider", source.provider),
-                            ),
-                    )
+                    if (broadcastSync && api.isHost) {
+                        api.sendSync(
+                            "url",
+                            JSONObject()
+                                .put("url", streamPath)
+                                .put("title", "${detail.item.title} ${Logic.episodeLabel(ep)}")
+                                .put("position", startPos)
+                                .put("playing", startPlaying)
+                                .put(
+                                    "meta",
+                                    JSONObject()
+                                        .put("id", detail.item.id)
+                                        .put("detailPath", detail.item.detailPath)
+                                        .put("se", ep.se)
+                                        .put("ep", ep.ep)
+                                        .put("label", Logic.normalizeDubLabel(source.label))
+                                        .put("quality", source.quality)
+                                        .put("ext", source.ext)
+                                        .put("captionUrl", caption?.url ?: "")
+                                        .put("captionLang", caption?.lang ?: "")
+                                        .put("captionExt", caption?.ext ?: "")
+                                        .put("adult", Logic.isAdultItem(detail.item))
+                                        .put("provider", source.provider),
+                                ),
+                        )
+                    }
                 }
             } catch (e: Api.RoomGateException) {
                 // Register-source kena 401: sambung ulang lalu
@@ -4982,19 +4986,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /** Tinggi track video adaptif yang benar-benar ada. */
     private fun currentTrackHeights(): List<Int> {
-        val heights = mutableListOf<Int>()
         val groups = player?.currentTracks?.groups.orEmpty()
-        for (group in groups) {
-            if (group.type == C.TRACK_TYPE_VIDEO) {
-                for (i in 0 until group.length) {
-                    val h = group.getTrackFormat(i).height
-                    if (h > 0) {
-                        heights.add(h)
-                    }
-                }
+        return groups
+            .filter { it.type == C.TRACK_TYPE_VIDEO }
+            .flatMap { group ->
+                (0 until group.length).map { group.getTrackFormat(it).height }
             }
-        }
-        return heights
+            .filter { it > 0 }
     }
 
     /**
@@ -5004,31 +5002,25 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      */
     private fun lockAdaptiveTrack(choice: Int): Boolean {
         val groups = player?.currentTracks?.groups.orEmpty()
-        var locked = false
-        for (group in groups) {
-            if (group.type == C.TRACK_TYPE_VIDEO && !locked) {
-                for (i in 0 until group.length) {
-                    val matches = group.getTrackFormat(i).height == choice &&
+        val match = groups
+            .filter { it.type == C.TRACK_TYPE_VIDEO }
+            .firstNotNullOfOrNull { group ->
+                (0 until group.length).firstOrNull { i ->
+                    group.getTrackFormat(i).height == choice &&
                         group.isTrackSupported(i)
-                    if (matches && !locked) {
-                        trackSelector?.let { selector ->
-                            selector.parameters = selector.parameters
-                                .buildUpon()
-                                .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                                .addOverride(
-                                    TrackSelectionOverride(
-                                        group.mediaTrackGroup,
-                                        i
-                                    )
-                                )
-                                .build()
-                        }
-                        locked = trackSelector != null
-                    }
-                }
+                }?.let { group to it }
             }
+        val selector = trackSelector
+        if (match != null && selector != null) {
+            selector.parameters = selector.parameters
+                .buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                .addOverride(
+                    TrackSelectionOverride(match.first.mediaTrackGroup, match.second)
+                )
+                .build()
         }
-        return locked
+        return match != null && selector != null
     }
 
     /** Batas ABR mengikuti pilihan; Otomatis = batas layar. */
@@ -5090,20 +5082,20 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             hevcSupported
         )
         val current = nowSources.getOrNull(nowSourceIndex)
-        val canSwitch = detail != null && ep != null &&
-            target != null && target !== current
-        if (canSwitch && detail != null && ep != null && target != null) {
-            pendingSeamlessTransition = true
-            suppressSyncBroadcast = true
-            playSource(
-                detail,
-                ep,
-                target,
-                currentCaptions,
-                nowSources,
-                exo.currentPosition / 1000.0,
-                exo.playWhenReady
-            )
+        if (detail != null && ep != null) {
+            if (target != null && target !== current) {
+                pendingSeamlessTransition = true
+                suppressSyncBroadcast = true
+                playSource(
+                    detail,
+                    ep,
+                    target,
+                    currentCaptions,
+                    nowSources,
+                    exo.currentPosition / 1000.0,
+                    exo.playWhenReady
+                )
+            }
         }
     }
 
