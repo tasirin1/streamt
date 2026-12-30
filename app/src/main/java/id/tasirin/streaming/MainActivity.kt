@@ -1109,7 +1109,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         iconParams.bottomMargin = dp(3)
         cell.addView(icon, iconParams)
         val labelColor = if (isActive) Color.WHITE else Logic.NAV_TEXT_INACTIVE
-        val labelView = text(label, if (rail) 12f else 11f, labelColor, isActive)
+        val labelSp = if (rail) Logic.NAV_LABEL_SP_RAIL else Logic.NAV_LABEL_SP
+        val labelView = text(label, labelSp, labelColor, isActive)
         labelView.gravity = Gravity.CENTER
         labelView.maxLines = 1
         labelView.includeFontPadding = false
@@ -3998,6 +3999,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
      * pause tak sengaja), tekanan berikut bekerja normal.
      * Sentuh HP tidak berubah.
      */
+    @OptIn(androidx.media3.common.util.UnstableApi::class)
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val keyName = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
@@ -4019,8 +4021,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             val playPause = playerView?.findViewById<View>(
                 androidx.media3.ui.R.id.exo_play_pause
             )
-            if (playPause != null) playPause.requestFocus()
-            else playerView?.requestFocus()
+            if (playPause != null) {
+                playPause.requestFocus()
+            } else {
+                playerView?.requestFocus()
+            }
             return true
         }
         return super.dispatchKeyEvent(event)

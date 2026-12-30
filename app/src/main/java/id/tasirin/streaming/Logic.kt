@@ -53,6 +53,8 @@ object Logic {
     const val CHIP_TEXT_SELECTED = 0xFF0F1115.toInt()
     const val CHIP_TEXT_NORMAL = 0xFFF2F4F8.toInt()
     const val NAV_TEXT_INACTIVE = 0xFF9AA3B2.toInt()
+    const val NAV_LABEL_SP = 11f
+    const val NAV_LABEL_SP_RAIL = 12f
 
     fun chipTextColor(selected: Boolean, focused: Boolean): Int =
         if (selected && !focused) CHIP_TEXT_SELECTED else CHIP_TEXT_NORMAL
@@ -148,8 +150,11 @@ object Logic {
         controllerVisible: Boolean,
         sheetOpen: Boolean,
         keyName: String
-    ): Boolean = screen == "player" && !controllerVisible &&
-        !sheetOpen && keyName in DPAD_WAKE_KEYS
+    ): Boolean =
+        screen == "player" &&
+            !controllerVisible &&
+            !sheetOpen &&
+            keyName in DPAD_WAKE_KEYS
 
     // Danmaku ala website: 6 lane di paruh atas video, lane
     // dilacak sampai kosong supaya pesan tidak bertabrakan.
