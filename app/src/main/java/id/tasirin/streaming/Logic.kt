@@ -269,10 +269,11 @@ object Logic {
     const val SEEK_BAR_MAX = 1000
     const val CONTROLS_HIDE_MS = 4000L
     const val SKIP_MS = 10_000L
+    const val MS_PER_SEC = 1000L
 
     /** Waktu player: 0:07, 12:34, 1:02:03; tak dikenal 0:00. */
     fun formatPlayerTime(ms: Long): String {
-        val totalSec = (ms / 1000).coerceAtLeast(0)
+        val totalSec = (ms / MS_PER_SEC).coerceAtLeast(0)
         val sec = totalSec % 60
         val min = (totalSec / 60) % 60
         val hour = totalSec / 3600
@@ -284,16 +285,14 @@ object Logic {
     }
 
     /** Label waktu: posisi / durasi, durasi tak dikenal sendiri. */
-    fun playerTimeLabel(positionMs: Long, durationMs: Long): String =
-        if (durationMs > 0) {
+    fun playerTimeLabel(positionMs: Long, durationMs: Long): String = if (durationMs > 0) {
             "${formatPlayerTime(positionMs)} / ${formatPlayerTime(durationMs)}"
         } else {
             formatPlayerTime(positionMs)
         }
 
     /** Progres seek bar 0..1000 dari posisi/durasi. */
-    fun seekProgress(positionMs: Long, durationMs: Long): Int =
-        if (durationMs <= 0) {
+    fun seekProgress(positionMs: Long, durationMs: Long): Int = if (durationMs <= 0) {
             0
         } else {
             (positionMs.coerceIn(0, durationMs) * SEEK_BAR_MAX / durationMs)
@@ -301,8 +300,7 @@ object Logic {
         }
 
     /** Posisi tujuan dari progres seek bar 0..1000. */
-    fun seekPositionMs(progress: Int, durationMs: Long): Long =
-        if (durationMs <= 0) {
+    fun seekPositionMs(progress: Int, durationMs: Long): Long = if (durationMs <= 0) {
             0L
         } else {
             progress.coerceIn(0, SEEK_BAR_MAX).toLong() * durationMs / SEEK_BAR_MAX
@@ -326,7 +324,7 @@ object Logic {
     fun shouldAutoHideControls(
         playing: Boolean,
         sheetOpen: Boolean,
-        seekDragging: Boolean,
+        seekDragging: Boolean
     ): Boolean = playing && !sheetOpen && !seekDragging
 
     // Danmaku ala website: 6 lane di paruh atas video, lane
@@ -586,7 +584,7 @@ object Logic {
 
     fun sortSources(
         sources: List<PlaySource>,
-        hevcSupported: Boolean = true,
+        hevcSupported: Boolean = true
     ): List<PlaySource> {
         val deduped = sources.distinctBy {
             "${it.url}|${it.quality}|${it.label}|${it.signCookie}"
@@ -648,19 +646,26 @@ object Logic {
     fun partialFocusIndex(
         previous: List<PlaySource>,
         focusedKey: String?,
-        next: List<PlaySource>,
+        next: List<PlaySource>
     ): Int {
-        if (focusedKey.isNullOrEmpty() || next.isEmpty()) return -1
         val same = next.indexOfFirst { sourceKey(it) == focusedKey }
-        if (same >= 0) return same
         val prevIndex = previous.indexOfFirst { sourceKey(it) == focusedKey }
-        if (prevIndex < 0) return -1
-        val gone = previous[prevIndex]
-        val variant = next.indexOfFirst {
-            normalizeDubLabel(it.label) == normalizeDubLabel(gone.label) &&
-                it.quality == gone.quality
+        val gone = previous.getOrNull(prevIndex)
+        val variant = if (gone == null) {
+            -1
+        } else {
+            next.indexOfFirst {
+                normalizeDubLabel(it.label) == normalizeDubLabel(gone.label) &&
+                    it.quality == gone.quality
+            }
         }
-        return if (variant >= 0) variant else minOf(prevIndex, next.lastIndex)
+        return when {
+            focusedKey.isNullOrEmpty() || next.isEmpty() -> -1
+            same >= 0 -> same
+            prevIndex < 0 -> -1
+            variant >= 0 -> variant
+            else -> minOf(prevIndex, next.lastIndex)
+        }
     }
 
     fun sortCaptions(captions: List<Caption>): List<Caption> =

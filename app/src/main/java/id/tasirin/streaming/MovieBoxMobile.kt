@@ -631,7 +631,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
 
     private fun dubSources(
         req: Req,
-        onPartial: (List<PlaySource>, List<Caption>) -> Unit = { _, _ -> },
+        onPartial: (List<PlaySource>, List<Caption>) -> Unit = { _, _ -> }
     ): Pair<List<PlaySource>, List<Caption>> {
         val sink = Sink()
         // Delta tiap tahap selesai (detector/play-info/resource/
@@ -696,7 +696,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
      */
     fun sourcesProgressive(
         request: SourceRequest,
-        onPartial: (List<PlaySource>, List<Caption>) -> Unit,
+        onPartial: (List<PlaySource>, List<Caption>) -> Unit
     ): Pair<List<PlaySource>, List<Caption>> {
         ensureToken(request.adult)
         val fallback = listOf(

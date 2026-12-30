@@ -306,7 +306,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         const val NAV_RAIL_CELL_DP = 68
         const val NAV_RAIL_LOGO_DP = 36
         const val REMOTE_HOLD_MS = 1500L
+        const val PLAYER_ICON_PADDING_DP = 9
+        const val PLAYER_TICK_MS = 500L
     }
+
     private var isFullscreen = false
     private var playerTopBar: View? = null
     // Kontrol player gambar sendiri (bukan bawaan ExoPlayer).
@@ -578,18 +581,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         iconRes: Int,
         description: String,
         sizeDp: Int = 40,
-        center: Boolean = false,
+        center: Boolean = false
     ): android.widget.ImageButton = android.widget.ImageButton(this).apply {
         contentDescription = description
         isFocusable = true
         scaleType = ImageView.ScaleType.CENTER_INSIDE
-        setPadding(dp(9), dp(9), dp(9), dp(9))
+        val pad = dp(PLAYER_ICON_PADDING_DP)
+        setPadding(pad, pad, pad, pad)
         setBackgroundResource(
             if (center) {
                 R.drawable.bg_player_center_btn
             } else {
                 R.drawable.bg_player_icon_btn
-            },
+            }
         )
         setImageResource(iconRes)
         layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
@@ -3091,9 +3095,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /** Sumber satu detail: perangkat + server digabung. */
     private fun fetchSourcesFor(
-        detail: Api.Detail, ep: Episode,
-    ): Pair<List<PlaySource>, List<Caption>> =
-        fetchSourcesForProgressive(detail, ep) { _, _ -> }
+        detail: Api.Detail,
+        ep: Episode
+    ): Pair<List<PlaySource>, List<Caption>> = fetchSourcesForProgressive(detail, ep) { _, _ -> }
 
     /**
      * Sama [fetchSourcesFor], tapi delta tiap jalur yang
@@ -3106,8 +3110,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * jalur perangkat yang masih jalan.
      */
     private fun fetchSourcesForProgressive(
-        detail: Api.Detail, ep: Episode,
-        onPartial: (List<PlaySource>, List<Caption>) -> Unit,
+        detail: Api.Detail,
+        ep: Episode,
+        onPartial: (List<PlaySource>, List<Caption>) -> Unit
     ): Pair<List<PlaySource>, List<Caption>> {
         val rawSources = ArrayList<PlaySource>()
         val rawCaptions = ArrayList<Caption>()
@@ -3145,8 +3150,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val serverFuture = submitIo {
             val fromServer = try {
                 api.serverSources(
-                    detail.item.provider, detail.item.id,
-                    detail.item.detailPath, ep.se, ep.ep,
+                    detail.item.provider,
+                    detail.item.id,
+                    detail.item.detailPath,
+                    ep.se,
+                    ep.ep
                 )
             } catch (e: Api.RoomGateException) {
                 throw e
@@ -3155,29 +3163,34 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
             emit(fromServer.first, fromServer.second)
         }
-        // Tunggu kedua jalur; 401 server langsung dilempar
-        // tanpa menunggu perangkat (delta perangkat yang tiba
-        // belakangan disaring generasi pemanggil di UI).
+        waitSourceLanes(deviceFuture, serverFuture)
+        synchronized(emitLock) {
+            return Logic.sortSources(rawSources, hevcSupported) to
+                Logic.sortCaptions(rawCaptions)
+        }
+    }
+
+    /**
+     * Tunggu jalur perangkat+server; 401 server langsung
+     * dilempar tanpa menunggu perangkat (delta perangkat yang
+     * tiba belakangan disaring generasi pemanggil di UI).
+     * Gagal server non-401 = jalur kosong.
+     */
+    private fun waitSourceLanes(
+        deviceFuture: Future<*>,
+        serverFuture: Future<*>
+    ) {
         while (!deviceFuture.isDone || !serverFuture.isDone) {
             if (serverFuture.isDone) {
-                try {
-                    serverFuture.get()
-                } catch (e: java.util.concurrent.ExecutionException) {
-                    val cause = e.cause
-                    if (cause is Api.RoomGateException) throw cause
-                } catch (_: Exception) {
-                    // Jalur server gagal non-401 = kosong.
-                }
+                val cause = runCatching { serverFuture.get() }
+                    .exceptionOrNull()?.cause
+                if (cause is Api.RoomGateException) throw cause
             }
             if (!deviceFuture.isDone || !serverFuture.isDone) {
                 runCatching { Thread.sleep(50) }
             }
         }
         runCatching { deviceFuture.get() }
-        synchronized(emitLock) {
-            return Logic.sortSources(rawSources, hevcSupported) to
-                Logic.sortCaptions(rawCaptions)
-        }
     }
 
     /**
@@ -3198,8 +3211,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * paling lambat (muat satu-satu, pemilik 2026-12-30).
      */
     private fun fetchOtherProviderSourcesProgressive(
-        detail: Api.Detail, ep: Episode,
-        onPartial: (List<PlaySource>, List<Caption>) -> Unit,
+        detail: Api.Detail,
+        ep: Episode,
+        onPartial: (List<PlaySource>, List<Caption>) -> Unit
     ): Pair<List<PlaySource>, List<Caption>> {
         val own = detail.item.provider
         // Provider dewasa hanya untuk judul dewasa; film normal
@@ -3327,7 +3341,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         var lastShown = emptyList<PlaySource>()
         var gateFailed = false
         val loadingText = text(
-            "Memuat sumber…", 13f, Color.rgb(154, 163, 178),
+            "Memuat sumber…",
+            13f,
+            Color.rgb(154, 163, 178)
         ).apply { setPadding(dp(8), 0, 0, 0) }
         val loadingRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -3335,9 +3351,52 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             setPadding(0, dp(10), 0, dp(4))
             addView(
                 ProgressBar(this@MainActivity),
-                LinearLayout.LayoutParams(dp(18), dp(18)),
+                LinearLayout.LayoutParams(dp(18), dp(18))
             )
             addView(loadingText)
+        }
+
+        fun sourcesStatusText(
+            shown: List<PlaySource>,
+            collecting: Boolean
+        ): String {
+            val subtitle = if (displayedCaptions.isNotEmpty()) {
+                " · subtitle ${displayedCaptions.first().lang}"
+            } else {
+                ""
+            }
+            val loading = if (collecting) " · memuat sumber lain…" else ""
+            return if (shown.isEmpty()) {
+                "Mencari sumber ${Logic.episodeLabel(ep)}…"
+            } else {
+                "${displayedSources.size} sumber$subtitle$loading"
+            }
+        }
+
+        fun restoreSourceFocus(
+            previousShown: List<PlaySource>,
+            focusedKey: String?,
+            shown: List<PlaySource>
+        ) {
+            // Fokus tidak bergeser: sumber fokus sama dipulihkan
+            // sesudah urutan berubah; fokus yang sudah pindah ke
+            // episode/Kembali tidak dirampas. Fokus awal TV hanya
+            // bila belum ada fokus / fokus masih di kotak ini.
+            val focusIndex = Logic.partialFocusIndex(
+                previousShown,
+                focusedKey,
+                shown
+            )
+            val focusInBox = currentFocus == null ||
+                currentFocus?.parent == box
+            when {
+                focusIndex >= 0 -> buttonsByKey[
+                    Logic.sourceKey(shown[focusIndex])
+                ]?.requestFocus()
+                isTv && shown.isNotEmpty() && focusInBox -> buttonsByKey[
+                    Logic.sourceKey(shown.first())
+                ]?.requestFocus()
+            }
         }
 
         fun render(collecting: Boolean) {
@@ -3363,17 +3422,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 if (isTv) retry.requestFocus()
                 return
             }
-            setStatus(
-                if (shown.isEmpty()) {
-                    "Mencari sumber ${Logic.episodeLabel(ep)}…"
-                } else {
-                    "${displayedSources.size} sumber" +
-                        (if (displayedCaptions.isNotEmpty()) {
-                            " · subtitle ${displayedCaptions.first().lang}"
-                        } else "") +
-                        if (collecting) " · memuat sumber lain…" else ""
-                },
-            )
+            setStatus(sourcesStatusText(shown, collecting))
             for ((index, source) in shown.withIndex()) {
                 val key = Logic.sourceKey(source)
                 val btn = buttonsByKey.getOrPut(key) {
@@ -3398,8 +3447,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     btn,
                     LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ).apply { topMargin = dp(6) },
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(6) }
                 )
             }
             if (collecting) {
@@ -3410,42 +3459,29 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
                 box.addView(loadingRow)
             }
-            // Fokus tidak bergeser: sumber fokus sama dipulihkan
-            // sesudah urutan berubah; fokus yang sudah pindah ke
-            // episode/Kembali tidak dirampas. Fokus awal TV hanya
-            // bila belum ada fokus / fokus masih di kotak ini.
-            val focusIndex = Logic.partialFocusIndex(
-                previousShown, focusedKey, shown,
-            )
-            if (focusIndex >= 0) {
-                buttonsByKey[Logic.sourceKey(shown[focusIndex])]
-                    ?.requestFocus()
-            } else if (isTv && shown.isNotEmpty() &&
-                (currentFocus == null || currentFocus?.parent == box)
-            ) {
-                buttonsByKey[Logic.sourceKey(shown.first())]
-                    ?.requestFocus()
-            }
+            restoreSourceFocus(previousShown, focusedKey, shown)
         }
 
         fun applyPartial(
-            sources: List<PlaySource>, captions: List<Caption>,
-            collecting: Boolean,
+            sources: List<PlaySource>,
+            captions: List<Caption>,
+            collecting: Boolean
         ) {
             postUi {
-                if (!Logic.shouldApplyAsync(
-                        instance, screenInstance,
-                        generation, sourcesGeneration,
-                    )
-                ) {
-                    return@postUi
-                }
-                if (gateFailed) return@postUi
+                val current = Logic.shouldApplyAsync(
+                    instance,
+                    screenInstance,
+                    generation,
+                    sourcesGeneration
+                )
+                if (!current || gateFailed) return@postUi
                 displayedSources = Logic.mergePartialSources(
-                    displayedSources, sources, hevcSupported,
+                    displayedSources,
+                    sources,
+                    hevcSupported
                 )
                 displayedCaptions = Logic.sortCaptions(
-                    displayedCaptions + captions,
+                    displayedCaptions + captions
                 )
                 render(collecting)
             }
@@ -3464,14 +3500,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
                 applyPartial(own.first, own.second, collecting = true)
                 val other = fetchOtherProviderSourcesProgressive(
-                    detail, ep,
+                    detail,
+                    ep
                 ) { s, c -> applyPartial(s, c, collecting = true) }
                 applyPartial(other.first, other.second, collecting = false)
             } catch (e: Api.RoomGateException) {
                 postUi {
                     val current = Logic.shouldApplyAsync(
-                        instance, screenInstance,
-                        generation, sourcesGeneration,
+                        instance,
+                        screenInstance,
+                        generation,
+                        sourcesGeneration
                     )
                     if (!current || manualLeave) {
                         return@postUi
@@ -3956,9 +3995,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }.getOrNull()
 
     /** Lembar chat/detail/menu player sedang terbuka? */
-    private fun playerSheetOpen(): Boolean =
-        listOf(playerChatSheet, playerDetailBox, playerMenuBox)
-            .any { it?.visibility == View.VISIBLE }
+    private fun playerSheetOpen(): Boolean = listOf(
+        playerChatSheet,
+        playerDetailBox,
+        playerMenuBox
+    ).any { it?.visibility == View.VISIBLE }
 
     /**
      * Lembar chat/detail terbuka: kontrol tengah+bawah
@@ -4008,7 +4049,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             if (Logic.shouldAutoHideControls(
                     player?.playWhenReady == true,
                     playerSheetOpen(),
-                    seekDragging,
+                    seekDragging
                 )
             ) {
                 hidePlayerControls()
@@ -4028,7 +4069,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 R.drawable.ic_player_pause
             } else {
                 R.drawable.ic_player_play
-            },
+            }
         )
         playerPlayPauseBtn?.contentDescription =
             if (exo.playWhenReady) "Jeda" else "Putar"
@@ -4050,11 +4091,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             override fun run() {
                 if (screenKind != "player" || player == null) return
                 if (controllerVisible) updatePlayerControls()
-                main.postDelayed(this, 500)
+                main.postDelayed(this, PLAYER_TICK_MS)
             }
         }
         playerTickRunnable = tick
-        main.postDelayed(tick, 500)
+        main.postDelayed(tick, PLAYER_TICK_MS)
     }
 
     /** Tekan kontrol selama transisi: hanya input pengguna. */
@@ -4352,14 +4393,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             setBackgroundResource(R.drawable.bg_player_top_scrim)
         }
         val back = playerIconButton(
-            R.drawable.ic_player_back, "Kembali ke katalog",
+            R.drawable.ic_player_back,
+            "Kembali ke katalog"
         )
         back.setOnClickListener {
             if (!api.isHost) followingRoom = false
             if (api.isHost) {
                 api.sendSync(
                     "stop",
-                    JSONObject().put("position", 0).put("playing", false),
+                    JSONObject().put("position", 0).put("playing", false)
                 )
             }
             exitFullscreen()
@@ -4375,15 +4417,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         playerTitleView = titleView
         topBar.addView(
             titleView,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            )
         )
         fun topIcon(btn: android.widget.ImageButton) {
-            topBar.addView(
-                btn,
-                LinearLayout.LayoutParams(dp(40), dp(40)).apply {
-                    marginStart = dp(6)
-                },
-            )
+            val params = btn.layoutParams as LinearLayout.LayoutParams
+            params.marginStart = dp(6)
+            topBar.addView(btn, params)
         }
         val ccBtn = playerIconButton(R.drawable.ic_player_cc, "Subtitle (CC)")
         ccBtn.setOnClickListener {
@@ -4417,7 +4460,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         topIcon(detailBtn)
         val gearBtn = playerIconButton(
-            R.drawable.ic_nav_gear, "Pengaturan player",
+            R.drawable.ic_nav_gear,
+            "Pengaturan player"
         )
         gearBtn.setOnClickListener {
             menuBox.visibility =
@@ -4433,8 +4477,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP,
-            ),
+                Gravity.TOP
+            )
         )
         // Tengah: mundur 10 detik, play/pause besar, maju 10.
         val centerRow = LinearLayout(this).apply {
@@ -4442,16 +4486,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             gravity = Gravity.CENTER
         }
         val rewBtn = playerIconButton(
-            R.drawable.ic_player_rew, "Mundur 10 detik", sizeDp = 52,
-            center = true,
+            R.drawable.ic_player_rew,
+            "Mundur 10 detik",
+            sizeDp = 52,
+            center = true
         ).apply { setPadding(dp(12), dp(12), dp(12), dp(12)) }
         rewBtn.setOnClickListener {
             player?.let { exo ->
                 exo.seekTo(
                     Logic.skipPositionMs(
-                        exo.currentPosition, -Logic.SKIP_MS,
-                        exo.duration.coerceAtLeast(0),
-                    ),
+                        exo.currentPosition,
+                        -Logic.SKIP_MS,
+                        exo.duration.coerceAtLeast(0)
+                    )
                 )
             }
             updatePlayerControls()
@@ -4459,8 +4506,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         centerRow.addView(rewBtn)
         val playPauseBtn = playerIconButton(
-            R.drawable.ic_player_pause, "Jeda", sizeDp = 68,
-            center = true,
+            R.drawable.ic_player_pause,
+            "Jeda",
+            sizeDp = 68,
+            center = true
         ).apply { setPadding(dp(18), dp(18), dp(18), dp(18)) }
         playerPlayPauseBtn = playPauseBtn
         playPauseBtn.setOnClickListener {
@@ -4468,24 +4517,25 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             updatePlayerControls()
             scheduleControlsHide()
         }
-        centerRow.addView(
-            playPauseBtn,
-            LinearLayout.LayoutParams(dp(68), dp(68)).apply {
-                marginStart = dp(28)
-                marginEnd = dp(28)
-            },
-        )
+        val playParams =
+            playPauseBtn.layoutParams as LinearLayout.LayoutParams
+        playParams.marginStart = dp(28)
+        playParams.marginEnd = dp(28)
+        centerRow.addView(playPauseBtn, playParams)
         val fwdBtn = playerIconButton(
-            R.drawable.ic_player_fwd, "Maju 10 detik", sizeDp = 52,
-            center = true,
+            R.drawable.ic_player_fwd,
+            "Maju 10 detik",
+            sizeDp = 52,
+            center = true
         ).apply { setPadding(dp(12), dp(12), dp(12), dp(12)) }
         fwdBtn.setOnClickListener {
             player?.let { exo ->
                 exo.seekTo(
                     Logic.skipPositionMs(
-                        exo.currentPosition, Logic.SKIP_MS,
-                        exo.duration.coerceAtLeast(0),
-                    ),
+                        exo.currentPosition,
+                        Logic.SKIP_MS,
+                        exo.duration.coerceAtLeast(0)
+                    )
                 )
             }
             updatePlayerControls()
@@ -4498,8 +4548,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER,
-            ),
+                Gravity.CENTER
+            )
         )
         // Bawah: seek bar merah + waktu + layar penuh.
         val bottomBar = LinearLayout(this).apply {
@@ -4520,7 +4570,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     override fun onProgressChanged(
                         bar: android.widget.SeekBar?,
                         progress: Int,
-                        fromUser: Boolean,
+                        fromUser: Boolean
                     ) {
                         if (fromUser) {
                             // Waktu mengikuti geseran; seek nyata
@@ -4529,31 +4579,31 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                                 player?.duration?.coerceAtLeast(0) ?: 0L
                             playerTimeView?.text = Logic.playerTimeLabel(
                                 Logic.seekPositionMs(progress, duration),
-                                duration,
+                                duration
                             )
                         }
                     }
 
                     override fun onStartTrackingTouch(
-                        bar: android.widget.SeekBar?,
+                        bar: android.widget.SeekBar?
                     ) {
                         seekDragging = true
                     }
 
                     override fun onStopTrackingTouch(
-                        bar: android.widget.SeekBar?,
+                        bar: android.widget.SeekBar?
                     ) {
                         seekDragging = false
                         val exo = player ?: return
                         exo.seekTo(
                             Logic.seekPositionMs(
                                 bar?.progress ?: 0,
-                                exo.duration.coerceAtLeast(0),
-                            ),
+                                exo.duration.coerceAtLeast(0)
+                            )
                         )
                         scheduleControlsHide()
                     }
-                },
+                }
             )
             // D-pad kiri/kanan di seek bar: seek langsung
             // (SeekBar mengubah progres, seek saat tombol lepas
@@ -4568,8 +4618,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         exo.seekTo(
                             Logic.seekPositionMs(
                                 progress,
-                                exo.duration.coerceAtLeast(0),
-                            ),
+                                exo.duration.coerceAtLeast(0)
+                            )
                         )
                     }
                     scheduleControlsHide()
@@ -4582,8 +4632,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             seekBar,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         )
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -4596,7 +4646,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         bottomRow.addView(timeView)
         bottomRow.addView(
             View(this),
-            LinearLayout.LayoutParams(0, dp(1), 1f),
+            LinearLayout.LayoutParams(0, dp(1), 1f)
         )
         val fsBtn = playerIconButton(
             if (isFullscreen) {
@@ -4604,7 +4654,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             } else {
                 R.drawable.ic_player_fullscreen
             },
-            Logic.fullscreenLabel(isFullscreen),
+            Logic.fullscreenLabel(isFullscreen)
         )
         playerFsBtn = fsBtn
         fsBtn.setOnClickListener {
@@ -4614,7 +4664,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     R.drawable.ic_player_exit_fullscreen
                 } else {
                     R.drawable.ic_player_fullscreen
-                },
+                }
             )
             fsBtn.contentDescription = Logic.fullscreenLabel(isFullscreen)
             scheduleControlsHide()
@@ -4627,15 +4677,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM,
-            ),
+                Gravity.BOTTOM
+            )
         )
         frame.addView(
             controlsBox,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
         )
         // Menu gear di atas overlay kontrol.
         frame.bringChildToFront(menuBox)

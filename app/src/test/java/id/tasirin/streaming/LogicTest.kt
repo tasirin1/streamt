@@ -317,8 +317,8 @@ class LogicTest {
                 Dub("en", "English Dub", ""),
                 Dub("orig", "Original Audio", ""),
                 Dub("sub", "Sub Indonesia", ""),
-                Dub("dub", "Indonesian Dub", ""),
-            ),
+                Dub("dub", "Indonesian Dub", "")
+            )
         )
         assertEquals(listOf("dub", "sub", "orig", "en"), dubs.map { it.id })
     }
@@ -335,7 +335,7 @@ class LogicTest {
         val sesudah = Logic.mergePartialSources(sebelum, listOf(dub))
         assertEquals(
             1,
-            Logic.partialFocusIndex(sebelum, Logic.sourceKey(original), sesudah),
+            Logic.partialFocusIndex(sebelum, Logic.sourceKey(original), sesudah)
         )
         // Fokus di sumber yang disembunyikan varian DASH-nya:
         // fokus pindah ke varian pengganti dub+resolusi sama.
@@ -345,13 +345,13 @@ class LogicTest {
         val tampilDash = Logic.mergePartialSources(tampilMp4, listOf(dash))
         assertEquals(
             tampilDash.indexOf(dash),
-            Logic.partialFocusIndex(tampilMp4, Logic.sourceKey(mp4), tampilDash),
+            Logic.partialFocusIndex(tampilMp4, Logic.sourceKey(mp4), tampilDash)
         )
         // Tanpa fokus sebelumnya / daftar kosong: tidak merebut.
         assertEquals(-1, Logic.partialFocusIndex(sebelum, null, sesudah))
         assertEquals(
             -1,
-            Logic.partialFocusIndex(sebelum, Logic.sourceKey(original), emptyList()),
+            Logic.partialFocusIndex(sebelum, Logic.sourceKey(original), emptyList())
         )
     }
 
@@ -1526,7 +1526,7 @@ class LogicTest {
         assertEquals(25_000L, Logic.skipPositionMs(15_000, 10_000, 2_700_000))
         assertEquals(
             2_700_000L,
-            Logic.skipPositionMs(2_695_000, 10_000, 2_700_000),
+            Logic.skipPositionMs(2_695_000, 10_000, 2_700_000)
         )
         // Auto-hide: hanya memutar + tanpa lembar + tidak
         // sedang menggeser seek; pause kontrol tetap tampil.
