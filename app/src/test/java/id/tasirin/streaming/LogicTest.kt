@@ -922,12 +922,14 @@ class LogicTest {
         assertEquals("auto", Logic.nextNavPref("hp"))
         assertEquals(
             "Tampilan: Otomatis (TV, rel samping)",
-            Logic.navModeLabel("auto", detectedTv = true),
+            Logic.navModeLabel("auto", detectedTv = true)
         )
         assertEquals(
             "Tampilan: HP (bar bawah)",
-            Logic.navModeLabel("hp", detectedTv = true),
+            Logic.navModeLabel("hp", detectedTv = true)
         )
+        assertEquals("auto", Logic.sanitizeNavPref(null))
+        assertEquals("tv", Logic.sanitizeNavPref("tv"))
         // Fokus rel: item aktif dikenal, tak dikenal Beranda.
         assertEquals(4, Logic.navIndex("anda"))
         assertEquals(0, Logic.navIndex("player"))

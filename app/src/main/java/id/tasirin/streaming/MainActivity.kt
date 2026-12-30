@@ -170,6 +170,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         const val POSTER_W_DP = 320
         const val POSTER_H_DP = 480
         const val RESUME_SAVE_MIN_MOVE_SEC = 5.0
+        const val NAV_RAIL_WIDTH_DP = 96
+        const val NAV_RAIL_CELL_DP = 68
+        const val NAV_RAIL_LOGO_DP = 36
     }
     private var isFullscreen = false
     private var playerTopBar: View? = null
@@ -189,7 +192,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
         myName = prefs.getString("name", "") ?: ""
         danmakuOn = prefs.getString("danmaku", "on") != "off"
-        navPref = prefs.getString("navMode", "auto") ?: "auto"
+        navPref = Logic.sanitizeNavPref(prefs.getString("navMode", "auto"))
         adultSaved = prefs.getBoolean("adultSaved", false)
         roomCode = prefs.getString("room", "") ?: ""
         if (Logic.shouldRestoreSession(
@@ -1078,8 +1081,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /** Sel navigasi ikon+label, dipakai bar bawah dan rel TV. */
     private fun navCell(
-        active: String, key: String, label: String, iconRes: Int,
-        iconDp: Int, labelSp: Float, action: () -> Unit,
+        active: String,
+        key: String,
+        label: String,
+        iconRes: Int,
+        rail: Boolean,
+        action: () -> Unit
     ): View {
         val isActive = key == active
         val cell = LinearLayout(this).apply {
@@ -1092,56 +1099,36 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             setBackgroundResource(R.drawable.bg_nav_item)
             setPadding(dp(2), dp(4), dp(2), dp(2))
         }
+        val iconDp = if (rail) 28 else 24
         val icon = ImageView(this).apply {
             setImageResource(iconRes)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             if (!isActive) alpha = 0.55f
         }
-        cell.addView(
-            icon,
-            LinearLayout.LayoutParams(dp(iconDp), dp(iconDp)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(3)
-            },
+        val iconParams = LinearLayout.LayoutParams(dp(iconDp), dp(iconDp))
+        iconParams.gravity = Gravity.CENTER_HORIZONTAL
+        iconParams.bottomMargin = dp(3)
+        cell.addView(icon, iconParams)
+        val labelColor = if (isActive) Color.WHITE else Color.rgb(154, 163, 178)
+        val labelView = text(label, if (rail) 12f else 11f, labelColor, isActive)
+        labelView.gravity = Gravity.CENTER
+        labelView.maxLines = 1
+        labelView.includeFontPadding = false
+        val labelParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
         )
-        cell.addView(
-            text(
-                label, labelSp,
-                if (isActive) Color.WHITE
-                else Color.rgb(154, 163, 178),
-                bold = isActive,
-            ).apply {
-                gravity = Gravity.CENTER
-                maxLines = 1
-                includeFontPadding = false
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
+        cell.addView(labelView, labelParams)
         cell.setOnClickListener { action() }
         return cell
     }
 
-    private fun navItems(
-        active: String, iconDp: Int, labelSp: Float,
-    ): List<View> = listOf(
-        navCell(active, "beranda", "Beranda", R.drawable.ic_nav_home, iconDp, labelSp) {
-            showCatalog()
-        },
-        navCell(active, "cari", "Cari", R.drawable.ic_nav_search, iconDp, labelSp) {
-            showSearch()
-        },
-        navCell(active, "chat", "Chat", R.drawable.ic_nav_chat, iconDp, labelSp) {
-            toggleChat()
-        },
-        navCell(active, "riwayat", "Riwayat", R.drawable.ic_nav_history, iconDp, labelSp) {
-            showHistory()
-        },
-        navCell(active, "anda", "Anda", R.drawable.ic_nav_user, iconDp, labelSp) {
-            showSettings()
-        },
+    private fun navItems(active: String, rail: Boolean): List<View> = listOf(
+        navCell(active, "beranda", "Beranda", R.drawable.ic_nav_home, rail) { showCatalog() },
+        navCell(active, "cari", "Cari", R.drawable.ic_nav_search, rail) { showSearch() },
+        navCell(active, "chat", "Chat", R.drawable.ic_nav_chat, rail) { toggleChat() },
+        navCell(active, "riwayat", "Riwayat", R.drawable.ic_nav_history, rail) { showHistory() },
+        navCell(active, "anda", "Anda", R.drawable.ic_nav_user, rail) { showSettings() }
     )
 
     /**
@@ -1155,28 +1142,25 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(18, 21, 28))
         }
-        wrap.addView(
-            View(this).apply {
-                setBackgroundColor(Color.rgb(38, 44, 56))
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(1),
-            ),
+        val divider = View(this).apply { setBackgroundColor(Color.rgb(38, 44, 56)) }
+        val dividerParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(1)
         )
+        wrap.addView(divider, dividerParams)
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(6), dp(4), dp(8))
         }
-        for (cell in navItems(active, 24, 11f)) {
+        for (cell in navItems(active, rail = false)) {
             bar.addView(cell, LinearLayout.LayoutParams(0, dp(50), 1f))
         }
-        wrap.addView(
-            bar,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(64),
-            ),
+        val barParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(64)
         )
+        wrap.addView(bar, barParams)
         return wrap
     }
 
@@ -1197,36 +1181,36 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(12), dp(8), dp(12))
         }
-        rail.addView(
-            ImageView(this).apply {
-                setImageResource(R.drawable.ic_launcher)
-                contentDescription = "Tasirin Streaming"
-            },
-            LinearLayout.LayoutParams(dp(36), dp(36)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(16)
-            },
-        )
-        for (cell in navItems(active, 28, 12f)) {
-            rail.addView(
-                cell,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(68),
-                ).apply { topMargin = dp(4) },
-            )
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher)
+            contentDescription = "Tasirin Streaming"
         }
-        wrap.addView(
-            rail,
-            LinearLayout.LayoutParams(dp(96), ViewGroup.LayoutParams.MATCH_PARENT),
+        val logoParams = LinearLayout.LayoutParams(
+            dp(NAV_RAIL_LOGO_DP),
+            dp(NAV_RAIL_LOGO_DP)
         )
-        wrap.addView(
-            View(this).apply {
-                setBackgroundColor(Color.rgb(38, 44, 56))
-            },
-            LinearLayout.LayoutParams(
-                dp(1), ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
+        logoParams.gravity = Gravity.CENTER_HORIZONTAL
+        logoParams.bottomMargin = dp(16)
+        rail.addView(logo, logoParams)
+        for (cell in navItems(active, rail = true)) {
+            val cellParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(NAV_RAIL_CELL_DP)
+            )
+            cellParams.topMargin = dp(4)
+            rail.addView(cell, cellParams)
+        }
+        val railParams = LinearLayout.LayoutParams(
+            dp(NAV_RAIL_WIDTH_DP),
+            ViewGroup.LayoutParams.MATCH_PARENT
         )
+        wrap.addView(rail, railParams)
+        val divider = View(this).apply { setBackgroundColor(Color.rgb(38, 44, 56)) }
+        val dividerParams = LinearLayout.LayoutParams(
+            dp(1),
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        wrap.addView(divider, dividerParams)
         return wrap
     }
 
@@ -1237,36 +1221,33 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * (katalog/detail/pengaturan mengatur fokusnya sendiri);
      * rel dicapai arah kiri, kembali arah kanan.
      */
-    private fun navShell(active: String, content: View): View =
+    private fun navShell(active: String, content: View): View {
+        val shell = LinearLayout(this)
         if (Logic.navPlacement(isTv) == "side") {
-            LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(
-                    sideRail(active),
-                    LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    ),
-                )
-                addView(
-                    content,
-                    LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.MATCH_PARENT, 1f,
-                    ),
-                )
-            }
+            shell.orientation = LinearLayout.HORIZONTAL
+            val railParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            shell.addView(sideRail(active), railParams)
+            val contentParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                1f
+            )
+            shell.addView(content, contentParams)
         } else {
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(
-                    content,
-                    LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
-                    ),
-                )
-                addView(bottomBar(active))
-            }
+            shell.orientation = LinearLayout.VERTICAL
+            val contentParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+            shell.addView(content, contentParams)
+            shell.addView(bottomBar(active))
         }
+        return shell
+    }
 
     private fun recordHistory(item: CatalogItem, ep: Episode? = null) {
         val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
@@ -1442,13 +1423,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 .putString("navMode", navPref).apply()
             showSettings()
         }
-        col.addView(
-            navBtn,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(16) },
+        val navParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
         )
+        navParams.topMargin = dp(16)
+        col.addView(navBtn, navParams)
         val danmakuBtn = button(
             "Chat lewat di video: " + if (danmakuOn) "Nyala" else "Mati",
         )

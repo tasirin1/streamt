@@ -110,12 +110,16 @@ object Logic {
         else -> "auto"
     }
 
+    /** Nilai pilihan tampilan tersimpan yang sah; lain = auto. */
+    fun sanitizeNavPref(pref: String?): String =
+        if (pref == "tv" || pref == "hp") pref else "auto"
+
     /** Label pilihan tampilan + hasil efektifnya saat Otomatis. */
-    fun navModeLabel(pref: String, detectedTv: Boolean): String = when (pref) {
-        "tv" -> "Tampilan: TV (rel samping)"
-        "hp" -> "Tampilan: HP (bar bawah)"
-        else -> "Tampilan: Otomatis (" +
-            if (detectedTv) "TV, rel samping)" else "HP, bar bawah)"
+    fun navModeLabel(pref: String, detectedTv: Boolean): String = when {
+        pref == "tv" -> "Tampilan: TV (rel samping)"
+        pref == "hp" -> "Tampilan: HP (bar bawah)"
+        detectedTv -> "Tampilan: Otomatis (TV, rel samping)"
+        else -> "Tampilan: Otomatis (HP, bar bawah)"
     }
 
     /** Urutan item navigasi utama, sama bar bawah dan rel TV. */
