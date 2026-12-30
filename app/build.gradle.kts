@@ -94,6 +94,6 @@ dependencies {
     // OSV-Scanner: guava transitif 32.1.3-android kena
     // GHSA-xxph-c9ww-hj94 (High), paksa versi perbaikan.
     constraints {
-        implementation("com.google.guava:guava:33.7.2-android")
+        implementation("com.google.guava:guava:33.8.0-android")
     }
 }
