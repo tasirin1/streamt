@@ -38,7 +38,11 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         const val CALL_TIMEOUT_SEC = 30L
         private const val H5_TIMEOUT_SEC = 5L
         private val HOSTS = listOf(
-            S.HOST0, S.HOST1, S.HOST2, S.HOST3, S.HOST4,
+            S.HOST0,
+            S.HOST1,
+            S.HOST2,
+            S.HOST3,
+            S.HOST4
         )
         // Kunci tanda tangan aplikasi MovieBox, sama dengan yang
         // tertanam di klien web publik (bukan secret pemilik).
