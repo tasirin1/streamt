@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- WebSocket room memakai ping protokol 20 detik: koneksi
+  half-open sesudah jaringan pindah/router membuang sesi
+  diam terdeteksi dan menyambung ulang lebih cepat, tidak
+  menunggu watchdog 70 detik.
+
 - Posisi lanjut (resume) dibatasi 60 judul/episode
   terbaru: kunci per episode dulu menumpuk selamanya di
   penyimpanan lokal yang dimuat utuh tiap aplikasi mulai.

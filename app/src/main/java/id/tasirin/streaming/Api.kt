@@ -32,6 +32,12 @@ class Api {
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        // Ping protokol WebSocket 20 detik: koneksi half-open
+        // (NAT/router membuang sesi diam, jaringan pindah)
+        // gagal terdeteksi OkHttp dan jalur reconnect jalan,
+        // tidak menunggu watchdog aplikasi 70 detik. Hanya
+        // WebSocket yang memakai ping frame; HTTP/player tidak.
+        .pingInterval(20, TimeUnit.SECONDS)
         .build()
 
     // Klien API ber-callTimeout: respons menetes pelan tidak
