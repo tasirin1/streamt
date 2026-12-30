@@ -1443,7 +1443,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /** Isi kategori kata-cari: pencarian sinonim 2 halaman. */
     private fun adultCategoryItems(
-        provider: String, section: String, keyword: String, page: Int,
+        provider: String,
+        section: String,
+        keyword: String,
+        page: Int,
     ): List<CatalogItem> {
         val queries = Logic.adultCategoryQueries(section)
             .ifEmpty { listOf(keyword) }
@@ -1626,10 +1629,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             runCatching {
                                 mobile.adultSearch(keyword, page, provider)
                             }.getOrElse {
-                                Logic.filterAdultCategoryStrict(
-                                    mobile.adultCatalog(page, provider),
-                                    section,
-                                )
+                                val midnight =
+                                    mobile.adultCatalog(page, provider)
+                                Logic.filterAdultCategoryStrict(midnight, section)
                             }
                         }
                     }
