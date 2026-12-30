@@ -1223,15 +1223,27 @@ object Logic {
 
     // Preload episode berikut (pemilik 2026-12-30): dimuat di
     // latar selagi episode sekarang diputar, tamat langsung
-    // pindah tanpa konfirmasi/hitung mundur. Ambang sama
-    // website: sisa <=120 detik atau sudah 80% durasi.
-    const val PRELOAD_REMAINING_SEC = 120.0
-    const val PRELOAD_PROGRESS_FRACTION = 0.8
-    const val PRELOAD_WARM_MANIFEST_BYTES = 512 * 1024
-    const val PRELOAD_WARM_RANGE_BYTES = 256 * 1024
-    const val PRELOAD_WARM_TIMEOUT_SEC = 15L
+    // pindah tanpa konfirmasi/hitung mundur. Pemilik 13:43
+    // perpindahan kurang smooth: ambang lebih awal dari
+    // website (sisa <=300 detik atau sudah 75% durasi),
+    // warm buffer awal 1 MB, hasil preload berlaku 15 menit
+    // supaya preload awal tidak basi sebelum episode tamat.
+    const val PRELOAD_REMAINING_SEC = 300.0
+    const val PRELOAD_PROGRESS_FRACTION = 0.75
+    const val PRELOAD_WARM_MANIFEST_BYTES = 1024 * 1024
+    const val PRELOAD_WARM_RANGE_BYTES = 1024 * 1024
+    const val PRELOAD_WARM_TIMEOUT_SEC = 20L
     const val PRELOAD_WARM_BUFFER_BYTES = 8192
-    const val PRELOAD_MAX_AGE_MS = 600_000L
+    const val PRELOAD_MAX_AGE_MS = 900_000L
+
+    // Buffer player: mulai putar/pulih rebuffer lebih cepat
+    // sesudah transisi episode (buffer awal sudah dihangatkan
+    // preload), buffer maksimum tetap besar untuk jaringan
+    // lambat di tengah film.
+    const val BUFFER_MIN_MS = 15_000
+    const val BUFFER_MAX_MS = 50_000
+    const val BUFFER_FOR_PLAYBACK_MS = 1000
+    const val BUFFER_AFTER_REBUFFER_MS = 2000
 
     /** Sudah waktunya preload episode berikut? */
     fun preloadDue(positionSec: Double, durationSec: Double): Boolean {
@@ -1305,6 +1317,42 @@ object Logic {
     fun preloadLabelMatches(preloadedLabel: String, metaLabel: String): Boolean =
         metaLabel.isBlank() ||
             normalizeDubLabel(preloadedLabel) == normalizeDubLabel(metaLabel)
+
+    /**
+     * Perpindahan ke episode berikut judul sama (host
+     * auto-next / penonton mengikuti sync host): transisi
+     * mulus reuse player+view, bukan layar player baru.
+     */
+    fun isEpisodeTransition(
+        prevPath: String,
+        prevSe: Int,
+        prevEp: Int,
+        newPath: String,
+        newSe: Int,
+        newEp: Int
+    ): Boolean = prevPath.isNotEmpty() &&
+        prevPath == newPath &&
+        (prevSe > 0 || prevEp > 0) &&
+        (newSe > prevSe || (newSe == prevSe && newEp > prevEp))
+
+    /** Transisi mulus hanya bila player+view lama masih ada. */
+    fun shouldSeamlessTransition(
+        pending: Boolean,
+        hasPlayer: Boolean,
+        hasView: Boolean,
+        screen: String
+    ): Boolean = pending && hasPlayer && hasView && screen == "player"
+
+    /**
+     * Kontrol player ditekan selama transisi episode:
+     * tidak muncul sendiri saat episode berganti, hanya
+     * D-pad/sentuh pengguna yang memunculkannya lagi.
+     */
+    fun shouldSuppressController(transition: Boolean, userInput: Boolean): Boolean =
+        transition && !userInput
+
+    /** Auto-show kontrol Media3 mati selama ditekan. */
+    fun controllerAutoShow(suppressed: Boolean): Boolean = !suppressed
 
     private val titleKeyRegex = Regex("[^\\p{L}\\p{N}]+")
 

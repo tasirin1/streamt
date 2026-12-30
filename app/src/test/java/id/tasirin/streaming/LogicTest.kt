@@ -1126,14 +1126,50 @@ class LogicTest {
         assertFalse(Logic.shouldPlayNextOnEnded(isHost = true, hasNext = false))
     }
 
-    @Test fun preloadAmbangSisa120DetikAtau80Persen() {
+    @Test fun preloadAmbangLebihAwalSisa300DetikAtau75Persen() {
+        // Pemilik 2026-12-30 13:43: perpindahan episode kurang
+        // smooth, preload mulai lebih awal dari sisa 120 detik.
         assertFalse(Logic.preloadDue(0.0, 3600.0))
-        assertFalse(Logic.preloadDue(2879.0, 3600.0))
-        assertTrue(Logic.preloadDue(2880.0, 3600.0))
-        assertTrue(Logic.preloadDue(3480.0, 3600.0))
+        assertFalse(Logic.preloadDue(2699.0, 3600.0))
+        assertTrue(Logic.preloadDue(2700.0, 3600.0))
+        assertFalse(Logic.preloadDue(899.0, 1200.0))
+        assertTrue(Logic.preloadDue(900.0, 1200.0))
+        assertFalse(Logic.preloadDue(299.0, 600.0))
+        assertTrue(Logic.preloadDue(300.0, 600.0))
         assertTrue(Logic.preloadDue(100.0, 200.0))
         assertFalse(Logic.preloadDue(10.0, 0.0))
         assertFalse(Logic.preloadDue(-1.0, 3600.0))
+        // Buffer awal lebih siap: warm 1 MB, mulai putar sesudah
+        // buffer 1 detik, pulih rebuffer sesudah 2 detik.
+        assertEquals(1024 * 1024, Logic.PRELOAD_WARM_MANIFEST_BYTES)
+        assertEquals(1024 * 1024, Logic.PRELOAD_WARM_RANGE_BYTES)
+        assertEquals(1000, Logic.BUFFER_FOR_PLAYBACK_MS)
+        assertEquals(2000, Logic.BUFFER_AFTER_REBUFFER_MS)
+    }
+
+    @Test fun transisiEpisodeTanpaKontrolMunculSendiri() {
+        // Episode berikut judul sama = transisi mulus; judul
+        // lain/episode sama/mundur bukan transisi.
+        assertTrue(Logic.isEpisodeTransition("/x", 1, 1, "/x", 1, 2))
+        assertTrue(Logic.isEpisodeTransition("/x", 1, 12, "/x", 2, 1))
+        assertFalse(Logic.isEpisodeTransition("/x", 1, 2, "/x", 1, 2))
+        assertFalse(Logic.isEpisodeTransition("/x", 1, 2, "/x", 1, 1))
+        assertFalse(Logic.isEpisodeTransition("/x", 1, 1, "/y", 1, 2))
+        assertFalse(Logic.isEpisodeTransition("", 1, 1, "", 1, 2))
+        assertFalse(Logic.isEpisodeTransition("/x", 0, 0, "/x", 1, 1))
+        // Reuse player/view hanya transisi di layar player.
+        assertTrue(Logic.shouldSeamlessTransition(true, true, true, "player"))
+        assertFalse(Logic.shouldSeamlessTransition(false, true, true, "player"))
+        assertFalse(Logic.shouldSeamlessTransition(true, false, true, "player"))
+        assertFalse(Logic.shouldSeamlessTransition(true, true, false, "player"))
+        assertFalse(Logic.shouldSeamlessTransition(true, true, true, "detail"))
+        // Kontrol ditekan selama transisi; D-pad/sentuh
+        // pengguna yang memunculkannya lagi.
+        assertTrue(Logic.shouldSuppressController(true, userInput = false))
+        assertFalse(Logic.shouldSuppressController(true, userInput = true))
+        assertFalse(Logic.shouldSuppressController(false, userInput = false))
+        assertFalse(Logic.controllerAutoShow(suppressed = true))
+        assertTrue(Logic.controllerAutoShow(suppressed = false))
     }
 
     @Test fun preloadSatuSajaDedupeGagalDanHematData() {

@@ -17,6 +17,16 @@
   jatah jatuh ke detail pilihan manual cadangan; detail
   gagal tetap di Riwayat dengan status coba lagi, tidak
   layar kosong. Sync host tetap lewat jalur putar biasa.
+- Perpindahan episode lebih smooth (pemilik 2026-12-30
+  13:43): preload episode berikut lebih awal (sisa
+  <=300 detik atau 75% durasi, warm buffer awal 1 MB,
+  buffer mulai putar 1 detik/pulih rebuffer 2 detik),
+  transisi reuse player+view yang sama dengan frame
+  terakhir dipertahankan, tanpa layar hitam, tanpa
+  toast memuat, dan kontrol player tidak muncul sendiri
+  saat episode berganti (hanya D-pad/sentuh pengguna);
+  judul episode diganti di tempat terasa satu video.
+  Penonton mengikuti sync host dengan transisi sama.
 
 ## [0.1.22] - 2026-12-30
 

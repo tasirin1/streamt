@@ -42,6 +42,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -305,7 +306,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
     private var isFullscreen = false
     private var playerTopBar: View? = null
+    private var playerTitleView: TextView? = null
+    private var playerQualityView: TextView? = null
     private var controllerVisible = true
+
+    // Transisi episode mulus (pemilik 2026-12-30 13:43):
+    // episode berikut reuse player+view yang sama, kontrol
+    // ditekan sampai D-pad/sentuh pengguna, judul bar atas
+    // diganti di tempat terasa satu video.
+    private var pendingSeamlessTransition = false
+    private var controllerSuppressed = false
+    private var currentExt = ""
     private var wasPlayingBeforeBackground = false
     // Layar terakhir sebelum proses dibunuh (pindah aplikasi).
     private var restoreScreen = ""
@@ -3303,6 +3314,21 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         pendingPreloadedPlay = null
         cancelPreloadAll()
+        // Episode berikut judul sama selagi player aktif:
+        // transisi mulus. Fallback sumber episode tujuan yang
+        // sama mempertahankan penanda transisi itu.
+        val prevDetail = nowDetail
+        val prevEpisode = nowEpisode
+        pendingSeamlessTransition = Logic.isEpisodeTransition(
+            prevDetail?.item?.detailPath ?: "",
+            prevEpisode?.se ?: 0,
+            prevEpisode?.ep ?: 0,
+            detail.item.detailPath,
+            ep.se,
+            ep.ep
+        ) || (pendingSeamlessTransition &&
+            prevDetail?.item?.detailPath == detail.item.detailPath &&
+            prevEpisode?.se == ep.se && prevEpisode?.ep == ep.ep)
         nowDetail = detail
         nowEpisode = ep
         nowSources = sources
@@ -3552,9 +3578,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 .setMaxVideoSize(maxW, maxH)
                 .build()
         }
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                Logic.BUFFER_MIN_MS,
+                Logic.BUFFER_MAX_MS,
+                Logic.BUFFER_FOR_PLAYBACK_MS,
+                Logic.BUFFER_AFTER_REBUFFER_MS
+            )
+            .build()
         return ExoPlayer.Builder(this)
             .setMediaSourceFactory(mediaSourceFactory)
             .setTrackSelector(trackSelector)
+            .setLoadControl(loadControl)
             // Fokus audio: telepon/aplikasi lain tidak bertumpuk
             // suara film; cabut headset menjeda, bukan speaker.
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
@@ -3676,15 +3711,80 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             ).firstOrNull()
     }.getOrNull()
 
+    /** Tekan kontrol selama transisi: hanya input pengguna. */
+    private fun suppressControllerForTransition(pv: PlayerView) {
+        controllerSuppressed = Logic.shouldSuppressController(
+            transition = true,
+            userInput = false
+        )
+        pv.controllerAutoShow = Logic.controllerAutoShow(controllerSuppressed)
+        pv.setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+        pv.hideController()
+        controllerVisible = false
+        playerTopBar?.visibility = View.GONE
+        playerMenuBox?.visibility = View.GONE
+    }
+
+    /** D-pad/sentuh pengguna: kontrol boleh muncul lagi. */
+    private fun clearControllerSuppression() {
+        if (!controllerSuppressed) return
+        controllerSuppressed = false
+        playerView?.controllerAutoShow =
+            Logic.controllerAutoShow(suppressed = false)
+        playerView?.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+    }
+
+    /**
+     * Episode berikut di player+view yang sama: frame terakhir
+     * dipertahankan (keepContentOnPlayerReset), tidak ada
+     * layar hitam/kontrol muncul, judul diganti di tempat,
+     * chat/danmaku/anchor/fokus tidak dibangun ulang.
+     */
+    private fun startSeamlessPlayer(
+        url: String,
+        title: String,
+        ext: String,
+        positionSec: Double,
+        playing: Boolean
+    ) {
+        val exo = player ?: return
+        val pv = playerView ?: return
+        playerTitleView?.text = title
+        playerQualityView?.text = nowQualityLabel
+        playerQualityView?.visibility =
+            if (nowQualityLabel.isEmpty()) View.GONE else View.VISIBLE
+        nextReadyIndicator?.visibility = View.GONE
+        suppressControllerForTransition(pv)
+        nowResumeKey = pendingResumeKey
+        pendingResumeKey = ""
+        lastResumeSavedPos = -1.0
+        exo.setMediaItem(mediaItem(url, ext), (positionSec * 1000).toLong())
+        exo.playWhenReady = playing
+        exo.prepare()
+    }
+
     private fun startPlayer(
         url: String, title: String, ext: String,
         positionSec: Double, playing: Boolean,
     ) {
         pendingEndedNext = false
         nowTitle = title
+        currentExt = ext
         currentStreamUrl = url
         if (currentSyncUrl.isEmpty()) currentSyncUrl = url
         resumeClampPending = positionSec > 0
+        val seamless = Logic.shouldSeamlessTransition(
+            pendingSeamlessTransition,
+            player != null,
+            playerView != null,
+            screenKind
+        )
+        pendingSeamlessTransition = false
+        if (seamless) {
+            startSeamlessPlayer(url, title, ext, positionSec, playing)
+            return
+        }
+        controllerSuppressed = false
         ++screenInstance
         screenKind = "player"
         // Film langsung landscape (HP sensorLandscape, TV landscape).
@@ -3700,7 +3800,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val pv = PlayerView(this).apply {
             useController = true
             controllerShowTimeoutMs = 4000
+            controllerAutoShow = true
+            // Frame terakhir dipertahankan saat media berganti:
+            // transisi episode tidak berkedip hitam.
+            setKeepContentOnPlayerReset(true)
             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+            setOnTouchListener { _, _ ->
+                clearControllerSuppression()
+                false
+            }
         }
         playerView = pv
         frame.addView(
@@ -3821,14 +3929,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             visibility = View.GONE
         }
         playerMenuBox = menuBox
-        if (nowQualityLabel.isNotEmpty()) {
-            menuBox.addView(
-                text(nowQualityLabel, 14f, Color.rgb(154, 163, 178))
-                    .apply { setPadding(0, 0, 0, dp(8)) },
-            )
+        val qualityView = text(
+            nowQualityLabel,
+            14f,
+            Color.rgb(154, 163, 178)
+        ).apply {
+            setPadding(0, 0, 0, dp(8))
+            visibility = if (nowQualityLabel.isEmpty()) View.GONE else View.VISIBLE
         }
+        playerQualityView = qualityView
+        menuBox.addView(qualityView)
         val menuSub = smallButton("Subtitle (CC)")
-        menuSub.setOnClickListener { showSubtitleMenu(ext) }
+        menuSub.setOnClickListener { showSubtitleMenu(currentExt) }
         menuBox.addView(menuSub)
         val menuDanmaku = smallButton(
             "Chat lewat: " + if (danmakuOn) "Nyala" else "Mati",
@@ -3897,16 +4009,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             showCatalog()
         }
         topBar.addView(back)
+        val titleView = text(title, 15f, bold = true).apply {
+            setPadding(dp(10), 0, dp(10), 0)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        playerTitleView = titleView
         topBar.addView(
-            text(title, 15f, bold = true).apply {
-                setPadding(dp(10), 0, dp(10), 0)
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            },
+            titleView,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
         val ccBtn = smallButton("CC")
-        ccBtn.setOnClickListener { showSubtitleMenu(ext) }
+        ccBtn.setOnClickListener { showSubtitleMenu(currentExt) }
         topBar.addView(ccBtn)
         val chatBtn = smallButton("Chat")
         chatBtn.setOnClickListener {
@@ -4026,6 +4140,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     }
                 }
                 if (playbackState == Player.STATE_READY) {
+                    // Transisi selesai buffering: indikator
+                    // buffering normal lagi, kontrol tetap
+                    // ditekan sampai input pengguna.
+                    if (controllerSuppressed) {
+                        playerView?.setShowBuffering(
+                            PlayerView.SHOW_BUFFERING_WHEN_PLAYING
+                        )
+                    }
                     // Putar otomatis riwayat berhasil: rantai
                     // selesai, error tengah film kembali jalur
                     // fallback biasa (maks 2 sumber berikut).
@@ -4129,7 +4251,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.systemBars())
-        playerView?.showController()
+        if (!controllerSuppressed) playerView?.showController()
     }
 
     private fun exitFullscreen() {
@@ -4251,8 +4373,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
             preloadActiveKey.isNotEmpty() &&
                 preloadActiveKey == forKey -> {
+                // Ditunggu diam-diam: frame terakhir tetap,
+                // tanpa toast/kontrol, terasa satu video.
                 pendingEndedNext = true
-                toast("Memuat episode berikut…")
             }
             else -> {
                 if (preloadFailedKey.isNotEmpty() &&
@@ -4339,7 +4462,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /**
      * Cek berkala (anchor 5 detik + player siap): ambang
-     * sisa <=120 detik/80% tercapai -> preload episode
+     * sisa <=300 detik/75% tercapai -> preload episode
      * berikut satu kali. Hemat data membatalkan yang jalan;
      * transisi episode berikut yang jalan tidak diduplikasi.
      */
@@ -4551,7 +4674,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val next = Logic.nextEpisode(detail.episodes, ep) ?: return
         cancelPreloadAll()
         pendingEndedNext = true
-        toast("Memuat ${Logic.episodeLabel(next)}…")
+        // Tanpa toast memuat: frame terakhir tetap tampil
+        // selagi resolve, transisi terasa satu video.
         val generation = ++playGeneration
         runIo {
             try {
@@ -4689,6 +4813,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         cancelPreloadAll()
         if (!keepView) {
             pendingEndedNext = false
+            pendingSeamlessTransition = false
+            controllerSuppressed = false
             wasPlayingBeforeBackground = false
         }
         saveResumePosition(force = true)
@@ -4699,6 +4825,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         player = null
         if (!keepView) {
             playerView = null
+            playerTitleView = null
+            playerQualityView = null
             danmakuLayer = null
             playerChatSheet = null
             playerDetailBox = null
@@ -5097,6 +5225,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     !Logic.preloadStale(System.currentTimeMillis() - it.createdAtMs)
             }
             cancelPreloadAll()
+            // Penonton: episode berikut judul sama dari host
+            // transisi mulus di player yang sama, kontrol
+            // tidak muncul sendiri.
+            val prevMeta = remoteMeta
+            pendingSeamlessTransition = exo != null &&
+                Logic.isEpisodeTransition(
+                    prevMeta?.optString("detailPath") ?: "",
+                    prevMeta?.optInt("se") ?: 0,
+                    prevMeta?.optInt("ep") ?: 0,
+                    meta?.optString("detailPath") ?: "",
+                    meta?.optInt("se") ?: 0,
+                    meta?.optInt("ep") ?: 0
+                )
             remoteMeta = meta
             remoteTitle = title
             viewerDirectTried = false
@@ -5203,6 +5344,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         if (event.action == KeyEvent.ACTION_DOWN &&
             Logic.wakeController(screenKind, controllerVisible, sheetOpen, keyName)
         ) {
+            clearControllerSuppression()
             controllerVisible = true
             playerTopBar?.visibility = View.VISIBLE
             playerView?.showController()
