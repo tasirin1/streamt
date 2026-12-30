@@ -20,11 +20,14 @@ updates:
         versions: [">=5.0.0"]
       - dependency-name: "org.jetbrains.kotlin.android"
         versions: [">=2.0.0"]
-      # ktlint-gradle 15 menuntut Kotlin >=1.9.25 dan
-      # menargetkan ktlint 2.x; repo Kotlin 1.9.24 dengan
+      # ktlint-gradle 15 menargetkan ktlint 2.x; repo
       # ktlint terpin 1.3.1. Naik sesudah toolchain naik.
+      # AGP 9 menuntut Gradle >=9.6 (repo 8.9): rombak
+      # toolchain, naik hanya keputusan pemilik.
       - dependency-name: "org.jlleitschuh.gradle.ktlint"
         versions: [">=13.0.0"]
+      - dependency-name: "com.android.application"
+        versions: [">=9.0.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

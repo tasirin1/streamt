@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Dependabot: Kotlin Android 1.9.24 ke 1.9.25 dan
+  ktlint Gradle plugin 12.1.2 ke 12.3.0 diterapkan;
+  AGP 9.5.3 ditolak (menuntut Gradle >=9.6, repo 8.9)
+  dan dibatasi di Dependabot supaya tidak dibuka ulang.
 - Dependabot: OkHttp 4.12.0 ke 4.12.1 dan Guava
   33.7.2-android ke 33.8.0-android diterapkan; ktlint
   Gradle plugin 15 ditolak (menuntut Kotlin >=1.9.25 dan
