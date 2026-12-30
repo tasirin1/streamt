@@ -1382,8 +1382,7 @@ object Logic {
     const val VOLUME_MAX = 200
     const val VOLUME_GAIN_PER_PERCENT = 6
 
-    fun sanitizeVolumePercent(v: Int): Int =
-        v.coerceIn(VOLUME_MIN, VOLUME_MAX)
+    fun sanitizeVolumePercent(v: Int): Int = v.coerceIn(VOLUME_MIN, VOLUME_MAX)
 
     /**
      * Gain LoudnessEnhancer mB: 100% = 0, 200% = +600 mB
@@ -1391,8 +1390,7 @@ object Logic {
      * clipping berlebihan di speaker STB/HP.
      */
     fun volumeGainMb(percent: Int): Int =
-        (sanitizeVolumePercent(percent) - VOLUME_MIN) *
-            VOLUME_GAIN_PER_PERCENT
+        (sanitizeVolumePercent(percent) - VOLUME_MIN) * VOLUME_GAIN_PER_PERCENT
 
     /**
      * Log player terstruktur untuk artifact/kedipan

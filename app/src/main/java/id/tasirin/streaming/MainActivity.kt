@@ -1649,15 +1649,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         fromUser: Boolean
                     ) {
                         volumePercent = Logic.sanitizeVolumePercent(
-                            value + Logic.VOLUME_MIN,
+                            value + Logic.VOLUME_MIN
                         )
                         volLabel.text = "$volumePercent%"
                         applyVolumeBoost()
                     }
+
                     @Suppress("EmptyFunctionBlock")
-                    override fun onStartTrackingTouch(
-                        bar: android.widget.SeekBar?,
-                    ) {
+                    override fun onStartTrackingTouch(bar: android.widget.SeekBar?) {
                         // Tidak ada aksi saat mulai geser.
                     }
                     override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {
