@@ -316,6 +316,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         const val REMOTE_HOLD_MS = 1500L
         const val PLAYER_ICON_PADDING_DP = 9
         const val PLAYER_TICK_MS = 500L
+        const val PLAYER_SMALL_TEXT_SP = 12.5f
+        const val PLAYER_TITLE_TEXT_SP = 14.5f
+        const val PLAYER_MENU_BUTTON_DP = 40
+        const val PLAYER_MENU_WIDTH_DP = 232
+        const val PLAYER_MENU_WIDTH_TV_DP = 264
     }
 
     private var isFullscreen = false
@@ -4354,7 +4359,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         playerMenuBox = menuBox
         val qualityView = text(
             nowQualityLabel,
-            12.5f,
+            PLAYER_SMALL_TEXT_SP,
             Color.rgb(154, 163, 178)
         ).apply {
             setPadding(dp(4), 0, dp(4), dp(8))
@@ -4369,7 +4374,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
         fun menuParams(top: Int = 0) = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(40)
+            dp(PLAYER_MENU_BUTTON_DP)
         ).apply { topMargin = dp(top) }
         val menuSub = menuButton("Subtitle (CC)")
         menuSub.setOnClickListener { showSubtitleMenu(currentExt) }
@@ -4392,7 +4397,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         frame.addView(
             menuBox,
             FrameLayout.LayoutParams(
-                dp(if (isTv) 264 else 232),
+                dp(
+                    if (isTv) {
+                        PLAYER_MENU_WIDTH_TV_DP
+                    } else {
+                        PLAYER_MENU_WIDTH_DP
+                    }
+                ),
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.END or Gravity.TOP,
             ).apply { topMargin = dp(50); marginEnd = dp(10) },
@@ -4431,7 +4442,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             showCatalog()
         }
         topBar.addView(back)
-        val titleView = text(title, 14.5f, bold = true).apply {
+        val titleView = text(title, PLAYER_TITLE_TEXT_SP, bold = true).apply {
             setPadding(dp(10), 0, dp(10), 0)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -4656,7 +4667,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val timeView = text("0:00", 12.5f).apply {
+        val timeView = text("0:00", PLAYER_SMALL_TEXT_SP).apply {
             setPadding(dp(8), 0, dp(10), 0)
         }
         playerTimeView = timeView
