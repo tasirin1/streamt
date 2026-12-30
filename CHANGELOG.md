@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+## [0.1.27] - 2026-12-30
+
+### Changed
+
+- Muat sumber bertahap (pemilik 15:52): sumber detail
+  tampil satu-satu begitu tiap jalur resolve selesai
+  (perangkat per dub/tahap Dub/Sub Indonesia dulu, server,
+  lalu provider lain per provider), bukan spinner besar
+  lama lalu semua muncul sekaligus. Urutan akhir tetap
+  Dub Indonesia -> Sub Indonesia -> Original -> bahasa
+  lain, tombol dipakai ulang per sumber sehingga pilihan/
+  fokus D-pad tidak bergeser saat sumber baru masuk, dan
+  indikator "Memuat sumber lain…" kecil di bawah daftar.
+- Kontrol player gambar sendiri ala YouTube (pemilik
+  15:54): kontrol bawaan ExoPlayer tidak dipakai lagi.
+  Ikon garis satu gaya gambar sendiri, pil atas ringkas
+  satu baris (kembali, judul, CC, Chat, Detail, gear),
+  tengah mundur 10 detik/play-pause/maju 10 detik, bawah
+  seek bar merah rapi + waktu posisi/durasi + layar penuh,
+  fokus D-pad merah berbingkai putih jelas, auto-hide
+  4 detik saat memutar (pause/lembar terbuka tetap tampil),
+  ketuk video tampil/sembunyi, dan tekanan D-pad pertama
+  tetap hanya memunculkan kontrol + fokus play/pause.
+
 ## [0.1.26] - 2026-12-30
 
 ### Added

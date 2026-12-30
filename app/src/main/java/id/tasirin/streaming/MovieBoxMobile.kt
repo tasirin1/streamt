@@ -629,14 +629,39 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         }
     }
 
-    private fun dubSources(req: Req): Pair<List<PlaySource>, List<Caption>> {
+    private fun dubSources(
+        req: Req,
+        onPartial: (List<PlaySource>, List<Caption>) -> Unit = { _, _ -> },
+    ): Pair<List<PlaySource>, List<Caption>> {
         val sink = Sink()
+        // Delta tiap tahap selesai (detector/play-info/resource/
+        // H5) langsung dilaporkan: sumber tampil satu-satu,
+        // tidak menunggu dub ini apalagi semua dub selesai
+        // (pemilik 2026-12-30 15:52).
+        var emittedSources = 0
+        var emittedCaptions = 0
+        fun emit() {
+            if (sink.out.size == emittedSources &&
+                sink.caps.size == emittedCaptions
+            ) {
+                return
+            }
+            val deltaSources = sink.out.drop(emittedSources)
+            val deltaCaptions = sink.caps.drop(emittedCaptions)
+            emittedSources = sink.out.size
+            emittedCaptions = sink.caps.size
+            onPartial(deltaSources, deltaCaptions)
+        }
         detectorSources(req, sink)
+        emit()
         if (!playInfoSources(req, sink, "")) {
+            emit()
             val extra = "&supportCodecs%5Bh264%5D=1&supportCodecs%5Bhevc%5D=0"
             playInfoSources(req, sink, extra)
         }
+        emit()
         resourceSources(req, sink)
+        emit()
         // H5 cadangan hanya bila belum ada jalur terbukti
         // DASH/HLS: mp4 saja berarti ditolak 428 di proksi.
         val hasProven = sink.out.any {
@@ -647,6 +672,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
             for (stream in h5Streams(req, slug)) {
                 addStream(req, sink, stream)
             }
+            emit()
         }
         return sink.out to sink.caps
     }
@@ -658,7 +684,20 @@ class MovieBoxMobile(private val http: OkHttpClient) {
      * kosong tersisa 2 mp4 ditolak CDN 428, padahal website
      * dapat 7 sumber (pemilik 2026-12-30).
      */
-    fun sources(request: SourceRequest): Pair<List<PlaySource>, List<Caption>> {
+    fun sources(request: SourceRequest): Pair<List<PlaySource>, List<Caption>> =
+        sourcesProgressive(request) { _, _ -> }
+
+    /**
+     * Sama [sources], tapi delta tiap dub/tahap yang selesai
+     * dilaporkan lewat [onPartial] dari thread pool (pemanggil
+     * yang memindahkan ke UI). Dub diurutkan selectDubs (Dub/
+     * Sub Indonesia dulu) sehingga parsial tercepat adalah
+     * yang paling dicari; hasil akhir tetap urutan sortSources.
+     */
+    fun sourcesProgressive(
+        request: SourceRequest,
+        onPartial: (List<PlaySource>, List<Caption>) -> Unit,
+    ): Pair<List<PlaySource>, List<Caption>> {
         ensureToken(request.adult)
         val fallback = listOf(
             Dub(request.detailId, "Original Audio", request.detailPath)
@@ -676,7 +715,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                     request.detailPath,
                     request.clientToken
                 )
-                dubSources(req)
+                dubSources(req, onPartial)
             }
         }
         val results = futures.map {

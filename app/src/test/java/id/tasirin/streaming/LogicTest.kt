@@ -276,6 +276,85 @@ class LogicTest {
         assertEquals(listOf(dash, sendiri), hasil)
     }
 
+    @Test fun sumberParsialTampilBertahapUrutanAkhirTetap() {
+        // Pemilik 2026-12-30 15:52: spinner "Mencari sumber"
+        // lama lalu semua muncul sekaligus; sumber harus tampil
+        // satu-satu begitu tiap jalur selesai, urutan akhir
+        // tetap Dub Indonesia -> Sub Indonesia -> Original ->
+        // bahasa lain walau yang cepat selesai Original duluan.
+        fun src(url: String, label: String, q: Int = 720, ext: String = "mpd") =
+            PlaySource(url, label, q, "", ext, "browser")
+        val original = src("https://x/orig.mpd", "Original Audio")
+        val english = src("https://x/en.mpd", "English Dub")
+        val sub = src("https://x/sub.mpd", "Sub Indonesia")
+        val dub = src("https://x/dub.mpd", "Indonesian Dub")
+        // Jalur cepat: Original + Inggris tampil dulu, tidak
+        // menunggu Dub Indonesia yang lambat.
+        var tampil = Logic.mergePartialSources(emptyList(), listOf(original, english))
+        assertEquals(listOf(original, english), tampil)
+        // Sub Indonesia menyusul langsung naik di atas Original.
+        tampil = Logic.mergePartialSources(tampil, listOf(sub))
+        assertEquals(listOf(sub, original, english), tampil)
+        // Dub Indonesia terakhir tiba tetap paling atas.
+        tampil = Logic.mergePartialSources(tampil, listOf(dub))
+        assertEquals(listOf(dub, sub, original, english), tampil)
+        // Delta dobel (jalur server + perangkat sama) tidak
+        // menggandakan tombol.
+        tampil = Logic.mergePartialSources(tampil, listOf(dub, sub))
+        assertEquals(listOf(dub, sub, original, english), tampil)
+        // mp4 parsial yang kemudian punya varian DASH dub+
+        // resolusi sama disembunyikan seperti urutan akhir.
+        val mp4 = src("https://x/a.mp4", "Original Audio", 480, "mp4")
+        val dash = src("https://x/b.mpd", "Original Audio", 480)
+        var parsial = Logic.mergePartialSources(emptyList(), listOf(mp4))
+        assertEquals(listOf(mp4), parsial)
+        parsial = Logic.mergePartialSources(parsial, listOf(dash))
+        assertEquals(listOf(dash), parsial)
+        // Dub yang di-resolve perangkat diurutkan Dub/Sub
+        // Indonesia dulu supaya parsial cepatnya yang utama.
+        val dubs = Logic.selectDubs(
+            listOf(
+                Dub("en", "English Dub", ""),
+                Dub("orig", "Original Audio", ""),
+                Dub("sub", "Sub Indonesia", ""),
+                Dub("dub", "Indonesian Dub", ""),
+            ),
+        )
+        assertEquals(listOf("dub", "sub", "orig", "en"), dubs.map { it.id })
+    }
+
+    @Test fun fokusParsialTidakBergeserSaatSumberBaruMasuk() {
+        fun src(url: String, label: String, q: Int = 720, ext: String = "mpd") =
+            PlaySource(url, label, q, "", ext, "browser")
+        val original = src("https://x/orig.mpd", "Original Audio")
+        val english = src("https://x/en.mpd", "English Dub")
+        val dub = src("https://x/dub.mpd", "Indonesian Dub")
+        val sebelum = listOf(original, english)
+        // Fokus di Original: Dub baru masuk di atas, fokus tetap
+        // di Original (indeks ikut sumbernya, bukan posisi lama).
+        val sesudah = Logic.mergePartialSources(sebelum, listOf(dub))
+        assertEquals(
+            1,
+            Logic.partialFocusIndex(sebelum, Logic.sourceKey(original), sesudah),
+        )
+        // Fokus di sumber yang disembunyikan varian DASH-nya:
+        // fokus pindah ke varian pengganti dub+resolusi sama.
+        val mp4 = src("https://x/a.mp4", "Original Audio", 480, "mp4")
+        val dash = src("https://x/b.mpd", "Original Audio", 480)
+        val tampilMp4 = listOf(mp4, english)
+        val tampilDash = Logic.mergePartialSources(tampilMp4, listOf(dash))
+        assertEquals(
+            tampilDash.indexOf(dash),
+            Logic.partialFocusIndex(tampilMp4, Logic.sourceKey(mp4), tampilDash),
+        )
+        // Tanpa fokus sebelumnya / daftar kosong: tidak merebut.
+        assertEquals(-1, Logic.partialFocusIndex(sebelum, null, sesudah))
+        assertEquals(
+            -1,
+            Logic.partialFocusIndex(sebelum, Logic.sourceKey(original), emptyList()),
+        )
+    }
+
     @Test fun playerHanyaStreamProksiOpaque() {
         assertTrue(Logic.isProxyStreamPath("/api/stream/abc-123_X"))
         assertFalse(Logic.isProxyStreamPath("https://cdn.example/a.mp4"))
@@ -1417,6 +1496,44 @@ class LogicTest {
         assertEquals(false, Logic.wakeController("player", false, true, "ok"))
         assertEquals(false, Logic.wakeController("catalog", false, false, "ok"))
         assertEquals(false, Logic.wakeController("player", false, false, "back"))
+    }
+
+    @Test fun kontrolPlayerGambarSendiriWaktuSeekAutoHide() {
+        // Pemilik 2026-12-30 15:54: kontrol bawaan ExoPlayer
+        // jelek; kontrol gambar sendiri ala YouTube: waktu
+        // rapi, seek bar merah, auto-hide hanya saat memutar.
+        assertEquals("0:00", Logic.formatPlayerTime(0))
+        assertEquals("0:07", Logic.formatPlayerTime(7_400))
+        assertEquals("12:34", Logic.formatPlayerTime(754_000))
+        assertEquals("1:02:03", Logic.formatPlayerTime(3_723_000))
+        // Durasi belum diketahui (TIME_UNSET/negatif): 0:00,
+        // label waktu tanpa "/ 0:00" menyesatkan.
+        assertEquals("0:00", Logic.formatPlayerTime(-9_223_372_036_854_775_807L))
+        assertEquals("12:34 / 45:00", Logic.playerTimeLabel(754_000, 2_700_000))
+        assertEquals("12:34", Logic.playerTimeLabel(754_000, 0))
+        assertEquals("12:34", Logic.playerTimeLabel(754_000, -1))
+        // Seek bar 0..1000: posisi <-> progres dibatasi tepi.
+        assertEquals(0, Logic.seekProgress(0, 2_700_000))
+        assertEquals(500, Logic.seekProgress(1_350_000, 2_700_000))
+        assertEquals(1000, Logic.seekProgress(9_999_000, 2_700_000))
+        assertEquals(0, Logic.seekProgress(1_000, 0))
+        assertEquals(1_350_000L, Logic.seekPositionMs(500, 2_700_000))
+        assertEquals(2_700_000L, Logic.seekPositionMs(5_000, 2_700_000))
+        assertEquals(0L, Logic.seekPositionMs(-5, 2_700_000))
+        assertEquals(0L, Logic.seekPositionMs(500, 0))
+        // Lompat 10 detik dibatasi awal/akhir film.
+        assertEquals(0L, Logic.skipPositionMs(5_000, -10_000, 2_700_000))
+        assertEquals(25_000L, Logic.skipPositionMs(15_000, 10_000, 2_700_000))
+        assertEquals(
+            2_700_000L,
+            Logic.skipPositionMs(2_695_000, 10_000, 2_700_000),
+        )
+        // Auto-hide: hanya memutar + tanpa lembar + tidak
+        // sedang menggeser seek; pause kontrol tetap tampil.
+        assertTrue(Logic.shouldAutoHideControls(true, false, false))
+        assertFalse(Logic.shouldAutoHideControls(false, false, false))
+        assertFalse(Logic.shouldAutoHideControls(true, true, false))
+        assertFalse(Logic.shouldAutoHideControls(true, false, true))
     }
 
     @Test fun kodeRoomDinormalisasiPersisServer() {

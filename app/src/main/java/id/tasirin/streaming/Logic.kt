@@ -263,6 +263,72 @@ object Logic {
         !sheetOpen &&
         keyName in DPAD_WAKE_KEYS
 
+    // Kontrol player gambar sendiri ala YouTube (pemilik
+    // 2026-12-30 15:54: kontrol bawaan ExoPlayer jelek):
+    // seek bar merah 0..1000, waktu ringkas, auto-hide.
+    const val SEEK_BAR_MAX = 1000
+    const val CONTROLS_HIDE_MS = 4000L
+    const val SKIP_MS = 10_000L
+
+    /** Waktu player: 0:07, 12:34, 1:02:03; tak dikenal 0:00. */
+    fun formatPlayerTime(ms: Long): String {
+        val totalSec = (ms / 1000).coerceAtLeast(0)
+        val sec = totalSec % 60
+        val min = (totalSec / 60) % 60
+        val hour = totalSec / 3600
+        return if (hour > 0) {
+            "%d:%02d:%02d".format(hour, min, sec)
+        } else {
+            "%d:%02d".format(totalSec / 60, sec)
+        }
+    }
+
+    /** Label waktu: posisi / durasi, durasi tak dikenal sendiri. */
+    fun playerTimeLabel(positionMs: Long, durationMs: Long): String =
+        if (durationMs > 0) {
+            "${formatPlayerTime(positionMs)} / ${formatPlayerTime(durationMs)}"
+        } else {
+            formatPlayerTime(positionMs)
+        }
+
+    /** Progres seek bar 0..1000 dari posisi/durasi. */
+    fun seekProgress(positionMs: Long, durationMs: Long): Int =
+        if (durationMs <= 0) {
+            0
+        } else {
+            (positionMs.coerceIn(0, durationMs) * SEEK_BAR_MAX / durationMs)
+                .toInt()
+        }
+
+    /** Posisi tujuan dari progres seek bar 0..1000. */
+    fun seekPositionMs(progress: Int, durationMs: Long): Long =
+        if (durationMs <= 0) {
+            0L
+        } else {
+            progress.coerceIn(0, SEEK_BAR_MAX).toLong() * durationMs / SEEK_BAR_MAX
+        }
+
+    /** Lompat maju/mundur dibatasi awal/akhir film. */
+    fun skipPositionMs(positionMs: Long, deltaMs: Long, durationMs: Long): Long {
+        val target = positionMs + deltaMs
+        return if (durationMs > 0) {
+            target.coerceIn(0, durationMs)
+        } else {
+            target.coerceAtLeast(0)
+        }
+    }
+
+    /**
+     * Auto-hide kontrol: hanya saat memutar, tanpa lembar
+     * chat/detail/menu terbuka, dan tidak sedang menggeser
+     * seek. Pause = kontrol tetap tampil (ala YouTube).
+     */
+    fun shouldAutoHideControls(
+        playing: Boolean,
+        sheetOpen: Boolean,
+        seekDragging: Boolean,
+    ): Boolean = playing && !sheetOpen && !seekDragging
+
     // Danmaku ala website: 6 lane di paruh atas video, lane
     // dilacak sampai kosong supaya pesan tidak bertabrakan.
     const val DANMAKU_LANES = 6
@@ -549,6 +615,52 @@ object Logic {
                 .thenBy { formatRank(it) }
                 .thenByDescending { it.quality }
         )
+    }
+
+    /** Kunci identitas satu sumber (sama kunci dedupe sortSources). */
+    fun sourceKey(source: PlaySource): String =
+        "${source.url}|${source.quality}|${source.label}|${source.signCookie}"
+
+    /**
+     * Gabung delta sumber yang baru selesai di-resolve ke daftar
+     * yang sudah tampil (pemilik 2026-12-30 15:52: muat satu-satu,
+     * bukan spinner lama lalu muncul sekaligus). Urutan parsial
+     * selalu urutan akhir yang sama (Dub Indonesia -> Sub
+     * Indonesia -> Original -> bahasa lain) atas sumber yang
+     * sudah tiba; delta dobel tidak menggandakan, mp4 yang
+     * varian DASH-nya tiba belakangan disembunyikan.
+     */
+    fun mergePartialSources(
+        current: List<PlaySource>,
+        incoming: List<PlaySource>,
+        hevcSupported: Boolean = true,
+    ): List<PlaySource> = sortSources(current + incoming, hevcSupported)
+
+    /**
+     * Indeks fokus sesudah daftar parsial berubah: fokus ikut
+     * sumber yang sama walau sumber baru masuk di atasnya
+     * (pilihan pengguna tidak bergeser). Sumber fokus yang
+     * hilang (disembunyikan varian DASH dub+resolusi sama /
+     * terpotong batas tampil) mewariskan fokus ke varian
+     * penggantinya, atau posisi terdekat. -1 = jangan merebut
+     * fokus (belum ada fokus di daftar / daftar kosong).
+     */
+    fun partialFocusIndex(
+        previous: List<PlaySource>,
+        focusedKey: String?,
+        next: List<PlaySource>,
+    ): Int {
+        if (focusedKey.isNullOrEmpty() || next.isEmpty()) return -1
+        val same = next.indexOfFirst { sourceKey(it) == focusedKey }
+        if (same >= 0) return same
+        val prevIndex = previous.indexOfFirst { sourceKey(it) == focusedKey }
+        if (prevIndex < 0) return -1
+        val gone = previous[prevIndex]
+        val variant = next.indexOfFirst {
+            normalizeDubLabel(it.label) == normalizeDubLabel(gone.label) &&
+                it.quality == gone.quality
+        }
+        return if (variant >= 0) variant else minOf(prevIndex, next.lastIndex)
     }
 
     fun sortCaptions(captions: List<Caption>): List<Caption> =
