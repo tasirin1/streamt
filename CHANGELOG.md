@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Dependabot: AppCompat 1.6.1 ke 1.7.1 diterapkan
+  proaktif (saudara cap >=1.8; minCompileSdk 33,
+  aman compileSdk 34/minSdk 23).
+
 - Dependabot: AGP 8.5.2 ke 8.13.2 diterapkan
   beserta Gradle CI 8.9 ke 8.13 (syarat minimum
   AGP 8.13); compileSdk/minSdk tidak berubah.
