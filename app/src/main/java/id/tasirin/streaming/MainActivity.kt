@@ -163,7 +163,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     // State film room terakhir dari sync/joined (anchor segar
     // tiap 5 detik), buat banner + gabung di posisi sync.
     private var roomPlayingState: JSONObject? = null
-    private var roomBannerBtn: Button? = null
+    private var roomBannerBox: View? = null
+    private var roomBannerText: TextView? = null
     private var playGeneration = 0
     private var appInBackground = false
     private var resumeClampPending = false
@@ -1093,7 +1094,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         captionIndex = -1
         currentStreamUrl = ""
         roomPlayingState = null
-        roomBannerBtn = null
+        roomBannerBox = null
+        roomBannerText = null
         nowAdult = false
         nowTitle = ""
         nowDetailText = ""
@@ -1669,21 +1671,64 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
         // Banner gabung nonton: penonton yang keluar player
         // ke katalog (atau baru gabung room yang sudah
-        // memutar) punya jalan jelas masuk lagi ke film host
-        // di posisi sync, tanpa diseret otomatis.
-        val bannerBtn = button("", accent = true).apply {
-            visibility = View.GONE
-            gravity = Gravity.CENTER
+        // memutar) memilih jelas: Gabung nonton masuk lagi
+        // ke film host di posisi sync, atau Chat saja membuka
+        // chat tanpa masuk player (katalog tetap, banner
+        // tetap ada buat gabung berikutnya).
+        val bannerText = text("", 15f, bold = true).apply {
             maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        roomBannerText = bannerText
+        val joinWatchBtn = button("Gabung nonton", accent = true).apply {
+            gravity = Gravity.CENTER
             setOnClickListener {
                 val state = roomPlayingState ?: return@setOnClickListener
                 followingRoom = true
                 applyRemoteState(state)
             }
         }
-        roomBannerBtn = bannerBtn
+        val chatOnlyBtn = button("Chat saja").apply {
+            gravity = Gravity.CENTER
+            setOnClickListener {
+                // Chat terbuka, katalog + banner tetap: jalan
+                // gabung nonton tidak hilang.
+                if (chatPanel == null) attachChatPanel()
+                if (chatPanel?.visibility != View.VISIBLE) toggleChat()
+            }
+        }
+        val bannerButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(
+                joinWatchBtn,
+                LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+                ).apply { marginEnd = dp(8) },
+            )
+            addView(
+                chatOnlyBtn,
+                LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+                ),
+            )
+        }
+        val bannerBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setBackgroundResource(R.drawable.bg_chip)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            addView(bannerText)
+            addView(
+                bannerButtons,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(8) },
+            )
+        }
+        roomBannerBox = bannerBox
         col.addView(
-            bannerBtn,
+            bannerBox,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -3954,7 +3999,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     }
 
     private fun refreshRoomBanner() {
-        val btn = roomBannerBtn ?: return
+        val box = roomBannerBox ?: return
         val state = roomPlayingState
         val label = Logic.roomBannerLabel(
             title = state?.optString("title").orEmpty(),
@@ -3965,10 +4010,10 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             adultMode = adultMode,
         )
         if (label == null) {
-            btn.visibility = View.GONE
+            box.visibility = View.GONE
         } else {
-            btn.text = label
-            btn.visibility = View.VISIBLE
+            roomBannerText?.text = label
+            box.visibility = View.VISIBLE
         }
     }
 

@@ -550,7 +550,7 @@ class LogicTest {
         // Penonton di katalog sesudah keluar player: banner
         // tampil selama host masih memutar.
         assertEquals(
-            "▶ Sedang diputar: Stranger Things — Gabung nonton",
+            "▶ Sedang diputar: Stranger Things",
             Logic.roomBannerLabel(
                 "Stranger Things", hasUrl = true, isHost = false,
                 metaAdult = false, adultMode = false,
@@ -558,7 +558,7 @@ class LogicTest {
         )
         // Judul kosong tetap ada jalan masuk.
         assertEquals(
-            "▶ Sedang diputar: Film room — Gabung nonton",
+            "▶ Sedang diputar: Film room",
             Logic.roomBannerLabel(
                 "  ", hasUrl = true, isHost = false,
                 metaAdult = false, adultMode = false,
@@ -590,7 +590,7 @@ class LogicTest {
             ),
         )
         assertEquals(
-            "▶ Sedang diputar: Judul Dewasa — Gabung nonton",
+            "▶ Sedang diputar: Judul Dewasa",
             Logic.roomBannerLabel(
                 "Judul Dewasa", hasUrl = true, isHost = false,
                 metaAdult = true, adultMode = true,

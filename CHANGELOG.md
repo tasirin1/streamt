@@ -4,14 +4,15 @@
 
 ### Added
 
-- Banner "Sedang diputar: <judul> — Gabung nonton" di
-  katalog saat room sedang memutar: penonton yang keluar
-  player ke katalog (atau gabung room yang sudah memutar)
-  bisa masuk lagi ke film host di posisi sync dengan satu
-  ketukan, tanpa diseret otomatis oleh anchor/film baru
-  host. Banner hilang saat host stop, tidak tampil untuk
-  host sendiri, dan judul dewasa tidak bocor saat Mode
-  Dewasa mati.
+- Banner "Sedang diputar: <judul>" di katalog saat room
+  sedang memutar, dua pilihan jelas: "Gabung nonton" masuk
+  lagi ke film host di posisi sync, "Chat saja" membuka
+  chat tanpa masuk player (katalog + banner tetap).
+  Penonton yang keluar player ke katalog (atau gabung room
+  yang sudah memutar) tidak diseret otomatis oleh
+  anchor/film baru host. Banner hilang saat host stop,
+  tidak tampil untuk host sendiri, dan judul dewasa tidak
+  bocor saat Mode Dewasa mati.
 
 ### Changed
 

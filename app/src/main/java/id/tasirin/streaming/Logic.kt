@@ -1209,7 +1209,7 @@ object Logic {
         if (!hasUrl || isHost) return null
         if (metaAdult && !adultMode) return null
         val clean = title.trim().ifEmpty { "Film room" }
-        return "▶ Sedang diputar: $clean — Gabung nonton"
+        return "▶ Sedang diputar: $clean"
     }
 
     /**
