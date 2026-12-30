@@ -1441,6 +1441,27 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     // ---------- katalog ----------
 
+    /** Isi kategori kata-cari: pencarian sinonim 2 halaman. */
+    private fun adultCategoryItems(
+        provider: String, section: String, keyword: String, page: Int,
+    ): List<CatalogItem> {
+        val queries = Logic.adultCategoryQueries(section)
+            .ifEmpty { listOf(keyword) }
+        val hasil = ArrayList<CatalogItem>()
+        var gagal = 0
+        var total = 0
+        for (q in queries) {
+            for (pg in Logic.adultCategoryPages(page)) {
+                total++
+                runCatching { api.search(provider, q, pg) }
+                    .onSuccess { hasil.addAll(it) }
+                    .onFailure { gagal++ }
+            }
+        }
+        check(gagal < total) { "provider $provider gagal" }
+        return hasil
+    }
+
     private fun showCatalog(restore: Boolean = false) {
         val instance = ++screenInstance
         screenKind = "catalog"
@@ -1622,35 +1643,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                                 } else emptyList()
                             keyword == null ->
                                 api.home(provider, "", page)
-                            else -> {
-                                // Kategori kata-cari diisi pencarian
-                                // sinonim 2 halaman upstream per
-                                // halaman katalog, bukan section
-                                // generik yang disaring habis.
-                                // Satu kueri gagal tidak menggagalkan
-                                // provider; semua gagal baru error.
-                                val queries =
-                                    Logic.adultCategoryQueries(section)
-                                        .ifEmpty { listOf(keyword) }
-                                val hasil = ArrayList<CatalogItem>()
-                                var gagal = 0
-                                var total = 0
-                                for (q in queries) {
-                                    for (pg in Logic.adultCategoryPages(page)) {
-                                        total++
-                                        runCatching {
-                                            api.search(provider, q, pg)
-                                        }.onSuccess { hasil.addAll(it) }
-                                            .onFailure { gagal++ }
-                                    }
-                                }
-                                if (gagal == total) {
-                                    throw IllegalStateException(
-                                        "provider $provider gagal",
-                                    )
-                                }
-                                hasil
-                            }
+                            else -> adultCategoryItems(provider, section, keyword, page)
                         }
                         // Kategori kata-cari wajib relevan:
                         // hasil generik provider (mis. XVD umum
