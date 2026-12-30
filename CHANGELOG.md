@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Dependabot: AGP 8.5.2 ke 8.13.2 diterapkan
+  beserta Gradle CI 8.9 ke 8.13 (syarat minimum
+  AGP 8.13); compileSdk/minSdk tidak berubah.
+
 - Dependabot: RecyclerView 1.4.0 ditolak (menuntut
   compileSdk >=35 di checkDebugAarMetadata, repo 34
   demi STB Android 6) dan dibatasi di Dependabot

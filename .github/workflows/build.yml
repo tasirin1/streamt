@@ -22,7 +22,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.13"
       # Kunci tanda tangan sideload stabil antar-rilis: dulu
       # kunci debug runner dibuat baru tiap run sehingga APK
       # rilis berikutnya tidak bisa update menimpa (terbukti
@@ -73,7 +73,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.13"
       # detekt + ktlint + Android Lint + unit test/coverage:
       # temuan lama di baseline ter-commit, temuan baru merah.
       # Unit test dijalankan di job ini juga: laporan Kover
