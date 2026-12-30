@@ -1432,4 +1432,12 @@ class LogicTest {
         assertEquals(false, Logic.validRoomCode("abc_def"))
         assertEquals(false, Logic.validRoomCode("ABCDEFGHIJKLM"))
     }
+
+    @Test fun volumeTambahanGainAman() {
+        assertEquals(100, Logic.sanitizeVolumePercent(50))
+        assertEquals(200, Logic.sanitizeVolumePercent(300))
+        assertEquals(0, Logic.volumeGainMb(100))
+        assertEquals(300, Logic.volumeGainMb(150))
+        assertEquals(600, Logic.volumeGainMb(200))
+    }
 }

@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.1.26] - 2026-12-30
+
+### Added
+
+- Volume tambahan 100-200 persen di Pengaturan
+  (pemilik 15:03): slider tersimpan, gain
+  LoudnessEnhancer dibatasi +600 mB anti clipping.
+
+### Fixed
+
+- Sekelebat kontrol/buffering ganti episode (15:09):
+  kontrol dimatikan total selama transisi, spinner
+  tidak tampil, preload warm lebih dalam (manifest
+  2 MB, range 4 MB), frame terakhir ditahan.
+
 ## [0.1.25] - 2026-12-30
 
 ### Changed

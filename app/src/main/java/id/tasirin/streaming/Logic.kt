@@ -1230,8 +1230,8 @@ object Logic {
     // supaya preload awal tidak basi sebelum episode tamat.
     const val PRELOAD_REMAINING_SEC = 300.0
     const val PRELOAD_PROGRESS_FRACTION = 0.75
-    const val PRELOAD_WARM_MANIFEST_BYTES = 1024 * 1024
-    const val PRELOAD_WARM_RANGE_BYTES = 1024 * 1024
+    const val PRELOAD_WARM_MANIFEST_BYTES = 2 * 1024 * 1024
+    const val PRELOAD_WARM_RANGE_BYTES = 4 * 1024 * 1024
     const val PRELOAD_WARM_TIMEOUT_SEC = 20L
     const val PRELOAD_WARM_BUFFER_BYTES = 8192
     const val PRELOAD_MAX_AGE_MS = 900_000L
@@ -1376,6 +1376,17 @@ object Logic {
 
     /** Auto-show kontrol Media3 mati selama ditekan. */
     fun controllerAutoShow(suppressed: Boolean): Boolean = !suppressed
+
+    /** Volume tambahan Pengaturan 100-200 persen. */
+    fun sanitizeVolumePercent(v: Int): Int = v.coerceIn(100, 200)
+
+    /**
+     * Gain LoudnessEnhancer mB: 100% = 0, 200% = +600 mB
+     * (sekitar dua kali amplitudo), dibatasi supaya tidak
+     * clipping berlebihan di speaker STB/HP.
+     */
+    fun volumeGainMb(percent: Int): Int =
+        (sanitizeVolumePercent(percent) - 100) * 6
 
     /**
      * Log player terstruktur untuk artifact/kedipan

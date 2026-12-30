@@ -235,6 +235,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var danmakuLayer: FrameLayout? = null
     private val danmakuLaneFreeAt = LongArray(Logic.DANMAKU_LANES)
     private var danmakuOn = true
+    private var volumePercent = 100
+    private var loudness: android.media.audiofx.LoudnessEnhancer? = null
     // Mode Dewasa: tersimpan diingat, efektif hanya sesudah
     // konfirmasi umur sekali per sesi aplikasi.
     private var adultSaved = false
@@ -334,6 +336,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
         myName = prefs.getString("name", "") ?: ""
         danmakuOn = prefs.getString("danmaku", "on") != "off"
+        volumePercent = Logic.sanitizeVolumePercent(prefs.getInt("volumePercent", 100))
         navPref = Logic.sanitizeNavPref(prefs.getString("navMode", "auto"))
         adultSaved = prefs.getBoolean("adultSaved", false)
         roomCode = Logic.normalizeRoomCode(prefs.getString("room", "") ?: "")
@@ -1632,6 +1635,30 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(16) },
         )
+        // Volume tambahan 100-200 persen, tersimpan.
+        val volLabel = row("Volume tambahan", "$volumePercent%")
+        val volBar = android.widget.SeekBar(this).apply {
+            max = 100
+            progress = volumePercent - 100
+            isFocusable = true
+            setOnSeekBarChangeListener(
+                object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(
+                        bar: android.widget.SeekBar?, value: Int, fromUser: Boolean,
+                    ) {
+                        volumePercent = Logic.sanitizeVolumePercent(value + 100)
+                        volLabel.text = "$volumePercent%"
+                        applyVolumeBoost()
+                    }
+                    override fun onStartTrackingTouch(bar: android.widget.SeekBar?) {}
+                    override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {
+                        getSharedPreferences("tasirin", MODE_PRIVATE).edit()
+                            .putInt("volumePercent", volumePercent).apply()
+                    }
+                },
+            )
+        }
+        col.addView(volBar)
         // Mode Dewasa samar di ujung Pengaturan ala website,
         // tanpa simbol. Gerbang umur modal buatan sendiri
         // sekali per sesi; tiga lapis server kompak lewat Api.
@@ -3630,6 +3657,20 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             .build()
     }
 
+    /** Gain volume tambahan ke sesi audio player aktif. */
+    private fun applyVolumeBoost() {
+        val exo = player ?: return
+        runCatching {
+            loudness?.release()
+            loudness = android.media.audiofx.LoudnessEnhancer(
+                exo.audioSessionId,
+            ).apply {
+                setTargetGain(Logic.volumeGainMb(volumePercent))
+                enabled = volumePercent > 100
+            }
+        }
+    }
+
     private fun mediaItem(url: String, ext: String): MediaItem {
         val builder = MediaItem.Builder().setUri(Uri.parse(url))
         when (Logic.normalizeStreamExt(ext)) {
@@ -3751,6 +3792,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             userInput = false
         )
         pv.controllerAutoShow = Logic.controllerAutoShow(controllerSuppressed)
+        // Kontrol dimatikan total selama transisi: auto-show
+        // Media3 sempat berkedip sekelebat saat media berganti.
+        pv.useController = false
         pv.setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
         pv.hideController()
         controllerVisible = false
@@ -3762,6 +3806,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun clearControllerSuppression() {
         if (!controllerSuppressed) return
         controllerSuppressed = false
+        playerView?.useController = true
         playerView?.controllerAutoShow =
             Logic.controllerAutoShow(suppressed = false)
         playerView?.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
@@ -4180,6 +4225,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     // selesai, error tengah film kembali jalur
                     // fallback biasa (maks 2 sumber berikut).
                     clearAutoPlayChain()
+                    applyVolumeBoost()
                     maybePreloadNext()
                 }
                 if (playbackState == Player.STATE_ENDED) {
