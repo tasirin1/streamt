@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.text.InputType
+import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -42,6 +43,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -3319,16 +3321,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // sama mempertahankan penanda transisi itu.
         val prevDetail = nowDetail
         val prevEpisode = nowEpisode
+        val sameTitle = prevDetail?.item?.detailPath ==
+            detail.item.detailPath
+        val fallbackSameEpisode = pendingSeamlessTransition &&
+            sameTitle && Logic.sameEpisode(prevEpisode, ep)
         pendingSeamlessTransition = Logic.isEpisodeTransition(
             prevDetail?.item?.detailPath ?: "",
-            prevEpisode?.se ?: 0,
-            prevEpisode?.ep ?: 0,
+            prevEpisode,
             detail.item.detailPath,
-            ep.se,
-            ep.ep
-        ) || (pendingSeamlessTransition &&
-            prevDetail?.item?.detailPath == detail.item.detailPath &&
-            prevEpisode?.se == ep.se && prevEpisode?.ep == ep.ep)
+            ep
+        ) || fallbackSameEpisode
         nowDetail = detail
         nowEpisode = ep
         nowSources = sources
@@ -3542,6 +3544,36 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
             }
         }
+    }
+
+    /**
+     * Log player terstruktur (logcat tag TasirinPlayer):
+     * codec/resolusi/bitrate/posisi/episode untuk menelusuri
+     * artifact/kedipan, tanpa URL/token/cookie/judul.
+     */
+    private fun logPlayer(
+        event: String,
+        codec: String = "",
+        width: Int = 0,
+        height: Int = 0,
+        bitrate: Int = 0
+    ) {
+        val ep = nowEpisode
+        val meta = remoteMeta
+        val episode = when {
+            ep != null -> Logic.episodeLabel(ep)
+            meta != null -> "S${meta.optInt("se")}E${meta.optInt("ep")}"
+            else -> "-"
+        }
+        Log.i(
+            "TasirinPlayer",
+            Logic.playerLogLine(
+                event,
+                "codec=$codec w=$width h=$height bitrate=$bitrate",
+                (player?.currentPosition ?: 0) / 1000.0,
+                episode
+            )
+        )
     }
 
     private fun buildPlayer(): ExoPlayer {
@@ -4108,6 +4140,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 reason: Int,
             ) {
                 if (exo !== player) return
+                Log.i(
+                    "TasirinPlayer",
+                    "event=discontinuity reason=" +
+                        "${Logic.seekReasonName(reason)} " +
+                        "oldSec=${oldPosition.positionMs / 1000} " +
+                        "newSec=${newPosition.positionMs / 1000}"
+                )
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                     pendingEndedNext = false
                 }
@@ -4124,6 +4163,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (exo !== player) return
+                if (playbackState == Player.STATE_BUFFERING) {
+                    logPlayer("buffering")
+                }
+                if (playbackState == Player.STATE_READY) {
+                    logPlayer("ready")
+                }
                 if (playbackState == Player.STATE_READY &&
                     resumeClampPending
                 ) {
@@ -4167,6 +4212,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
             override fun onPlayerError(error: PlaybackException) {
                 if (exo !== player) return
+                Log.i(
+                    "TasirinPlayer",
+                    "event=player-error code=${error.errorCode}"
+                )
                 val decoderError = Logic.isDecoderErrorCode(error.errorCode)
                 if (tryViewerDirectMp4(exo, decoderError)) return
                 val detail = nowDetail
@@ -4223,6 +4272,47 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     )
                 } else {
                     toast("Film tidak bisa diputar. Coba sumber lain.")
+                }
+            }
+        })
+        exo.addAnalyticsListener(object : AnalyticsListener {
+            override fun onVideoInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: androidx.media3.common.Format,
+                decoderReuseEvaluation:
+                    androidx.media3.exoplayer.DecoderReuseEvaluation?
+            ) {
+                // Ganti resolusi/codec ABR tercatat di sini:
+                // kedipan bersamaan baris ini = ABR/decoder.
+                logPlayer(
+                    "video-format",
+                    format.sampleMimeType ?: "",
+                    format.width,
+                    format.height,
+                    format.bitrate
+                )
+            }
+
+            override fun onVideoDecoderInitialized(
+                eventTime: AnalyticsListener.EventTime,
+                decoderName: String,
+                initializedTimestampMs: Long,
+                initializationDurationMs: Long
+            ) {
+                logPlayer("decoder-init", decoderName)
+            }
+
+            override fun onDroppedVideoFrames(
+                eventTime: AnalyticsListener.EventTime,
+                droppedFrames: Int,
+                elapsedMs: Long
+            ) {
+                if (Logic.shouldLogDroppedFrames(droppedFrames)) {
+                    Log.i(
+                        "TasirinPlayer",
+                        "event=dropped-frames count=$droppedFrames " +
+                            "elapsedMs=$elapsedMs"
+                    )
                 }
             }
         })
@@ -5232,11 +5322,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             pendingSeamlessTransition = exo != null &&
                 Logic.isEpisodeTransition(
                     prevMeta?.optString("detailPath") ?: "",
-                    prevMeta?.optInt("se") ?: 0,
-                    prevMeta?.optInt("ep") ?: 0,
+                    Episode(
+                        prevMeta?.optInt("se") ?: 0,
+                        prevMeta?.optInt("ep") ?: 0,
+                        ""
+                    ),
                     meta?.optString("detailPath") ?: "",
-                    meta?.optInt("se") ?: 0,
-                    meta?.optInt("ep") ?: 0
+                    Episode(
+                        meta?.optInt("se") ?: 0,
+                        meta?.optInt("ep") ?: 0,
+                        ""
+                    )
                 )
             remoteMeta = meta
             remoteTitle = title
@@ -5278,6 +5374,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             if (abs(currentSec - position) > 2.5 &&
                 exo.playbackState != Player.STATE_BUFFERING
             ) {
+                Log.i(
+                    "TasirinPlayer",
+                    "event=sync-seek driftSec=" +
+                        "${(position - currentSec).toInt()}"
+                )
                 exo.seekTo((position * 1000).toLong())
             }
             exo.playWhenReady = playing

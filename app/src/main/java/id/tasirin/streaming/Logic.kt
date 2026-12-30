@@ -1240,7 +1240,7 @@ object Logic {
     // sesudah transisi episode (buffer awal sudah dihangatkan
     // preload), buffer maksimum tetap besar untuk jaringan
     // lambat di tengah film.
-    const val BUFFER_MIN_MS = 15_000
+    const val BUFFER_MIN_MS = 50_000
     const val BUFFER_MAX_MS = 50_000
     const val BUFFER_FOR_PLAYBACK_MS = 1000
     const val BUFFER_AFTER_REBUFFER_MS = 2000
@@ -1325,15 +1325,18 @@ object Logic {
      */
     fun isEpisodeTransition(
         prevPath: String,
-        prevSe: Int,
-        prevEp: Int,
+        prev: Episode?,
         newPath: String,
-        newSe: Int,
-        newEp: Int
+        next: Episode
     ): Boolean = prevPath.isNotEmpty() &&
         prevPath == newPath &&
-        (prevSe > 0 || prevEp > 0) &&
-        (newSe > prevSe || (newSe == prevSe && newEp > prevEp))
+        prev != null &&
+        (prev.se > 0 || prev.ep > 0) &&
+        (next.se > prev.se || (next.se == prev.se && next.ep > prev.ep))
+
+    /** Episode tujuan sama (fallback sumber transisi). */
+    fun sameEpisode(a: Episode?, b: Episode): Boolean =
+        a != null && a.se == b.se && a.ep == b.ep
 
     /** Transisi mulus hanya bila player+view lama masih ada. */
     fun shouldSeamlessTransition(
@@ -1353,6 +1356,34 @@ object Logic {
 
     /** Auto-show kontrol Media3 mati selama ditekan. */
     fun controllerAutoShow(suppressed: Boolean): Boolean = !suppressed
+
+    /**
+     * Log player terstruktur untuk artifact/kedipan
+     * (pemilik 2026-12-30 13:46): codec, resolusi, bitrate,
+     * posisi, episode saja. Tanpa URL, token, cookie, atau
+     * judul, aman dibaca dari logcat perangkat pemilik.
+     */
+    fun playerLogLine(
+        event: String,
+        spec: String,
+        positionSec: Double,
+        episode: String
+    ): String =
+        "event=$event $spec posSec=${positionSec.toInt()} ep=$episode"
+
+    /** Dropped frames kecil sesekali normal; log yang berarti. */
+    fun shouldLogDroppedFrames(count: Int): Boolean = count >= 3
+
+    /** Nama sebab discontinuity Media3 untuk log seek. */
+    fun seekReasonName(reason: Int): String = when (reason) {
+        0 -> "auto-transition"
+        1 -> "seek"
+        2 -> "seek-adjustment"
+        3 -> "skip"
+        4 -> "remove"
+        5 -> "internal"
+        else -> "unknown"
+    }
 
     private val titleKeyRegex = Regex("[^\\p{L}\\p{N}]+")
 

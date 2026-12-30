@@ -1145,18 +1145,56 @@ class LogicTest {
         assertEquals(1024 * 1024, Logic.PRELOAD_WARM_RANGE_BYTES)
         assertEquals(1000, Logic.BUFFER_FOR_PLAYBACK_MS)
         assertEquals(2000, Logic.BUFFER_AFTER_REBUFFER_MS)
+        // Buffer minimum tidak dikurangi dari bawaan Media3:
+        // buffer depan kecil membuat rebuffer/kedipan lebih
+        // sering di jaringan variabel.
+        assertEquals(50_000, Logic.BUFFER_MIN_MS)
+        assertEquals(50_000, Logic.BUFFER_MAX_MS)
+    }
+
+    @Test fun logPlayerTerstrukturTanpaUrlToken() {
+        // Artifact/kedipan saat menonton (pemilik 13:46):
+        // sebab belum terbukti dari log Koyeb, log player
+        // terstruktur codec/resolusi/dropped/seek tanpa
+        // URL/token/judul untuk membuktikannya di perangkat.
+        assertEquals(
+            "event=video-format codec=video/hevc w=1920 h=1080 " +
+                "bitrate=4500000 posSec=120 ep=S1E20",
+            Logic.playerLogLine(
+                "video-format",
+                "codec=video/hevc w=1920 h=1080 bitrate=4500000",
+                120.0,
+                "S1E20"
+            )
+        )
+        assertFalse(Logic.shouldLogDroppedFrames(0))
+        assertFalse(Logic.shouldLogDroppedFrames(2))
+        assertTrue(Logic.shouldLogDroppedFrames(3))
+        assertTrue(Logic.shouldLogDroppedFrames(30))
+        assertEquals("auto-transition", Logic.seekReasonName(0))
+        assertEquals("seek", Logic.seekReasonName(1))
+        assertEquals("seek-adjustment", Logic.seekReasonName(2))
+        assertEquals("skip", Logic.seekReasonName(3))
+        assertEquals("remove", Logic.seekReasonName(4))
+        assertEquals("internal", Logic.seekReasonName(5))
+        assertEquals("unknown", Logic.seekReasonName(99))
     }
 
     @Test fun transisiEpisodeTanpaKontrolMunculSendiri() {
         // Episode berikut judul sama = transisi mulus; judul
         // lain/episode sama/mundur bukan transisi.
-        assertTrue(Logic.isEpisodeTransition("/x", 1, 1, "/x", 1, 2))
-        assertTrue(Logic.isEpisodeTransition("/x", 1, 12, "/x", 2, 1))
-        assertFalse(Logic.isEpisodeTransition("/x", 1, 2, "/x", 1, 2))
-        assertFalse(Logic.isEpisodeTransition("/x", 1, 2, "/x", 1, 1))
-        assertFalse(Logic.isEpisodeTransition("/x", 1, 1, "/y", 1, 2))
-        assertFalse(Logic.isEpisodeTransition("", 1, 1, "", 1, 2))
-        assertFalse(Logic.isEpisodeTransition("/x", 0, 0, "/x", 1, 1))
+        fun ep(se: Int, e: Int) = Episode(se, e, "")
+        assertTrue(Logic.isEpisodeTransition("/x", ep(1, 1), "/x", ep(1, 2)))
+        assertTrue(Logic.isEpisodeTransition("/x", ep(1, 12), "/x", ep(2, 1)))
+        assertFalse(Logic.isEpisodeTransition("/x", ep(1, 2), "/x", ep(1, 2)))
+        assertFalse(Logic.isEpisodeTransition("/x", ep(1, 2), "/x", ep(1, 1)))
+        assertFalse(Logic.isEpisodeTransition("/x", ep(1, 1), "/y", ep(1, 2)))
+        assertFalse(Logic.isEpisodeTransition("", ep(1, 1), "", ep(1, 2)))
+        assertFalse(Logic.isEpisodeTransition("/x", ep(0, 0), "/x", ep(1, 1)))
+        assertFalse(Logic.isEpisodeTransition("/x", null, "/x", ep(1, 1)))
+        assertTrue(Logic.sameEpisode(ep(1, 2), ep(1, 2)))
+        assertFalse(Logic.sameEpisode(ep(1, 2), ep(1, 3)))
+        assertFalse(Logic.sameEpisode(null, ep(1, 2)))
         // Reuse player/view hanya transisi di layar player.
         assertTrue(Logic.shouldSeamlessTransition(true, true, true, "player"))
         assertFalse(Logic.shouldSeamlessTransition(false, true, true, "player"))

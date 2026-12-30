@@ -27,6 +27,16 @@
   saat episode berganti (hanya D-pad/sentuh pengguna);
   judul episode diganti di tempat terasa satu video.
   Penonton mengikuti sync host dengan transisi sama.
+- Artifact/kedipan saat menonton ditelusuri dari log
+  Koyeb (DASH 480/1080 tanpa stream-error segmen; error
+  428 hanya jalur mp4 lama) dan kode (ABR tanpa penahan
+  resolusi, decoder HEVC, seek sync >2,5 detik, warm
+  preload): sebab belum terbukti, jadi log player
+  terstruktur ditambah di logcat tag TasirinPlayer
+  (codec/resolusi/bitrate berubah, decoder, dropped
+  frames, buffering, sebab seek) tanpa URL/token/judul.
+  Buffer minimum dikembalikan ke bawaan Media3 50 detik
+  agar buffer depan tidak mengecil.
 
 ## [0.1.22] - 2026-12-30
 
