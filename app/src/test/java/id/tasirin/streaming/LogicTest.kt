@@ -547,54 +547,34 @@ class LogicTest {
     }
 
     @Test fun bannerGabungNontonKatalog() {
+        fun label(
+            title: String,
+            hasUrl: Boolean = true,
+            isHost: Boolean = false,
+            metaAdult: Boolean = false,
+            adultMode: Boolean = false
+        ): String? = Logic.roomBannerLabel(
+            title,
+            hasUrl,
+            isHost,
+            metaAdult,
+            adultMode
+        )
         // Penonton di katalog sesudah keluar player: banner
         // tampil selama host masih memutar.
-        assertEquals(
-            "▶ Sedang diputar: Stranger Things",
-            Logic.roomBannerLabel(
-                "Stranger Things", hasUrl = true, isHost = false,
-                metaAdult = false, adultMode = false,
-            ),
-        )
+        assertEquals("▶ Sedang diputar: Stranger Things", label("Stranger Things"))
         // Judul kosong tetap ada jalan masuk.
-        assertEquals(
-            "▶ Sedang diputar: Film room",
-            Logic.roomBannerLabel(
-                "  ", hasUrl = true, isHost = false,
-                metaAdult = false, adultMode = false,
-            ),
-        )
+        assertEquals("▶ Sedang diputar: Film room", label("  "))
         // Host stop / tidak ada film: banner hilang.
-        assertEquals(
-            null,
-            Logic.roomBannerLabel(
-                "Stranger Things", hasUrl = false, isHost = false,
-                metaAdult = false, adultMode = false,
-            ),
-        )
+        assertEquals(null, label("Stranger Things", hasUrl = false))
         // Host sendiri tidak ditawari gabung filmnya.
-        assertEquals(
-            null,
-            Logic.roomBannerLabel(
-                "Stranger Things", hasUrl = true, isHost = true,
-                metaAdult = false, adultMode = false,
-            ),
-        )
+        assertEquals(null, label("Stranger Things", isHost = true))
         // Judul dewasa tidak bocor saat Mode Dewasa mati,
         // tampil saat mode dewasa aktif.
-        assertEquals(
-            null,
-            Logic.roomBannerLabel(
-                "Judul Dewasa", hasUrl = true, isHost = false,
-                metaAdult = true, adultMode = false,
-            ),
-        )
+        assertEquals(null, label("Judul Dewasa", metaAdult = true))
         assertEquals(
             "▶ Sedang diputar: Judul Dewasa",
-            Logic.roomBannerLabel(
-                "Judul Dewasa", hasUrl = true, isHost = false,
-                metaAdult = true, adultMode = true,
-            ),
+            label("Judul Dewasa", metaAdult = true, adultMode = true)
         )
     }
 

@@ -1205,11 +1205,10 @@ object Logic {
         isHost: Boolean,
         metaAdult: Boolean,
         adultMode: Boolean,
-    ): String? {
-        if (!hasUrl || isHost) return null
-        if (metaAdult && !adultMode) return null
-        val clean = title.trim().ifEmpty { "Film room" }
-        return "▶ Sedang diputar: $clean"
+    ): String? = when {
+        !hasUrl || isHost -> null
+        metaAdult && !adultMode -> null
+        else -> "▶ Sedang diputar: ${title.trim().ifEmpty { "Film room" }}"
     }
 
     /**
