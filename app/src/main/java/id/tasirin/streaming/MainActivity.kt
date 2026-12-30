@@ -3322,8 +3322,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     /** Baris indikator kecil "memuat sumber lain". */
-    private fun sourcesLoadingRow(loadingText: TextView): LinearLayout =
-        LinearLayout(this).apply {
+    private fun sourcesLoadingRow(loadingText: TextView): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, dp(4))
@@ -3461,10 +3460,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             restoreSourceFocus(previousShown, focusedKey, shown)
         }
 
-        fun applyPartial(
-            sources: List<PlaySource>,
+        fun applyPartial(sources: List<PlaySource>,
             captions: List<Caption>,
-            collecting: Boolean) {
+            collecting: Boolean
+        ) {
             postUi {
                 val current = Logic.shouldApplyAsync(
                     instance,
