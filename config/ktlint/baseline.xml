@@ -845,31 +845,31 @@
         <error line="3838" column="50" source="standard:trailing-comma-on-call-site" />
         <error line="3867" column="52" source="standard:trailing-comma-on-call-site" />
         <error line="3868" column="40" source="standard:trailing-comma-on-call-site" />
-        <error line="3940" column="44" source="standard:argument-list-wrapping" />
-        <error line="3940" column="56" source="standard:argument-list-wrapping" />
-        <error line="3940" column="84" source="standard:argument-list-wrapping" />
-        <error line="3940" column="101" source="standard:max-line-length" />
-        <error line="3940" column="102" source="standard:argument-list-wrapping" />
-        <error line="3954" column="47" source="standard:condition-wrapping" />
-        <error line="3960" column="61" source="standard:trailing-comma-on-call-site" />
-        <error line="3968" column="16" source="standard:multiline-if-else" />
-        <error line="4009" column="49" source="standard:argument-list-wrapping" />
-        <error line="4009" column="56" source="standard:trailing-comma-on-call-site" />
-        <error line="4020" column="33" source="standard:argument-list-wrapping" />
-        <error line="4020" column="46" source="standard:argument-list-wrapping" />
-        <error line="4020" column="56" source="standard:trailing-comma-on-call-site" />
-        <error line="4075" column="34" source="standard:argument-list-wrapping" />
-        <error line="4075" column="51" source="standard:argument-list-wrapping" />
-        <error line="4075" column="66" source="standard:argument-list-wrapping" />
-        <error line="4075" column="75" source="standard:trailing-comma-on-call-site" />
-        <error line="4089" column="55" source="standard:trailing-comma-on-call-site" />
-        <error line="4113" column="5" source="standard:class-signature" />
-        <error line="4140" column="23" source="standard:trailing-comma-on-declaration-site" />
-        <error line="4147" column="26" source="standard:argument-list-wrapping" />
-        <error line="4147" column="29" source="standard:argument-list-wrapping" />
-        <error line="4147" column="32" source="standard:argument-list-wrapping" />
-        <error line="4147" column="43" source="standard:argument-list-wrapping" />
-        <error line="4147" column="61" source="standard:trailing-comma-on-call-site" />
+        <error line="3943" column="44" source="standard:argument-list-wrapping" />
+        <error line="3943" column="56" source="standard:argument-list-wrapping" />
+        <error line="3943" column="84" source="standard:argument-list-wrapping" />
+        <error line="3943" column="101" source="standard:max-line-length" />
+        <error line="3943" column="102" source="standard:argument-list-wrapping" />
+        <error line="3957" column="47" source="standard:condition-wrapping" />
+        <error line="3963" column="61" source="standard:trailing-comma-on-call-site" />
+        <error line="3971" column="16" source="standard:multiline-if-else" />
+        <error line="4012" column="49" source="standard:argument-list-wrapping" />
+        <error line="4012" column="56" source="standard:trailing-comma-on-call-site" />
+        <error line="4023" column="33" source="standard:argument-list-wrapping" />
+        <error line="4023" column="46" source="standard:argument-list-wrapping" />
+        <error line="4023" column="56" source="standard:trailing-comma-on-call-site" />
+        <error line="4078" column="34" source="standard:argument-list-wrapping" />
+        <error line="4078" column="51" source="standard:argument-list-wrapping" />
+        <error line="4078" column="66" source="standard:argument-list-wrapping" />
+        <error line="4078" column="75" source="standard:trailing-comma-on-call-site" />
+        <error line="4092" column="55" source="standard:trailing-comma-on-call-site" />
+        <error line="4116" column="5" source="standard:class-signature" />
+        <error line="4143" column="23" source="standard:trailing-comma-on-declaration-site" />
+        <error line="4150" column="26" source="standard:argument-list-wrapping" />
+        <error line="4150" column="29" source="standard:argument-list-wrapping" />
+        <error line="4150" column="32" source="standard:argument-list-wrapping" />
+        <error line="4150" column="43" source="standard:argument-list-wrapping" />
+        <error line="4150" column="61" source="standard:trailing-comma-on-call-site" />
     </file>
     <file name="src/main/java/id/tasirin/streaming/MovieBoxMobile.kt">
         <error line="3" column="1" source="standard:import-ordering" />

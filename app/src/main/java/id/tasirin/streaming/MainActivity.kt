@@ -3880,8 +3880,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
 
     private fun membersLabel(): String {
         val role = if (api.isHost) "Host" else "Penonton"
-        return if (members.isEmpty()) "$role · 1 orang"
-        else "$role · ${members.size} orang: ${members.joinToString(", ")}"
+        return if (members.isEmpty()) {
+            "$role · 1 orang"
+        } else {
+            "$role · ${members.size} orang: ${members.joinToString(", ")}"
+        }
     }
 
     override fun onMembers(members: List<String>, hostId: String) {
