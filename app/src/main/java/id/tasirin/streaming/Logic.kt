@@ -84,6 +84,24 @@ object Logic {
     fun rejoinDelayMs(attempt: Int): Long =
         minOf(1000L shl attempt.coerceIn(0, 4), 15_000L)
 
+    // Peringatan koneksi terputus dikurangi (pemilik
+    // 2026-12-30): reconnect singkat pulih diam-diam tanpa
+    // toast; peringatan hanya bila putus >=12 detik atau
+    // >=3 percobaan gagal, dan hanya sekali per episode putus.
+    const val RECONNECT_WARN_AFTER_MS = 12_000L
+    const val RECONNECT_WARN_ATTEMPTS = 3
+
+    fun shouldWarnDisconnect(
+        disconnectedMs: Long,
+        failedAttempts: Int,
+        alreadyWarned: Boolean = false,
+    ): Boolean = !alreadyWarned &&
+        (disconnectedMs >= RECONNECT_WARN_AFTER_MS ||
+            failedAttempts >= RECONNECT_WARN_ATTEMPTS)
+
+    /** Toast pulih hanya bila peringatan putus sempat tampil. */
+    fun shouldToastReconnected(warned: Boolean): Boolean = warned
+
     /**
      * Sesi room dipulihkan otomatis sesudah proses dibunuh Android
      * (pindah aplikasi): hanya bila pengguna belum keluar manual

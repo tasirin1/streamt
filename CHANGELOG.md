@@ -6,6 +6,12 @@
 
 ### Fixed
 
+- Peringatan koneksi terputus dikurangi: reconnect singkat
+  pulih diam-diam tanpa toast putus/pulih berulang;
+  peringatan hanya tampil sekali bila putus >=12 detik
+  atau >=3 percobaan gagal, dan toast "tersambung lagi"
+  hanya bila peringatan itu sempat tampil.
+
 - WebSocket room memakai ping protokol 20 detik: koneksi
   half-open sesudah jaringan pindah/router membuang sesi
   diam terdeteksi dan menyambung ulang lebih cepat, tidak

@@ -114,6 +114,20 @@ class LogicTest {
         assertEquals(english, Logic.sortSources(listOf(english)).first())
     }
 
+    @Test fun peringatanPutusHanyaSesudahAmbang() {
+        // Reconnect singkat: diam, pulih juga diam.
+        assertFalse(Logic.shouldWarnDisconnect(0, 1))
+        assertFalse(Logic.shouldWarnDisconnect(11_999, 2))
+        assertFalse(Logic.shouldToastReconnected(warned = false))
+        // Putus lama atau gagal beruntun: peringatkan sekali.
+        assertTrue(Logic.shouldWarnDisconnect(12_000, 1))
+        assertTrue(Logic.shouldWarnDisconnect(3_000, 3))
+        assertFalse(
+            Logic.shouldWarnDisconnect(60_000, 9, alreadyWarned = true),
+        )
+        assertTrue(Logic.shouldToastReconnected(warned = true))
+    }
+
     @Test fun perangkatTanpaHevcPilihH264Dulu() {
         val hevc = PlaySource(
             "https://x/a.mpd", "Dub Indonesia", 1080, "hevc", "mpd", "browser",

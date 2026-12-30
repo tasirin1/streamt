@@ -123,6 +123,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var manualLeave = false
     private var everJoined = false
     private var rejoinAttempts = 0
+    // Episode putus saat ini: peringatan hanya sesudah ambang
+    // Logic.shouldWarnDisconnect, sekali, pulih diam-diam.
+    private var disconnectSinceMs = 0L
+    private var disconnectWarned = false
+    private var disconnectWarnRunnable: Runnable? = null
     private var pendingAfterRejoin: (() -> Unit)? = null
     private var rejoinScheduled = false
     private var catalogGeneration = 0
@@ -1083,6 +1088,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         followingRoom = true
         pendingAfterRejoin = null
         pendingHostSync = null
+        clearDisconnectWarning()
         stopHeartbeat()
         // TV bersama: Mode Dewasa tidak diwariskan pengguna berikut.
         adultSaved = false
@@ -2486,6 +2492,30 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
     }
 
+    /** Peringatan putus sekali per episode, sesudah ambang. */
+    private fun maybeWarnDisconnect() {
+        val since = disconnectSinceMs
+        if (since == 0L || api.joined || manualLeave) return
+        val disconnectedMs = System.currentTimeMillis() - since
+        if (Logic.shouldWarnDisconnect(
+                disconnectedMs, rejoinAttempts, disconnectWarned,
+            )
+        ) {
+            disconnectWarned = true
+            toast("Koneksi terputus, masih mencoba menyambung lagi…")
+        }
+    }
+
+    /** Episode putus selesai: timer dibatalkan, keadaan bersih. */
+    private fun clearDisconnectWarning(): Boolean {
+        val warned = disconnectWarned
+        disconnectWarnRunnable?.let { main.removeCallbacks(it) }
+        disconnectWarnRunnable = null
+        disconnectSinceMs = 0L
+        disconnectWarned = false
+        return warned
+    }
+
     private fun scheduleRejoin(immediate: Boolean = false) {
         if (!Logic.shouldAutoRejoin(manualLeave, roomCode.isNotEmpty())) return
         // Satu jadwal saja: onClosed + onResume + 401 bersamaan
@@ -2494,7 +2524,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         rejoinScheduled = true
         val delay = if (immediate) 0L else Logic.rejoinDelayMs(rejoinAttempts)
         rejoinAttempts++
-        toast("Koneksi room putus, menyambung lagi…")
+        // Tanpa toast tiap reconnect singkat: peringatan hanya
+        // bila masih putus sesudah ambang 12 detik (timer ini)
+        // atau 3 percobaan gagal (onError), sekali per episode.
+        if (disconnectSinceMs == 0L) {
+            disconnectSinceMs = System.currentTimeMillis()
+            val warn = Runnable { maybeWarnDisconnect() }
+            disconnectWarnRunnable = warn
+            main.postDelayed(warn, Logic.RECONNECT_WARN_AFTER_MS)
+        }
         main.postDelayed({
             rejoinScheduled = false
             if (api.joinInFlight) {
@@ -4047,6 +4085,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 }
             }
             rejoinAttempts = 0
+            val disconnectWasWarned = clearDisconnectWarning()
             startHeartbeat()
             if (api.isHost) {
                 pendingHostSync?.let { (action, payload) ->
@@ -4075,7 +4114,9 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                         adultMode, currentSection,
                     )
                 }
-                toast("Tersambung lagi ke room $roomCode")
+                if (Logic.shouldToastReconnected(disconnectWasWarned)) {
+                    toast("Tersambung lagi ke room $roomCode")
+                }
                 val pending = pendingAfterRejoin
                 pendingAfterRejoin = null
                 pending?.invoke()
@@ -4348,7 +4389,14 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 statusView?.text = shown
                 retryBtn?.visibility = View.VISIBLE
             }
-            toast(message)
+            // Reconnect singkat tidak di-toast berulang: hanya
+            // gabung awal yang gagal, atau putus yang sudah
+            // melewati ambang peringatan, yang ditampilkan.
+            if (!everJoined) {
+                toast(message)
+            } else {
+                maybeWarnDisconnect()
+            }
             // Percobaan sambung ulang yang gagal sebelum joined
             // dijadwalkan lagi (backoff berlanjut), bukan berhenti
             // permanen sesudah satu toast.
