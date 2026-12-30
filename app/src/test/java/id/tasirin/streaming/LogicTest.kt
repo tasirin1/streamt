@@ -130,6 +130,24 @@ class LogicTest {
         )
     }
 
+    @Test fun mp4PerangkatDisembunyikanBilaAdaDashSama() {
+        // Tukang Ojek Pengkolan S1E1 (pemilik 2026-12-30):
+        // website 7 sumber, aplikasi 2 mp4 yang ditolak 428.
+        val mp4 = PlaySource(
+            "https://x/a.mp4", "Original Audio", 480, "", "mp4", "browser",
+        )
+        val dash = PlaySource(
+            "https://x/b.mpd", "Original Audio", 480, "hevc", "mpd", "browser",
+        )
+        val mp4Sendiri = PlaySource(
+            "https://x/c.mp4", "Original Audio", 360, "", "mp4", "browser",
+        )
+        assertEquals(
+            listOf(dash, mp4Sendiri),
+            Logic.sortSources(listOf(mp4, dash, mp4Sendiri)),
+        )
+    }
+
     @Test fun gabunganJudulSamaSatuKartu() {
         fun item(title: String, provider: String) = CatalogItem(
             "1", title, "movie", "", "2024", "", "", "slug", provider,

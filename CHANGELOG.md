@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Sumber putar paritas website: detector subject-api/get,
+  play-info retry h264, dan H5 cadangan bila tanpa DASH
+  dikumpulkan dari perangkat; header mode normal tidak
+  lagi dikirim (website tidak mengirimnya). Judul yang
+  dulu hanya 2 mp4 resource ditolak CDN 428 kini dapat
+  varian lengkap seperti website. mp4 perangkat
+  disembunyikan bila dub+resolusi sama punya DASH/HLS.
+
 ### Added
 
 - Banner "Sedang diputar: <judul>" di katalog saat room

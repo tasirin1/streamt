@@ -400,13 +400,29 @@ object Logic {
         else -> 2
     }
 
-    fun sortSources(sources: List<PlaySource>): List<PlaySource> =
-        sources.distinctBy { "${it.url}|${it.quality}|${it.label}|${it.signCookie}" }
-            .sortedWith(
-                compareBy<PlaySource> { dubRank(it.label) }
-                    .thenBy { formatRank(it) }
-                    .thenByDescending { it.quality },
-            )
+    fun sortSources(sources: List<PlaySource>): List<PlaySource> {
+        val deduped = sources.distinctBy {
+            "${it.url}|${it.quality}|${it.label}|${it.signCookie}"
+        }
+        // mp4 resource hasil resolve perangkat terikat IP peminta
+        // dan ditolak CDN 428 lewat proksi server (log Koyeb
+        // 2026-12-30): sembunyikan HANYA bila dub+resolusi yang
+        // sama punya varian terbukti jalan (DASH/HLS/server),
+        // sama website. Satu-satunya varian tetap tampil.
+        fun variantKey(s: PlaySource): String =
+            "${normalizeDubLabel(s.label).lowercase()}|${s.quality}"
+        fun isDeviceMp4(s: PlaySource): Boolean =
+            s.origin == "browser" && s.ext.lowercase() == "mp4"
+        val playableKeys = deduped.filter { !isDeviceMp4(it) }
+            .map { variantKey(it) }.toSet()
+        return deduped.filter {
+            !isDeviceMp4(it) || variantKey(it) !in playableKeys
+        }.sortedWith(
+            compareBy<PlaySource> { dubRank(it.label) }
+                .thenBy { formatRank(it) }
+                .thenByDescending { it.quality },
+        )
+    }
 
     fun sortCaptions(captions: List<Caption>): List<Caption> =
         captions.distinctBy { it.url }.sortedBy {

@@ -230,6 +230,11 @@ class Api {
         return sources to captions
     }
 
+    /** Client-token H5 MovieBox dari server, sama website. */
+    fun clientToken(): String = runCatching {
+        get("/api/provider/moviebox/client-token").optString("token")
+    }.getOrDefault("")
+
     /** Daftarkan sumber hasil resolve perangkat ke proksi server room. */
     fun registerSource(source: PlaySource): String {
         val body = JSONObject()
