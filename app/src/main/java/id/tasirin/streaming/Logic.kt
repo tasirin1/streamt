@@ -1133,6 +1133,51 @@ object Logic {
         if (episode.se > 0) "S${episode.se} E${episode.ep}" else "Film"
 
     /**
+     * Episode lanjut dari riwayat (klik Riwayat langsung putar,
+     * pemilik 2026-12-30): episode terakhir yang cocok di
+     * daftar detail; tidak cocok/tidak ada riwayat = episode
+     * pertama; film tanpa daftar episode = Film. Tidak pernah
+     * kosong, klik riwayat tidak berakhir layar kosong.
+     */
+    fun historyEpisode(
+        episodes: List<Episode>,
+        historyEp: Episode?,
+    ): Episode = episodes.firstOrNull {
+        historyEp != null && it.se == historyEp.se && it.ep == historyEp.ep
+    } ?: episodes.firstOrNull() ?: Episode(0, 0, "Film")
+
+    /**
+     * Klik Riwayat langsung putar: provider lain hanya
+     * dikumpulkan bila sumber sendiri kosong atau belum Dub
+     * Indonesia (Dub di provider lain harus menang urutan
+     * Dub -> Sub -> Original -> lain). Sudah Dub Indonesia =
+     * langsung putar tanpa menunggu pencarian provider lain.
+     * Provider dewasa tidak punya dub: sumber sendiri cukup,
+     * kosong baru cari provider lain.
+     */
+    fun shouldCollectOtherProviders(
+        sources: List<PlaySource>,
+        adultProvider: Boolean,
+    ): Boolean = sources.isEmpty() ||
+        (!adultProvider && sources.minOf { dubRank(it.label) } > 0)
+
+    // Sumber otomatis dari riwayat dicoba berurutan maksimal
+    // 4 URL berbeda; sesudah itu pilihan manual cadangan,
+    // bukan berputar mencoba puluhan sumber gagal.
+    const val MAX_AUTO_SOURCE_ATTEMPTS = 4
+
+    fun autoSourceAttemptLimit(sources: List<PlaySource>): Int =
+        minOf(sources.map { it.url }.distinct().size, MAX_AUTO_SOURCE_ATTEMPTS)
+
+    /** Masih boleh lompat ke sumber otomatis berikut? */
+    fun shouldTryNextAutoSource(
+        attempts: Int,
+        sources: List<PlaySource>,
+        nextIndex: Int,
+    ): Boolean = nextIndex >= 0 &&
+        attempts < autoSourceAttemptLimit(sources)
+
+    /**
      * Aksi header katalog: hanya cari. Gear kanan atas dihapus
      * atas perintah pemilik (terbaca matahari); Pengaturan cukup
      * lewat Anda di bar bawah, termasuk D-pad TV.

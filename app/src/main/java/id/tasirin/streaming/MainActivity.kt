@@ -95,9 +95,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private fun postUiDelayed(runnable: Runnable, delayMs: Long) {
         if (!Logic.shouldRunAsync(destroyed)) return
-        main.postDelayed(
-            { if (!destroyed) runnable.run() }, delayMs,
-        )
+        main.postDelayed({ if (!destroyed) runnable.run() }, delayMs)
     }
 
     private fun runIo(task: () -> Unit) {
@@ -251,6 +249,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var nowSources: List<PlaySource> = emptyList()
     private var nowSourceIndex = 0
     private var playerErrorFallbacks = 0
+
+    // Rantai putar otomatis dari Riwayat: sumber teratas dicoba
+    // berurutan (register/player gagal -> sumber berikut),
+    // habis jatah -> detail pilihan manual. Dibersihkan saat
+    // player READY, pindah layar katalog/riwayat/detail, film
+    // host masuk, atau keluar room.
+    private var autoPlayDetail: Api.Detail? = null
+    private var autoPlayEpisode: Episode? = null
+    private var autoPlayCaptions: List<Caption> = emptyList()
+    private var autoPlayAttempts = 0
     private var nowResumeKey = ""
     private var pendingResumeKey = ""
     private var currentStreamUrl = ""
@@ -1222,6 +1230,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         nowEpisode = null
         nowSources = emptyList()
         nowSourceIndex = 0
+        clearAutoPlayChain()
         currentCaptions = emptyList()
         captionIndex = -1
         currentStreamUrl = ""
@@ -1425,6 +1434,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun showHistory() {
         ++screenInstance
         screenKind = "history"
+        clearAutoPlayChain()
         applyOrientation("catalog")
         val rootCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1434,6 +1444,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             setPadding(dp(16), dp(16), dp(16), dp(24))
         }
         col.addView(text("Riwayat", 24f, bold = true))
+        // Status persiapan putar tampil di layar ini juga:
+        // klik riwayat langsung putar, layar tidak kosong
+        // selagi detail/sumber dimuat.
+        val status = text("", 14f, Color.rgb(154, 163, 178)).apply {
+            setPadding(0, dp(8), 0, 0)
+        }
+        statusView = status
+        col.addView(status)
         val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
         val allItems = Logic.decodeHistory(prefs.getString("history", "") ?: "")
         val items = Logic.historyForMode(allItems, adultMode)
@@ -1452,10 +1470,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         if (item.year.isNotEmpty()) " · ${item.year}" else "",
                 )
                 btn.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                btn.setOnClickListener {
-                    if (Logic.isAdultProvider(item.provider)) directPlay(item)
-                    else openDetail(item)
-                }
+                // Pemilik 2026-12-30: klik Riwayat langsung
+                // putar lanjut episode+posisi terakhir, sumber
+                // otomatis; bukan detail memilih manual.
+                btn.setOnClickListener { playFromHistory(item) }
                 if (firstFocus == null) firstFocus = btn
                 col.addView(
                     btn,
@@ -1739,6 +1757,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun showCatalog(restore: Boolean = false) {
         val instance = ++screenInstance
         screenKind = "catalog"
+        clearAutoPlayChain()
         applyOrientation("catalog")
         if (roomCode.isNotEmpty()) saveSession("catalog")
         // Kategori mengikuti mode: pilihan tersimpan per mode,
@@ -2517,6 +2536,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             toast("Judul ini hanya tampil di Mode Dewasa.")
             return
         }
+        clearAutoPlayChain()
         setStatus("Menyiapkan putar…")
         val instance = screenInstance
         val generation = ++playGeneration
@@ -2562,6 +2582,142 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 if (Logic.shouldApplyAsync(instance, screenInstance, generation, playGeneration)) {
                     toast(Logic.friendlyError(e))
                     setStatus(Logic.friendlyError(e))
+                }
+            }
+        }
+    }
+
+    private fun clearAutoPlayChain() {
+        autoPlayDetail = null
+        autoPlayEpisode = null
+        autoPlayCaptions = emptyList()
+        autoPlayAttempts = 0
+    }
+
+    /** Rantai otomatis masih untuk detail+episode yang diputar? */
+    private fun autoPlayMatches(
+        detail: Api.Detail,
+        ep: Episode,
+    ): Boolean = autoPlayDetail === detail &&
+        autoPlayEpisode?.se == ep.se && autoPlayEpisode?.ep == ep.ep
+
+    /**
+     * Cadangan terakhir putar otomatis riwayat: detail dengan
+     * episode riwayat terpilih + daftar sumber manual (tombol
+     * coba lagi bila kosong), bukan layar kosong/crash.
+     * Pilihan manual berikutnya disiarkan sync seperti biasa
+     * bila host (playSource).
+     */
+    private fun autoPlayManualFallback(detail: Api.Detail) {
+        clearAutoPlayChain()
+        if (Logic.isAdultItem(detail.item) && !adultMode) {
+            toast("Judul ini hanya tampil di Mode Dewasa.")
+            showHistory()
+            return
+        }
+        toast("Sumber otomatis gagal. Pilih sumber manual.")
+        exitFullscreen()
+        if (player != null) releasePlayer()
+        showDetail(detail)
+    }
+
+    /**
+     * Klik Riwayat langsung putar (pemilik 2026-12-30):
+     * lanjut episode terakhir riwayat + posisi resume
+     * tersimpan (playSource), sumber otomatis urutan Dub
+     * Indonesia -> Sub Indonesia -> Original -> bahasa lain
+     * (sortSources; provider lain dikumpulkan bila sumber
+     * sendiri kosong/belum Dub Indonesia). Gagal register/
+     * player otomatis sumber berikut (rantai autoPlay*),
+     * habis jatah -> pilihan manual cadangan. Sync host
+     * tetap lewat playSource.
+     */
+    private fun playFromHistory(item: CatalogItem) {
+        if (Logic.isAdultItem(item) && !adultMode) {
+            toast("Judul ini hanya tampil di Mode Dewasa.")
+            return
+        }
+        clearAutoPlayChain()
+        setStatus("Menyiapkan putar…")
+        val instance = screenInstance
+        val generation = ++playGeneration
+        runIo {
+            try {
+                val detail = api.detail(
+                    item.provider, item.detailPath,
+                    knownAdult = Logic.isAdultItem(item),
+                )
+                val historyEpisodes = Logic.decodeHistoryEpisodes(
+                    getSharedPreferences("tasirin", MODE_PRIVATE)
+                        .getString("history", "") ?: "",
+                )
+                val ep = Logic.historyEpisode(
+                    detail.episodes,
+                    historyEpisodes[Logic.historyKey(item)]
+                        ?: historyEpisodes[Logic.historyKey(detail.item)],
+                )
+                val own = fetchSourcesFor(detail, ep)
+                val resolved = if (Logic.shouldCollectOtherProviders(
+                        own.first,
+                        Logic.isAdultProvider(detail.item.provider),
+                    )
+                ) {
+                    val other = fetchOtherProviderSources(detail, ep)
+                    Logic.sortSources(
+                        own.first + other.first, hevcSupported,
+                    ) to Logic.sortCaptions(own.second + other.second)
+                } else {
+                    own
+                }
+                postUi {
+                    if (!Logic.shouldApplyAsync(
+                            instance, screenInstance,
+                            generation, playGeneration,
+                        )
+                    ) {
+                        return@postUi
+                    }
+                    if (Logic.isAdultItem(detail.item) && !adultMode) {
+                        toast("Judul ini hanya tampil di Mode Dewasa.")
+                        setStatus("Judul ini hanya tampil di Mode Dewasa.")
+                        return@postUi
+                    }
+                    val first = resolved.first.firstOrNull()
+                    if (first == null) {
+                        // Kosong bukan jalan buntu: detail manual
+                        // memuat ulang sumber + tombol coba lagi.
+                        autoPlayManualFallback(detail)
+                    } else {
+                        autoPlayDetail = detail
+                        autoPlayEpisode = ep
+                        autoPlayCaptions = resolved.second
+                        autoPlayAttempts = 1
+                        playerErrorFallbacks = 0
+                        playSource(
+                            detail, ep, first,
+                            resolved.second, resolved.first,
+                        )
+                    }
+                }
+            } catch (e: Api.RoomGateException) {
+                pendingRejoinGuarded(instance, generation, playGeneration) {
+                    if (instance == screenInstance) {
+                        playFromHistory(item)
+                    }
+                }
+            } catch (e: Exception) {
+                if (Logic.shouldApplyAsync(
+                        instance, screenInstance,
+                        generation, playGeneration,
+                    )
+                ) {
+                    // Tetap di Riwayat (tidak kosong): klik lagi
+                    // mengulang, judul lain tetap terjangkau.
+                    toast(Logic.friendlyError(e))
+                    setStatus(
+                        Logic.friendlyError(e) +
+                            " Klik judul untuk coba lagi.",
+                    )
                 }
             }
         }
@@ -2657,6 +2813,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun showDetail(detail: Api.Detail) {
         ++screenInstance
         screenKind = "detail"
+        clearAutoPlayChain()
         applyOrientation("detail")
         val item = detail.item
         saveSession("detail")
@@ -2909,7 +3066,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     } ?: if (ep.se == 0 && ep.ep == 0) {
                         other.episodes.firstOrNull() ?: ep
                     } else {
-return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
+                        return@runCatching emptyList<PlaySource>() to
+                            emptyList<Caption>()
                     }
                     fetchSourcesFor(other, otherEp)
                 }.getOrDefault(emptyList<PlaySource>() to emptyList())
@@ -3022,6 +3180,9 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 val btn = button(labels[index])
                 btn.gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 btn.setOnClickListener {
+                    // Pilihan manual: rantai otomatis riwayat
+                    // tidak ikut campur fallback berikutnya.
+                    clearAutoPlayChain()
                     playerErrorFallbacks = 0
                     playSource(detail, ep, source, captions, shown)
                 }
@@ -3267,8 +3428,44 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 }
             } catch (e: Exception) {
                 pendingEndedNext = false
-                if (Logic.shouldApplyAsync(instance, screenInstance, generation, playGeneration)) {
-                    toast(Logic.friendlyError(e))
+                postUi {
+                    if (!Logic.shouldApplyAsync(
+                            instance, screenInstance,
+                            generation, playGeneration,
+                        )
+                    ) {
+                        return@postUi
+                    }
+                    // Putar otomatis riwayat: register sumber
+                    // gagal bukan jalan buntu, coba sumber
+                    // berikut; habis jatah -> manual cadangan.
+                    // Posisi diteruskan apa adanya; null berarti
+                    // resume tersimpan dibaca ulang playSource.
+                    if (autoPlayMatches(detail, ep)) {
+                        val nextIndex = Logic.nextFallbackIndex(
+                            sources, nowSourceIndex,
+                        )
+                        val next = sources.getOrNull(nextIndex)
+                        if (next != null && Logic.shouldTryNextAutoSource(
+                                autoPlayAttempts, sources, nextIndex,
+                            )
+                        ) {
+                            autoPlayAttempts++
+                            toast(
+                                "Sumber gagal, mencoba sumber berikutnya…",
+                            )
+                            playSource(
+                                detail, ep, next,
+                                autoPlayCaptions, sources,
+                                startPositionSec = startPositionSec,
+                                startPlaying = startPlaying,
+                            )
+                        } else {
+                            autoPlayManualFallback(detail)
+                        }
+                    } else {
+                        toast(Logic.friendlyError(e))
+                    }
                 }
             }
         }
@@ -3782,6 +3979,10 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     }
                 }
                 if (playbackState == Player.STATE_READY) {
+                    // Putar otomatis riwayat berhasil: rantai
+                    // selesai, error tengah film kembali jalur
+                    // fallback biasa (maks 2 sumber berikut).
+                    clearAutoPlayChain()
                     maybePreloadNext()
                 }
                 if (playbackState == Player.STATE_ENDED) {
@@ -3805,7 +4006,31 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     nowSources, nowSourceIndex, decoderError,
                 )
                 val next = nowSources.getOrNull(nextIndex)
-                if (detail != null && ep != null && next != null &&
+                if (detail != null && ep != null &&
+                    autoPlayMatches(detail, ep)
+                ) {
+                    // Putar otomatis riwayat gagal sebelum READY:
+                    // sumber berikut berurutan sampai jatah habis,
+                    // lalu pilihan manual cadangan. Posisi 0
+                    // (error sebelum jalan) tidak menimpa resume
+                    // tersimpan: null = baca ulang di playSource.
+                    if (next != null && Logic.shouldTryNextAutoSource(
+                            autoPlayAttempts, nowSources, nextIndex,
+                        )
+                    ) {
+                        autoPlayAttempts++
+                        toast("Sumber gagal, mencoba sumber berikutnya…")
+                        val posSec = exo.currentPosition / 1000.0
+                        playSource(
+                            detail, ep, next,
+                            autoPlayCaptions, nowSources,
+                            startPositionSec = if (posSec > 0) posSec else null,
+                            startPlaying = exo.playWhenReady,
+                        )
+                    } else {
+                        autoPlayManualFallback(detail)
+                    }
+                } else if (detail != null && ep != null && next != null &&
                     playerErrorFallbacks < 2
                 ) {
                     playerErrorFallbacks++
@@ -4829,6 +5054,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 nowEpisode = null
                 nowSources = emptyList()
                 nowSourceIndex = 0
+                clearAutoPlayChain()
             }
             applyingRemote = true
             pendingResumeKey = ""

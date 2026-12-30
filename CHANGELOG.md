@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.1.23] - 2026-12-30
+
+### Changed
+
+- Klik item Riwayat langsung putar (saran pemilik
+  2026-12-30), bukan ke detail memilih sumber manual:
+  lanjut episode terakhir riwayat + posisi resume
+  tersimpan, sumber otomatis urutan Dub Indonesia, Sub
+  Indonesia, Original, bahasa lain (provider lain
+  dikumpulkan bila sumber sendiri kosong/belum Dub
+  Indonesia). Sumber gagal register/player otomatis
+  dicoba sumber berikutnya (maks 4 URL berbeda), habis
+  jatah jatuh ke detail pilihan manual cadangan; detail
+  gagal tetap di Riwayat dengan status coba lagi, tidak
+  layar kosong. Sync host tetap lewat jalur putar biasa.
+
 ## [0.1.22] - 2026-12-30
 
 ### Fixed
