@@ -31,6 +31,8 @@
     <ID>LongMethod:MainActivity.kt$MainActivity$fun loadMore(retryPage: Int? = null)</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$override fun onJoined(json: JSONObject)</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun applyRemoteState(state: JSONObject)</ID>
+    <ID>LongMethod:LogicTest.kt$LogicTest$fun riwayatLangsungPutarEpisodeTerakhir()</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$private fun playFromHistory(item: CatalogItem)</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun playSource( detail: Api.Detail, ep: Episode, source: PlaySource, captions: List&lt;Caption&gt;, sources: List&lt;PlaySource&gt; = listOf(source), startPositionSec: Double? = null, startPlaying: Boolean = true, )</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun showCatalog(restore: Boolean = false)</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun showDetail(detail: Api.Detail)</ID>
