@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.1.15] - 2026-12-30
+
+### Fixed
+
+- Kode room dinormalisasi persis server/website (huruf
+  besar, maks 12, hanya A-Z0-9-); dulu aplikasi
+  mempertahankan ketikan apa adanya termasuk '_' sehingga
+  kode tampil bisa beda dari room server sebenarnya dan
+  dua perangkat merasa sekode tapi sendirian. Kode tampil
+  kini diadopsi dari pesan joined server, daftar anggota
+  header + Pengaturan diperbarui live saat join/leave/
+  reconnect.
+
 ## [0.1.14] - 2026-12-30
 
 ### Added

@@ -960,8 +960,17 @@ class LogicTest {
         assertEquals(false, Logic.wakeController("player", false, false, "back"))
     }
 
-    @Test fun kodeRoomApaAdanya() {
-        assertEquals("abc-123", Logic.normalizeRoomCode("  abc-123 "))
-        assertEquals("ABC123", Logic.normalizeRoomCode("ABC123"))
+    @Test fun kodeRoomDinormalisasiPersisServer() {
+        // Huruf kecil/besar dan spasi tepi = room yang sama.
+        assertEquals("WEGEFG3", Logic.normalizeRoomCode("  wegefg3 "))
+        assertEquals("WEGEFG3", Logic.normalizeRoomCode("WEGEFG3"))
+        assertEquals("ABC-123", Logic.normalizeRoomCode("abc-123"))
+        // Karakter yang dibuang server tidak tampil seolah
+        // bagian kode: '_' dan tanda lain hilang, potong 12.
+        assertEquals("ABCDEF", Logic.normalizeRoomCode("abc_def"))
+        assertEquals("ABCDEFGHIJKL", Logic.normalizeRoomCode("abcdefghijklmnop"))
+        assertEquals(true, Logic.validRoomCode("WEGEFG3"))
+        assertEquals(false, Logic.validRoomCode("abc_def"))
+        assertEquals(false, Logic.validRoomCode("ABCDEFGHIJKLM"))
     }
 }

@@ -113,6 +113,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var sourcesGeneration = 0
     private var detailGeneration = 0
     private var membersView: TextView? = null
+    private var settingsMembersView: TextView? = null
     private var anchorRunnable: Runnable? = null
     private var autoNextRunnable: Runnable? = null
     private var autoNextBox: View? = null
@@ -197,7 +198,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         danmakuOn = prefs.getString("danmaku", "on") != "off"
         navPref = Logic.sanitizeNavPref(prefs.getString("navMode", "auto"))
         adultSaved = prefs.getBoolean("adultSaved", false)
-        roomCode = prefs.getString("room", "") ?: ""
+        roomCode = Logic.normalizeRoomCode(prefs.getString("room", "") ?: "")
         if (Logic.shouldRestoreSession(
                 prefs.getBoolean("inRoom", false), myName, roomCode,
             )
@@ -587,7 +588,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             roomCode = Logic.normalizeRoomCode(roomInput.text.toString())
             if (myName.isEmpty() || !Logic.validRoomCode(roomCode)) {
                 status.text =
-                    "Nama wajib diisi, kode room 4-32 huruf/angka/-/_."
+                    "Nama wajib diisi, kode room 4-12 huruf/angka/-."
                 return
             }
             manualLeave = false
@@ -1378,21 +1379,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             setPadding(dp(16), dp(16), dp(16), dp(24))
         }
         col.addView(text("Pengaturan", 24f, bold = true))
-        fun row(label: String, value: String) {
+        fun row(label: String, value: String): TextView {
             col.addView(
                 text(label, 13f, Color.rgb(154, 163, 178))
                     .apply { setPadding(0, dp(16), 0, dp(2)) },
             )
-            col.addView(text(value, 16f))
+            val view = text(value, 16f)
+            col.addView(view)
+            return view
         }
         row("Nama", myName.ifEmpty { "-" })
         row("Kode room", roomCode.ifEmpty { "-" })
-        val role = if (api.isHost) "Host" else "Penonton"
-        row(
-            "Anggota room",
-            if (members.isEmpty()) "$role · 1 orang"
-            else "$role · ${members.size} orang: ${members.joinToString(", ")}",
-        )
+        settingsMembersView = row("Anggota room", membersLabel())
         val invite = "${Api.BASE}/?room=" +
             java.net.URLEncoder.encode(roomCode, "UTF-8")
         val copyBtn = button("Salin undangan")
@@ -3744,9 +3742,20 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             // Callback antre sesudah keluar manual tidak
             // menghidupkan lagi sesi/room.
             if (manualLeave) return@post
+            // Kode yang tampil wajib kode room server yang
+            // sebenarnya dimasuki (pesan joined), bukan hanya
+            // ketikan lokal yang bisa beda normalisasi.
+            val serverRoom = Logic.normalizeRoomCode(json.optString("room"))
+            if (serverRoom.isNotEmpty() && serverRoom != roomCode) {
+                roomCode = serverRoom
+                getSharedPreferences("tasirin", MODE_PRIVATE).edit()
+                    .putString("room", roomCode).apply()
+            }
             val arr = json.optJSONArray("members")
             members = if (arr == null) emptyList()
             else (0 until arr.length()).map { arr.optString(it) }
+            membersView?.text = "Room $roomCode · ${members.size} orang"
+            settingsMembersView?.text = membersLabel()
             chatLines.clear()
             val chat = json.optJSONArray("chat")
             if (chat != null) {
@@ -3869,11 +3878,18 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         }
     }
 
+    private fun membersLabel(): String {
+        val role = if (api.isHost) "Host" else "Penonton"
+        return if (members.isEmpty()) "$role · 1 orang"
+        else "$role · ${members.size} orang: ${members.joinToString(", ")}"
+    }
+
     override fun onMembers(members: List<String>, hostId: String) {
         this.members = members
         main.post {
             if (manualLeave) return@post
             membersView?.text = "Room $roomCode · ${members.size} orang"
+            settingsMembersView?.text = membersLabel()
         }
     }
 

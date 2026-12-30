@@ -990,16 +990,23 @@ object Logic {
         takeCodePoints(text.replace(whitespaceRegex, " ").trim(), SEARCH_QUERY_MAX)
 
     /**
-     * Kode room dipakai apa adanya (huruf besar/kecil persis
-     * undangan web): dulu di-uppercase sehingga kode undangan
-     * huruf kecil dari web masuk room berbeda.
+     * Kode room dinormalisasi persis server/website
+     * (cleanRoomCode): trim, potong 12, huruf besar, buang
+     * selain A-Z0-9-. Dulu aplikasi mempertahankan apa adanya
+     * (termasuk '_' dan >12 karakter) sehingga kode yang
+     * tampil di layar bisa berbeda dari room server yang
+     * sebenarnya dimasuki, dan dua perangkat yang merasa
+     * sekode terlihat sendirian masing-masing.
      */
-    fun normalizeRoomCode(code: String): String = code.trim()
+    fun normalizeRoomCode(code: String): String =
+        code.trim().take(12).uppercase().filter {
+            it in 'A'..'Z' || it in '0'..'9' || it == '-'
+        }
 
     /** Kode room aman untuk tautan undangan + server. */
     fun validRoomCode(code: String): Boolean =
-        code.length in 4..32 && code.all {
-            it.isLetterOrDigit() || it == '-' || it == '_'
+        code.length in 4..12 && code.all {
+            it in 'A'..'Z' || it in '0'..'9' || it == '-'
         }
 
     /** Hasil muat lama tidak boleh menimpa muat yang lebih baru. */
