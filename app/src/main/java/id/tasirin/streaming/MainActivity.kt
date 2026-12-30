@@ -3707,8 +3707,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                                         .put("captionLang", caption?.lang ?: "")
                                         .put("captionExt", caption?.ext ?: "")
                                         .put("adult", Logic.isAdultItem(detail.item))
-                                        .put("provider", source.provider),
-                                ),
+                                        .put("provider", source.provider)
+                                )
                         )
                     }
                 }
