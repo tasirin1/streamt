@@ -1175,8 +1175,9 @@ object Logic {
 
     /**
      * Penonton yang keluar player manual tidak diseret balik
-     * oleh anchor host tiap 5 detik; film BARU dari host (url)
-     * dan stop tetap diikuti supaya room tetap bersama.
+     * oleh anchor/film baru host; banner gabung nonton di
+     * katalog menawarkan masuk lagi, stop tetap diikuti
+     * supaya banner hilang saat host berhenti.
      */
     /**
      * Keadaan putar yang disiarkan host = niat putar
@@ -1188,7 +1189,28 @@ object Logic {
     fun syncPlaying(playWhenReady: Boolean): Boolean = playWhenReady
 
     fun shouldApplySync(action: String, followingRoom: Boolean): Boolean =
-        followingRoom || action == "url" || action == "stop"
+        followingRoom || action == "stop"
+
+    /**
+     * Label banner gabung nonton di katalog, atau null bila
+     * banner sembunyi: tidak ada film room, pengguna host
+     * sendiri, atau film dewasa saat Mode Dewasa mati (judul
+     * dewasa tidak bocor ke katalog biasa). Penonton yang
+     * keluar player ke katalog tetap melihat jalan masuk
+     * lagi selama host masih memutar.
+     */
+    fun roomBannerLabel(
+        title: String,
+        hasUrl: Boolean,
+        isHost: Boolean,
+        metaAdult: Boolean,
+        adultMode: Boolean,
+    ): String? {
+        if (!hasUrl || isHost) return null
+        if (metaAdult && !adultMode) return null
+        val clean = title.trim().ifEmpty { "Film room" }
+        return "▶ Sedang diputar: $clean — Gabung nonton"
+    }
 
     /**
      * State server sesudah rejoin tidak diterapkan ke host yang

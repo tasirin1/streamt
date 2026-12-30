@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- Banner "Sedang diputar: <judul> — Gabung nonton" di
+  katalog saat room sedang memutar: penonton yang keluar
+  player ke katalog (atau gabung room yang sudah memutar)
+  bisa masuk lagi ke film host di posisi sync dengan satu
+  ketukan, tanpa diseret otomatis oleh anchor/film baru
+  host. Banner hilang saat host stop, tidak tampil untuk
+  host sendiri, dan judul dewasa tidak bocor saat Mode
+  Dewasa mati.
+
 ### Changed
 
 - Dependabot: AppCompat 1.6.1 ke 1.7.1 diterapkan

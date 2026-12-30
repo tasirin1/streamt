@@ -525,13 +525,16 @@ class LogicTest {
     }
 
     @Test fun penontonKeluarPlayerTidakDiseretAnchor() {
-        // Anchor/play/pause/seek tidak menarik penonton yang
-        // keluar manual; film baru + stop tetap diikuti.
+        // Anchor/play/pause/seek/film baru tidak menarik
+        // penonton yang keluar manual ke katalog; banner
+        // gabung nonton yang menawarkan masuk lagi. Stop
+        // tetap diikuti supaya banner hilang.
         assertFalse(Logic.shouldApplySync("anchor", followingRoom = false))
         assertFalse(Logic.shouldApplySync("pause", followingRoom = false))
-        assertTrue(Logic.shouldApplySync("url", followingRoom = false))
+        assertFalse(Logic.shouldApplySync("url", followingRoom = false))
         assertTrue(Logic.shouldApplySync("stop", followingRoom = false))
         assertTrue(Logic.shouldApplySync("anchor", followingRoom = true))
+        assertTrue(Logic.shouldApplySync("url", followingRoom = true))
         // Host rejoin film jalan: state basi tidak diterapkan.
         assertFalse(Logic.shouldApplyRejoinState(isHost = true, hasPlayer = true))
         assertTrue(Logic.shouldApplyRejoinState(isHost = false, hasPlayer = true))
@@ -541,6 +544,58 @@ class LogicTest {
         assertFalse(Logic.shouldScheduleRejoinOnError(false, false, false))
         assertFalse(Logic.shouldScheduleRejoinOnError(true, true, false))
         assertFalse(Logic.shouldScheduleRejoinOnError(true, false, true))
+    }
+
+    @Test fun bannerGabungNontonKatalog() {
+        // Penonton di katalog sesudah keluar player: banner
+        // tampil selama host masih memutar.
+        assertEquals(
+            "▶ Sedang diputar: Stranger Things — Gabung nonton",
+            Logic.roomBannerLabel(
+                "Stranger Things", hasUrl = true, isHost = false,
+                metaAdult = false, adultMode = false,
+            ),
+        )
+        // Judul kosong tetap ada jalan masuk.
+        assertEquals(
+            "▶ Sedang diputar: Film room — Gabung nonton",
+            Logic.roomBannerLabel(
+                "  ", hasUrl = true, isHost = false,
+                metaAdult = false, adultMode = false,
+            ),
+        )
+        // Host stop / tidak ada film: banner hilang.
+        assertEquals(
+            null,
+            Logic.roomBannerLabel(
+                "Stranger Things", hasUrl = false, isHost = false,
+                metaAdult = false, adultMode = false,
+            ),
+        )
+        // Host sendiri tidak ditawari gabung filmnya.
+        assertEquals(
+            null,
+            Logic.roomBannerLabel(
+                "Stranger Things", hasUrl = true, isHost = true,
+                metaAdult = false, adultMode = false,
+            ),
+        )
+        // Judul dewasa tidak bocor saat Mode Dewasa mati,
+        // tampil saat mode dewasa aktif.
+        assertEquals(
+            null,
+            Logic.roomBannerLabel(
+                "Judul Dewasa", hasUrl = true, isHost = false,
+                metaAdult = true, adultMode = false,
+            ),
+        )
+        assertEquals(
+            "▶ Sedang diputar: Judul Dewasa — Gabung nonton",
+            Logic.roomBannerLabel(
+                "Judul Dewasa", hasUrl = true, isHost = false,
+                metaAdult = true, adultMode = true,
+            ),
+        )
     }
 
     @Test fun driftSyncPakaiOffsetJamServer() {

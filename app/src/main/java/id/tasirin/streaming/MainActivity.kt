@@ -156,9 +156,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var captionPrefLang = ""
     private var activeDialog: android.app.Dialog? = null
     private var applyingRemote = false
-    // Penonton keluar player manual: anchor host tidak menyeret
-    // balik; film baru host (url) mengikutkan lagi.
+    // Penonton keluar player manual: anchor/film baru host
+    // tidak menyeret balik; banner gabung nonton di katalog
+    // menawarkan masuk lagi selama host masih memutar.
     private var followingRoom = true
+    // State film room terakhir dari sync/joined (anchor segar
+    // tiap 5 detik), buat banner + gabung di posisi sync.
+    private var roomPlayingState: JSONObject? = null
+    private var roomBannerBtn: Button? = null
     private var playGeneration = 0
     private var appInBackground = false
     private var resumeClampPending = false
@@ -593,6 +598,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
             manualLeave = false
             followingRoom = true
+            roomPlayingState = null
             pendingAfterRejoin = null
             prefs.edit().putString("name", myName).putString("room", roomCode).apply()
             status.text = "Menghubungkan…"
@@ -1086,6 +1092,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         currentCaptions = emptyList()
         captionIndex = -1
         currentStreamUrl = ""
+        roomPlayingState = null
+        roomBannerBtn = null
         nowAdult = false
         nowTitle = ""
         nowDetailText = ""
@@ -1658,6 +1666,35 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         membersView = membersText
         header.addView(membersText)
         col.addView(header)
+
+        // Banner gabung nonton: penonton yang keluar player
+        // ke katalog (atau baru gabung room yang sudah
+        // memutar) punya jalan jelas masuk lagi ke film host
+        // di posisi sync, tanpa diseret otomatis.
+        val bannerBtn = button("", accent = true).apply {
+            visibility = View.GONE
+            gravity = Gravity.CENTER
+            maxLines = 2
+            setOnClickListener {
+                val state = roomPlayingState ?: return@setOnClickListener
+                followingRoom = true
+                applyRemoteState(state)
+            }
+        }
+        roomBannerBtn = bannerBtn
+        col.addView(
+            bannerBtn,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                marginStart = dp(16)
+                marginEnd = dp(16)
+                topMargin = dp(6)
+                bottomMargin = dp(2)
+            },
+        )
+        refreshRoomBanner()
 
         // Katalog tanpa kolom cari permanen ala website: ikon
         // cari / bar bawah Cari membuka layar pencarian penuh.
@@ -3775,6 +3812,15 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             }
             saveSession(screenKind)
             val state = json.optJSONObject("state")
+            // Gabung/reconnect ke room yang sudah memutar:
+            // state dicatat buat banner gabung nonton di
+            // katalog (reconnect tidak menyeret dari katalog).
+            if (state != null && state.optString("url").isNotEmpty()) {
+                recordRoomState(state)
+            } else {
+                roomPlayingState = null
+                refreshRoomBanner()
+            }
             if (everJoined && screenKind != "join") {
                 // Error lama dibersihkan: jangan tampilkan banner
                 // gagal bersamaan toast/katalog yang sudah jalan.
@@ -3893,15 +3939,54 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             if (manualLeave) return@post
             membersView?.text = "Room $roomCode · ${members.size} orang"
             settingsMembersView?.text = membersLabel()
+            // Promosi host: banner gabung film sendiri hilang.
+            refreshRoomBanner()
+        }
+    }
+
+    /** Catat state film room buat banner gabung nonton. */
+    private fun recordRoomState(state: JSONObject?) {
+        if (state != null && state.optString("url").isNotEmpty()) {
+            // Salinan: state asal bisa dimutasi pemanggil.
+            roomPlayingState = JSONObject(state.toString())
+        }
+        refreshRoomBanner()
+    }
+
+    private fun refreshRoomBanner() {
+        val btn = roomBannerBtn ?: return
+        val state = roomPlayingState
+        val label = Logic.roomBannerLabel(
+            title = state?.optString("title").orEmpty(),
+            hasUrl = state?.optString("url")?.isNotEmpty() == true,
+            isHost = api.isHost,
+            metaAdult = state?.optJSONObject("meta")
+                ?.optBoolean("adult") == true,
+            adultMode = adultMode,
+        )
+        if (label == null) {
+            btn.visibility = View.GONE
+        } else {
+            btn.text = label
+            btn.visibility = View.VISIBLE
         }
     }
 
     override fun onSync(action: String, state: JSONObject, hostId: String) {
         main.post {
             if (manualLeave) return@post
+            // State dicatat selalu (termasuk anchor saat
+            // penonton jelajah katalog) supaya banner judulnya
+            // mutakhir dan gabung masuk di posisi sync host;
+            // stop mengosongkannya, banner hilang.
+            if (action == "stop") {
+                roomPlayingState = null
+                refreshRoomBanner()
+            } else {
+                recordRoomState(state)
+            }
             if (api.isHost) return@post
             if (!Logic.shouldApplySync(action, followingRoom)) return@post
-            if (action == "url") followingRoom = true
             when (action) {
                 "stop" -> {
                     followingRoom = true
