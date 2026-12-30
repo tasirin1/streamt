@@ -89,25 +89,28 @@ object Logic {
     private const val BUILD_DIGITS = 19
     private const val DECIMAL_BASE = 10
     private const val GAID_LAST_CUT = 20
+    private const val GAID_VERSION_MASK = 0x0F
+    private const val GAID_VERSION_BITS = 0x40
+    private const val GAID_VARIANT_MASK = 0x3F
+    private const val GAID_VARIANT_BITS = 0x80
 
     private val gaidRegex = Regex(
-        "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
     )
     private val clientBuildRegex = Regex("^[1-9][0-9]{18}\\.[0-9a-f]{32}$")
 
     fun isValidGaid(value: String): Boolean = gaidRegex.matches(value)
 
-    fun isValidClientBuild(value: String): Boolean =
-        clientBuildRegex.matches(value)
+    fun isValidClientBuild(value: String): Boolean = clientBuildRegex.matches(value)
 
     /** UUID versi 4 acak kriptografis, format GAID. */
     fun randomGaid(): String {
         val bytes = ByteArray(IDENTITY_BYTES)
         java.security.SecureRandom().nextBytes(bytes)
         bytes[GAID_VERSION_INDEX] =
-            ((bytes[GAID_VERSION_INDEX].toInt() and 0x0F) or 0x40).toByte()
+            ((bytes[GAID_VERSION_INDEX].toInt() and GAID_VERSION_MASK) or GAID_VERSION_BITS).toByte()
         bytes[GAID_VARIANT_INDEX] =
-            ((bytes[GAID_VARIANT_INDEX].toInt() and 0x3F) or 0x80).toByte()
+            ((bytes[GAID_VARIANT_INDEX].toInt() and GAID_VARIANT_MASK) or GAID_VARIANT_BITS).toByte()
         val hex = bytes.joinToString("") { "%02x".format(it) }
         val cuts = listOf(8, 12, IDENTITY_BYTES, GAID_LAST_CUT)
         val parts = ArrayList<String>()
@@ -142,7 +145,7 @@ object Logic {
     fun resolveInstallValue(
         stored: String?,
         valid: (String) -> Boolean,
-        generate: () -> String,
+        generate: () -> String
     ): String = stored?.takeIf(valid) ?: generate()
 
     /**
@@ -156,7 +159,7 @@ object Logic {
         nowMs: () -> Long,
         sleepMs: (Long) -> Unit,
         waitMs: Long,
-        pollMs: Long,
+        pollMs: Long
     ): String {
         val deadline = nowMs() + waitMs
         var token = read()

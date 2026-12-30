@@ -101,7 +101,7 @@ class Api {
             nowMs = { System.currentTimeMillis() },
             sleepMs = { Thread.sleep(it) },
             waitMs = TOKEN_WAIT_MS,
-            pollMs = TOKEN_WAIT_POLL_MS,
+            pollMs = TOKEN_WAIT_POLL_MS
         )
         if (token.isEmpty()) throw RoomGateException()
         return token

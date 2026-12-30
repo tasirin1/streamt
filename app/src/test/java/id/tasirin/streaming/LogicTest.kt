@@ -1719,7 +1719,7 @@ class LogicTest {
         val stored = Logic.randomGaid()
         val reused = Logic.resolveInstallValue(
             stored,
-            Logic::isValidGaid,
+            Logic::isValidGaid
         ) {
             generated++
             Logic.randomGaid()
@@ -1731,7 +1731,7 @@ class LogicTest {
             val fresh = Logic.resolveInstallValue(
                 bad,
                 Logic::isValidClientBuild,
-                Logic::randomClientBuild,
+                Logic::randomClientBuild
             )
             assertTrue(Logic.isValidClientBuild(fresh))
         }
@@ -1750,7 +1750,7 @@ class LogicTest {
                 now += it
             },
             waitMs = 1000L,
-            pollMs = 100L,
+            pollMs = 100L
         )
         assertEquals("", empty)
         assertTrue(sleeps in 1..11)
@@ -1765,7 +1765,7 @@ class LogicTest {
             nowMs = { now },
             sleepMs = { now += it },
             waitMs = 1000L,
-            pollMs = 100L,
+            pollMs = 100L
         )
         assertEquals("token-room", token)
         // Token sudah ada: tanpa menunggu sama sekali.
@@ -1775,7 +1775,7 @@ class LogicTest {
             nowMs = { 0L },
             sleepMs = { slept = true },
             waitMs = 1000L,
-            pollMs = 100L,
+            pollMs = 100L
         )
         assertEquals("token-room", ready)
         assertFalse(slept)

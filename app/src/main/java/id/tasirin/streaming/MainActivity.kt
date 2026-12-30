@@ -83,12 +83,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val gaid = Logic.resolveInstallValue(
             prefs.getString("installGaid", null),
             Logic::isValidGaid,
-            Logic::randomGaid,
+            Logic::randomGaid
         )
         val build = Logic.resolveInstallValue(
             prefs.getString("installBuild", null),
             Logic::isValidClientBuild,
-            Logic::randomClientBuild,
+            Logic::randomClientBuild
         )
         prefs.edit()
             .putString("installGaid", gaid)

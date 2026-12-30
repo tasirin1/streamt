@@ -37,7 +37,7 @@ class MovieBoxMobile(
     // Identitas acak per instalasi (dibuat sekali, tersimpan
     // lokal oleh pemanggil); bukan nilai tertanam bersama.
     private val gaid: String = Logic.randomGaid(),
-    private val clientBuild: String = Logic.randomClientBuild(),
+    private val clientBuild: String = Logic.randomClientBuild()
 ) {
 
     companion object {
@@ -58,6 +58,7 @@ class MovieBoxMobile(
     }
 
     private val deviceId = UUID.randomUUID().toString().replace("-", "")
+
     // Profil perangkat nilainya tetap yang terbukti diterima
     // upstream (mengacak profil berisiko ditolak), tetapi
     // stringnya tersamar lewat S, tidak polos di APK.
@@ -87,7 +88,9 @@ class MovieBoxMobile(
     // clearTokens); enkripsi memori tidak ditambah karena
     // tidak memberi keamanan nyata melawan proses sendiri.
     @Volatile private var bearer: String = ""
+
     @Volatile private var bearerAdult: String = ""
+
     @Volatile private var hostIndex: Int = 0
 
     /** Buang semua token visitor (normal, dewasa, H5). */
@@ -132,7 +135,7 @@ class MovieBoxMobile(
             mac.init(SecretKeySpec(key, "HmacMD5"))
             return Base64.encodeToString(
                 mac.doFinal(msg.toByteArray(Charsets.UTF_8)),
-                Base64.NO_WRAP,
+                Base64.NO_WRAP
             )
         } finally {
             key.fill(0)
