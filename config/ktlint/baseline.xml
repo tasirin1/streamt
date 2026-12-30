@@ -35,30 +35,30 @@
         <error line="235" column="68" source="standard:parameter-list-wrapping" />
         <error line="235" column="68" source="standard:function-signature" />
         <error line="235" column="75" source="standard:trailing-comma-on-declaration-site" />
-        <error line="334" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="335" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="335" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="337" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="339" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="342" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="420" column="32" source="standard:wrapping" />
-        <error line="420" column="36" source="standard:wrapping" />
-        <error line="429" column="36" source="standard:trailing-comma-on-call-site" />
-        <error line="437" column="31" source="standard:statement-wrapping" />
-        <error line="437" column="48" source="standard:statement-wrapping" />
-        <error line="437" column="73" source="standard:statement-wrapping" />
-        <error line="437" column="80" source="standard:statement-wrapping" />
-        <error line="445" column="45" source="standard:argument-list-wrapping" />
-        <error line="445" column="49" source="standard:argument-list-wrapping" />
-        <error line="445" column="75" source="standard:trailing-comma-on-call-site" />
-        <error line="473" column="53" source="standard:trailing-comma-on-call-site" />
-        <error line="481" column="35" source="standard:trailing-comma-on-call-site" />
-        <error line="489" column="35" source="standard:trailing-comma-on-call-site" />
-        <error line="494" column="70" source="standard:trailing-comma-on-call-site" />
-        <error line="495" column="26" source="standard:trailing-comma-on-call-site" />
-        <error line="523" column="9" source="standard:wrapping" />
-        <error line="531" column="28" source="standard:trailing-comma-on-call-site" />
-        <error line="571" column="66" source="standard:trailing-comma-on-call-site" />
+        <error line="340" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="341" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="341" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="343" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="345" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="348" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="427" column="32" source="standard:wrapping" />
+        <error line="427" column="36" source="standard:wrapping" />
+        <error line="436" column="36" source="standard:trailing-comma-on-call-site" />
+        <error line="444" column="31" source="standard:statement-wrapping" />
+        <error line="444" column="48" source="standard:statement-wrapping" />
+        <error line="444" column="73" source="standard:statement-wrapping" />
+        <error line="444" column="80" source="standard:statement-wrapping" />
+        <error line="452" column="45" source="standard:argument-list-wrapping" />
+        <error line="452" column="49" source="standard:argument-list-wrapping" />
+        <error line="452" column="75" source="standard:trailing-comma-on-call-site" />
+        <error line="480" column="53" source="standard:trailing-comma-on-call-site" />
+        <error line="488" column="35" source="standard:trailing-comma-on-call-site" />
+        <error line="496" column="35" source="standard:trailing-comma-on-call-site" />
+        <error line="501" column="70" source="standard:trailing-comma-on-call-site" />
+        <error line="502" column="26" source="standard:trailing-comma-on-call-site" />
+        <error line="530" column="9" source="standard:wrapping" />
+        <error line="538" column="28" source="standard:trailing-comma-on-call-site" />
+        <error line="578" column="66" source="standard:trailing-comma-on-call-site" />
     </file>
     <file name="src/main/java/id/tasirin/streaming/Logic.kt">
         <error line="17" column="31" source="standard:trailing-comma-on-declaration-site" />
