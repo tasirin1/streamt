@@ -935,6 +935,18 @@ class LogicTest {
         assertEquals(0, Logic.navIndex("player"))
     }
 
+    @Test fun dpadPertamaMembangunkanKontrolPlayer() {
+        for (key in listOf("ok", "up", "down", "left", "right")) {
+            assertEquals(true, Logic.wakeController("player", false, false, key))
+        }
+        // Kontrol sudah tampil: tekanan bekerja normal.
+        assertEquals(false, Logic.wakeController("player", true, false, "ok"))
+        // Lembar terbuka / layar lain / tombol lain: tidak bangun.
+        assertEquals(false, Logic.wakeController("player", false, true, "ok"))
+        assertEquals(false, Logic.wakeController("catalog", false, false, "ok"))
+        assertEquals(false, Logic.wakeController("player", false, false, "back"))
+    }
+
     @Test fun kodeRoomApaAdanya() {
         assertEquals("abc-123", Logic.normalizeRoomCode("  abc-123 "))
         assertEquals("ABC123", Logic.normalizeRoomCode("ABC123"))

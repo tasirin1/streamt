@@ -52,6 +52,7 @@ object Logic {
     // putih membuat chip "Semua" tidak terbaca (bug 0.1.1).
     const val CHIP_TEXT_SELECTED = 0xFF0F1115.toInt()
     const val CHIP_TEXT_NORMAL = 0xFFF2F4F8.toInt()
+    const val NAV_TEXT_INACTIVE = 0xFF9AA3B2.toInt()
 
     fun chipTextColor(selected: Boolean, focused: Boolean): Int =
         if (selected && !focused) CHIP_TEXT_SELECTED else CHIP_TEXT_NORMAL
@@ -111,8 +112,7 @@ object Logic {
     }
 
     /** Nilai pilihan tampilan tersimpan yang sah; lain = auto. */
-    fun sanitizeNavPref(pref: String?): String =
-        if (pref == "tv" || pref == "hp") pref else "auto"
+    fun sanitizeNavPref(pref: String?): String = if (pref == "tv" || pref == "hp") pref else "auto"
 
     /** Label pilihan tampilan + hasil efektifnya saat Otomatis. */
     fun navModeLabel(pref: String, detectedTv: Boolean): String = when {
@@ -126,12 +126,30 @@ object Logic {
     val NAV_KEYS = listOf("beranda", "cari", "chat", "riwayat", "anda")
 
     /** Indeks item aktif untuk fokus awal rel; tak dikenal = 0. */
-    fun navIndex(active: String): Int =
-        NAV_KEYS.indexOf(active).coerceAtLeast(0)
+    fun navIndex(active: String): Int = NAV_KEYS.indexOf(active).coerceAtLeast(0)
 
     /** Label tombol layar penuh player mengikuti keadaannya. */
     fun fullscreenLabel(isFullscreen: Boolean): String =
         if (isFullscreen) "Keluar penuh" else "Layar penuh"
+
+    /** Tombol D-pad yang membangunkan kontrol player. */
+    val DPAD_WAKE_KEYS = setOf("ok", "up", "down", "left", "right")
+
+    /**
+     * Kontrol player tersembunyi di fullscreen tidak bisa
+     * dimunculkan lagi pakai D-pad (bug pemilik 2026-12-30):
+     * tekanan D-pad pertama hanya memunculkan kontrol +
+     * fokus play/pause, tidak seek/pause tak sengaja.
+     * Lembar chat/detail/menu terbuka: D-pad menavigasi
+     * lembar itu, bukan membangunkan kontrol.
+     */
+    fun wakeController(
+        screen: String,
+        controllerVisible: Boolean,
+        sheetOpen: Boolean,
+        keyName: String
+    ): Boolean = screen == "player" && !controllerVisible &&
+        !sheetOpen && keyName in DPAD_WAKE_KEYS
 
     // Danmaku ala website: 6 lane di paruh atas video, lane
     // dilacak sampai kosong supaya pesan tidak bertabrakan.

@@ -13,6 +13,13 @@
   pilihan manual Otomatis/HP/TV di Pengaturan tersimpan.
   Player fullscreen tetap tanpa rel.
 
+### Fixed
+
+- Kontrol player fullscreen yang sudah tersembunyi bisa
+  dimunculkan lagi pakai D-pad: tekanan pertama hanya
+  memunculkan kontrol + fokus play/pause, tidak seek/pause
+  tak sengaja; tekanan berikut bekerja normal.
+
 ### Changed
 
 - Kover 0.7.6 ke 0.9.11 dengan DSL baru `kover { reports }`

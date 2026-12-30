@@ -176,6 +176,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
     private var isFullscreen = false
     private var playerTopBar: View? = null
+    private var controllerVisible = true
     private var wasPlayingBeforeBackground = false
     // Layar terakhir sebelum proses dibunuh (pindah aplikasi).
     private var restoreScreen = ""
@@ -1081,14 +1082,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /** Sel navigasi ikon+label, dipakai bar bawah dan rel TV. */
     private fun navCell(
-        active: String,
-        key: String,
+        isActive: Boolean,
         label: String,
         iconRes: Int,
         rail: Boolean,
         action: () -> Unit
     ): View {
-        val isActive = key == active
         val cell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -1109,7 +1108,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         iconParams.gravity = Gravity.CENTER_HORIZONTAL
         iconParams.bottomMargin = dp(3)
         cell.addView(icon, iconParams)
-        val labelColor = if (isActive) Color.WHITE else Color.rgb(154, 163, 178)
+        val labelColor = if (isActive) Color.WHITE else Logic.NAV_TEXT_INACTIVE
         val labelView = text(label, if (rail) 12f else 11f, labelColor, isActive)
         labelView.gravity = Gravity.CENTER
         labelView.maxLines = 1
@@ -1124,11 +1123,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     private fun navItems(active: String, rail: Boolean): List<View> = listOf(
-        navCell(active, "beranda", "Beranda", R.drawable.ic_nav_home, rail) { showCatalog() },
-        navCell(active, "cari", "Cari", R.drawable.ic_nav_search, rail) { showSearch() },
-        navCell(active, "chat", "Chat", R.drawable.ic_nav_chat, rail) { toggleChat() },
-        navCell(active, "riwayat", "Riwayat", R.drawable.ic_nav_history, rail) { showHistory() },
-        navCell(active, "anda", "Anda", R.drawable.ic_nav_user, rail) { showSettings() }
+        navCell(active == "beranda", "Beranda", R.drawable.ic_nav_home, rail) { showCatalog() },
+        navCell(active == "cari", "Cari", R.drawable.ic_nav_search, rail) { showSearch() },
+        navCell(active == "chat", "Chat", R.drawable.ic_nav_chat, rail) { toggleChat() },
+        navCell(active == "riwayat", "Riwayat", R.drawable.ic_nav_history, rail) { showHistory() },
+        navCell(active == "anda", "Anda", R.drawable.ic_nav_user, rail) { showSettings() }
     )
 
     /**
@@ -3368,6 +3367,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             PlayerView.ControllerVisibilityListener { visibility ->
                 // Bar atas ikut tampil/sembunyi bersama kontrol
                 // player (tap/D-pad), lalu sembunyi sendiri.
+                controllerVisible = visibility == View.VISIBLE
                 playerTopBar?.visibility = visibility
                 if (visibility != View.VISIBLE) {
                     playerMenuBox?.visibility = View.GONE
@@ -3990,6 +3990,40 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         // Koneksi putus sesudah masuk room (mis. server redeploy):
         // sambung ulang otomatis, layar pengguna tidak diganggu.
         main.post { scheduleRejoin() }
+    }
+
+    /**
+     * Kontrol fullscreen tersembunyi: D-pad pertama hanya
+     * memunculkan kontrol + fokus play/pause (tidak seek/
+     * pause tak sengaja), tekanan berikut bekerja normal.
+     * Sentuh HP tidak berubah.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val keyName = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER -> "ok"
+            KeyEvent.KEYCODE_DPAD_UP -> "up"
+            KeyEvent.KEYCODE_DPAD_DOWN -> "down"
+            KeyEvent.KEYCODE_DPAD_LEFT -> "left"
+            KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
+            else -> ""
+        }
+        val sheetOpen = listOf(playerChatSheet, playerDetailBox, playerMenuBox)
+            .any { it?.visibility == View.VISIBLE }
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            Logic.wakeController(screenKind, controllerVisible, sheetOpen, keyName)
+        ) {
+            controllerVisible = true
+            playerTopBar?.visibility = View.VISIBLE
+            playerView?.showController()
+            val playPause = playerView?.findViewById<View>(
+                androidx.media3.ui.R.id.exo_play_pause
+            )
+            if (playPause != null) playPause.requestFocus()
+            else playerView?.requestFocus()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
