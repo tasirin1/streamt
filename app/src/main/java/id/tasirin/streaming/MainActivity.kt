@@ -4367,8 +4367,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         playerQualityView = qualityView
         menuBox.addView(qualityView)
-        fun menuButton(label: String): Button =
-            smallButton(label).apply {
+        fun menuButton(label: String): Button = smallButton(label).apply {
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(4), dp(12), dp(4))
             }
@@ -4406,7 +4405,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 ),
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.END or Gravity.TOP,
-            ).apply { topMargin = dp(50); marginEnd = dp(10) },
+            ).apply {
+                topMargin = dp(50)
+                marginEnd = dp(10)
+            }
         )
         // Preload episode berikut senyap (pemilik 13:51):
         // tanpa indikator teks/toast apa pun.
