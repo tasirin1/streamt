@@ -557,7 +557,8 @@ object Logic {
 
     /** Saring ketat termasuk MovieBox (cadangan katalog Midnight). */
     fun filterAdultCategoryStrict(
-        items: List<CatalogItem>, section: String,
+        items: List<CatalogItem>,
+        section: String
     ): List<CatalogItem> {
         val terms = adultCategoryTerms(section)
         if (terms.isEmpty()) return items
@@ -576,8 +577,7 @@ object Logic {
      * segelintir judul (screenshot 07:38: 7 judul); pencarian
      * sinonim beberapa halaman mengisi kategori tetap relevan.
      */
-    fun adultCategoryQueries(section: String): List<String> =
-        when (section.lowercase()) {
+    fun adultCategoryQueries(section: String): List<String> = when (section.lowercase()) {
             "hentai", "anime hentai" -> listOf("hentai", "anime hentai", "ecchi")
             "ecchi" -> listOf("ecchi", "hentai")
             "jav" -> listOf("jav", "japanese uncensored")
@@ -590,8 +590,7 @@ object Logic {
         }
 
     /** Halaman upstream untuk satu halaman katalog kategori. */
-    fun adultCategoryPages(page: Int): List<Int> =
-        listOf(page * 2 - 1, page * 2)
+    fun adultCategoryPages(page: Int): List<Int> = listOf(page * 2 - 1, page * 2)
 
     /**
      * Relevansi pencarian dewasa: hasil provider dewasa

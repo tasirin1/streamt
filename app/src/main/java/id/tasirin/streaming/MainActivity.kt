@@ -1446,7 +1446,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         provider: String,
         section: String,
         keyword: String,
-        page: Int,
+        page: Int
     ): List<CatalogItem> {
         val queries = Logic.adultCategoryQueries(section)
             .ifEmpty { listOf(keyword) }

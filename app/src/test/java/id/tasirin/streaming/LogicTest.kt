@@ -458,7 +458,7 @@ class LogicTest {
         // Cadangan Midnight disaring ketat termasuk MovieBox.
         val cadangan = listOf(
             item("Hentai MovieBox", "moviebox"),
-            item("Film Biasa", "moviebox"),
+            item("Film Biasa", "moviebox")
         )
         val ketat = Logic.filterAdultCategoryStrict(cadangan, "hentai")
         assertEquals(listOf("Hentai MovieBox"), ketat.map { it.title })
