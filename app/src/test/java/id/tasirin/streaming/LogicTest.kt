@@ -442,6 +442,35 @@ class LogicTest {
         assertTrue(Logic.matchesAdultCategory(generic, "adult:9"))
         assertTrue(Logic.matchesAdultCategory(generic, "midnight"))
         assertTrue(Logic.matchesAdultCategory(generic, "xvideos:trending"))
+        // Screenshot 07:38: live-action Manga Romance bukan
+        // hentai; manga saja tidak cukup.
+        assertFalse(Logic.matchesAdultCategory(
+            item("Ai ai-generated manga romance", "xvideos"), "hentai",
+        ))
+        assertFalse(Logic.matchesAdultCategory(
+            item("Manga Romance", "xnxx"), "anime hentai",
+        ))
+        assertTrue(Logic.matchesAdultCategory(
+            item("3D Hentai Girl", "xvideos"), "hentai",
+        ))
+        // Pengisian kategori: kueri sinonim + 2 halaman.
+        assertEquals(
+            listOf("hentai", "anime hentai", "ecchi"),
+            Logic.adultCategoryQueries("hentai"),
+        )
+        assertEquals(listOf(1, 2), Logic.adultCategoryPages(1))
+        assertEquals(listOf(3, 4), Logic.adultCategoryPages(2))
+        // Cadangan Midnight disaring ketat termasuk MovieBox.
+        assertEquals(
+            listOf("Hentai MovieBox"),
+            Logic.filterAdultCategoryStrict(
+                listOf(
+                    item("Hentai MovieBox", "moviebox"),
+                    item("Film Biasa", "moviebox"),
+                ),
+                "hentai",
+            ).map { it.title },
+        )
         // Saring mengosongkan provider: tetap kosong.
         assertEquals(emptyList<CatalogItem>(), Logic.filterAdultCategory(listOf(generic), "hentai"))
     }

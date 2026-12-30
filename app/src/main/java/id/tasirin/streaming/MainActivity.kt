@@ -1598,7 +1598,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         if (keyword == null) {
                             mobile.adultCatalog(page, provider)
                         } else {
-                            mobile.adultSearch(keyword, page, provider)
+                            // Pencarian dewasa perangkat gagal tidak
+                            // boleh jadi "sebagian sumber gagal"
+                            // permanen (log server 07:38 semua 200):
+                            // cadangan katalog Midnight disaring ketat.
+                            runCatching {
+                                mobile.adultSearch(keyword, page, provider)
+                            }.getOrElse {
+                                Logic.filterAdultCategoryStrict(
+                                    mobile.adultCatalog(page, provider),
+                                    section,
+                                )
+                            }
                         }
                     }
                 }
@@ -1611,19 +1622,35 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                                 } else emptyList()
                             keyword == null ->
                                 api.home(provider, "", page)
-                            else ->
-                                // Deterministik tanpa peduli section
-                                // provider sudah termuat atau belum:
-                                // section bernama sama dulu, kosong/
-                                // gagal baru pencarian kata kunci.
-                                // Dulu hasil bergantung timing muat
-                                // daftar section (race).
-                                runCatching {
-                                    api.home(provider, section, page)
-                                }.getOrDefault(emptyList())
-                                    .ifEmpty {
-                                        api.search(provider, keyword, page)
+                            else -> {
+                                // Kategori kata-cari diisi pencarian
+                                // sinonim 2 halaman upstream per
+                                // halaman katalog, bukan section
+                                // generik yang disaring habis.
+                                // Satu kueri gagal tidak menggagalkan
+                                // provider; semua gagal baru error.
+                                val queries =
+                                    Logic.adultCategoryQueries(section)
+                                        .ifEmpty { listOf(keyword) }
+                                val hasil = ArrayList<CatalogItem>()
+                                var gagal = 0
+                                var total = 0
+                                for (q in queries) {
+                                    for (pg in Logic.adultCategoryPages(page)) {
+                                        total++
+                                        runCatching {
+                                            api.search(provider, q, pg)
+                                        }.onSuccess { hasil.addAll(it) }
+                                            .onFailure { gagal++ }
                                     }
+                                }
+                                if (gagal == total) {
+                                    throw IllegalStateException(
+                                        "provider $provider gagal",
+                                    )
+                                }
+                                hasil
+                            }
                         }
                         // Kategori kata-cari wajib relevan:
                         // hasil generik provider (mis. XVD umum

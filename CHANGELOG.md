@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.13] - 2026-12-30
+
+### Fixed
+
+- Kategori Hentai tidak lagi meloloskan live-action
+  "Manga Romance": manga saja tidak cukup, wajib
+  hentai/anime/ecchi/animated.
+- Kategori kata-cari dewasa diisi pencarian sinonim
+  dua halaman upstream per halaman katalog lalu
+  dedupe+saring, tidak lagi hanya segelintir judul.
+- Pencarian dewasa MovieBox dari perangkat yang gagal
+  memakai cadangan katalog Midnight disaring ketat,
+  bukan label "sebagian sumber gagal" permanen.
+
 ## [0.1.12] - 2026-12-30
 
 ### Fixed
