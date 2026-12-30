@@ -38,18 +38,14 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         const val CALL_TIMEOUT_SEC = 30L
         private const val H5_TIMEOUT_SEC = 5L
         private val HOSTS = listOf(
-            "https://api.inmoviebox.com",
-            "https://api7.aoneroom.com",
-            "https://api6.aoneroom.com",
-            "https://api5.aoneroom.com",
-            "https://apig.inmoviebox.com",
+            S.HOST0, S.HOST1, S.HOST2, S.HOST3, S.HOST4,
         )
         // Kunci tanda tangan aplikasi MovieBox, sama dengan yang
         // tertanam di klien web publik (bukan secret pemilik).
         private val SIGN_KEY: ByteArray = Base64.decode(
             String(
                 Base64.decode(
-                    "NzZpUmwwN3MweFNOOWpxbUVXQXQ3OUVCSlp1bElRSXNWNjRGWnIyTw==",
+                    S.SIGN_B64,
                     Base64.DEFAULT,
                 ),
             ),
@@ -59,7 +55,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
 
     private val deviceId = UUID.randomUUID().toString().replace("-", "")
     private val clientInfo = JSONObject()
-        .put("package_name", "com.community.oneroom")
+        .put("package_name", S.PKG)
         .put("version_name", "4.0.04.1112.03")
         .put("version_code", 50020134)
         .put("os", "android")
@@ -223,12 +219,12 @@ class MovieBoxMobile(private val http: OkHttpClient) {
     private fun ensureToken(adult: Boolean = false) {
         if (bearerOf(adult).isNotEmpty()) return
         request(
-            "/wefeed-mobile-bff/user-api/visitor-login", "POST", "{}",
+            S.P_VISITOR, "POST", "{}",
             adult = adult,
         )
         if (bearerOf(adult).isEmpty()) {
             request(
-                "/wefeed-mobile-bff/tab-operating?page=1&tabId=0&version=",
+                S.P_TAB,
                 adult = adult,
             )
         }
@@ -330,7 +326,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
             .put("keyword", query.take(100))
             .toString()
         val data = Logic.requireMobileData(request(
-            "/wefeed-mobile-bff/subject-api/search/v2",
+            S.P_SEARCH,
             "POST", body, adult = true,
         ))
         return adultItems(deepSubjects(data), provider)
@@ -351,7 +347,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         ensureToken(adult = true)
         val raw = ArrayList<JSONObject>()
         val tab = request(
-            "/wefeed-mobile-bff/tab-operating?page=$p&pageSize=24&tabId=9",
+            S.P_TAB9 + "$p&pageSize=24&tabId=9",
             adult = true,
         )
         if (tab != null) {
@@ -383,7 +379,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                     .put("page", p).put("perPage", 50)
                     .toString()
                 val data = request(
-                    "/wefeed-mobile-bff/operating-module/item-list",
+                    S.P_ITEM,
                     "POST", body, adult = true,
                 )
                 raw.addAll(deepSubjects(data))
@@ -491,15 +487,11 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         val q = "subjectId=${enc(req.dub.id)}&se=${req.se}&ep=${req.ep}" +
             "&detailPath=${enc(slug)}" +
             "&supportCodecs%5Bhevc%5D=1&supportCodecs%5Bh264%5D=1"
-        val hosts = listOf(
-            "https://moviebox01.com",
-            "https://movie-box.co",
-            "https://h5-api.aoneroom.com"
-        )
+val hosts = listOf(S.H5HOST0, S.H5HOST1, S.H5HOST2)
         val urls = listOf("download", "play").flatMap { endpoint ->
             hosts.flatMap { h ->
                 listOf(0, 1).map { signType ->
-                    "$h/wefeed-h5api-bff/subject/$endpoint?$q" +
+                    "$h" + S.P_H5 + "$endpoint?$q" +
                         "&streamSignType=$signType"
                 }
             }
@@ -534,7 +526,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         val lower = raw.url.lowercase()
         val blocked = lower.contains("placeholder") ||
             lower.contains("anti_piracy") ||
-            lower.contains("macdn.aoneroom.com/other/")
+            lower.contains(S.CDN_BLOCK)
         if (Logic.isHttpUrl(raw.url) && !blocked) {
             val ext = lower.substringBefore("?").substringAfterLast(".", "")
             sink.out.add(
@@ -585,7 +577,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
 
     /** Detector subject-api/get: resolusi lengkap di luar resource. */
     private fun detectorSources(req: Req, sink: Sink) {
-        val path = "/wefeed-mobile-bff/subject-api/get" +
+        val path = S.P_GET +
             "?subjectId=${enc(req.dub.id)}&detail=1"
         val det = request(path, adult = req.adult)
         val detectors = det?.optJSONArray("resourceDetectors")
@@ -599,7 +591,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
 
     /** play-info/v2 DASH terbukti; true bila ada h264. */
     private fun playInfoSources(req: Req, sink: Sink, extra: String): Boolean {
-        val path = "/wefeed-mobile-bff/subject-api/play-info/v2" +
+        val path = S.P_PLAY +
             "?subjectId=${enc(req.dub.id)}&se=${req.se}&ep=${req.ep}$extra"
         val play = request(path, adult = req.adult)
         var h264 = false
@@ -619,7 +611,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
 
     /** resource/v2 mp4 + extCaptions episode ini. */
     private fun resourceSources(req: Req, sink: Sink) {
-        val path = "/wefeed-mobile-bff/subject-api/resource/v2" +
+        val path = S.P_RES +
             "?subjectId=${enc(req.dub.id)}&se=${req.se}&ep=${req.ep}"
         val res = request(path, adult = req.adult)
         val list = res?.optJSONArray("list")

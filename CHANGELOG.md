@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.1.25] - 2026-12-30
+
+### Changed
+
+- Pengerasan closed-source APK (pemilik 2026-12-30
+  14:36): R8 full mode minify+obfuscate+shrink
+  resources aktif (sebelumnya minify mati), kamus
+  obfuscation, log produksi dibuang R8, string
+  endpoint/provider/kunci tanda tangan tersimpan
+  terenkripsi XOR dan didekode saat runtime supaya
+  tidak terbaca polos saat APK dibongkar. Batas
+  jujur: nilai yang dipakai perangkat tetap bisa
+  diekstrak penyerang mahir; ini menaikkan biaya
+  bongkar, bukan jaminan mutlak.
+
 ## [0.1.24] - 2026-12-30
 
 ### Changed

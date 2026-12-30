@@ -42,8 +42,7 @@ object Logic {
     // Satu-satunya alamat server aplikasi: asal Koyeb langsung
     // (keputusan pemilik 2026-12-29; alamat perantara dibuang total
     // sesudah terbukti timeout dari jaringan operator pemilik).
-    const val SERVER_BASE =
-        "https://minor-dennie-tasirin1-8ccfdbfe.cloud.mistral.run"
+    val SERVER_BASE: String get() = S.SERVER_BASE
 
     const val NETWORK_ERROR =
         "Tidak bisa terhubung ke server. Cek koneksi internet lalu coba lagi."

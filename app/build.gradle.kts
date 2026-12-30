@@ -41,8 +41,8 @@ android {
         // Android 6 (STB B860H) ke atas, HP dan Android TV satu APK.
         minSdk = 23
         targetSdk = 34
-        versionCode = 24
-        versionName = "0.1.24"
+        versionCode = 25
+        versionName = "0.1.25"
     }
     signingConfigs {
         // Sideload pemilik: keystore permanen dari GitHub
@@ -71,7 +71,10 @@ android {
         release {
             isDebuggable = false
             signingConfig = signingConfigs.getByName("sideload")
-            isMinifyEnabled = false
+            // Closed-source: R8 minify+obfuscate+shrink
+            // supaya APK dibongkar tidak terbaca polos.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
