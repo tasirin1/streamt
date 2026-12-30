@@ -541,7 +541,8 @@ object Logic {
         val terms = adultCategoryTerms(section)
         val haystack = (item.title + " " + item.genre).lowercase()
         val tokens = titleTokens(haystack)
-        return terms.isEmpty() || !isAdultProvider(item.provider) || terms.any { term ->
+        val bebas = terms.isEmpty() || !isAdultProvider(item.provider)
+        return bebas || terms.any { term ->
             if (term.contains(" ")) {
                 haystack.contains(term)
             } else {

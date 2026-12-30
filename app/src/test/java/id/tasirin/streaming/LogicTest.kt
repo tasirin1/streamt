@@ -456,10 +456,8 @@ class LogicTest {
         assertTrue(Logic.matchesAdultCategory(item("Hot Sex Tape", "xvideos"), "sex"))
         // Pencarian dewasa: generik dibuang, film tetap.
         val generic = item("Bokep indo guruku", "xvideos")
-        val hasil = Logic.filterAdultSearch(
-            listOf(generic, item("Hentai Story", "xvideos"), item("Film Lain", "moviebox")),
-            "hentai",
-        )
+        val campuran = listOf(generic, item("Hentai Story", "xvideos"), item("Film Lain", "moviebox"))
+        val hasil = Logic.filterAdultSearch(campuran, "hentai")
         assertEquals(listOf("Hentai Story", "Film Lain"), hasil.map { it.title })
         // Gagal sebagian tombol kecil, gagal total besar.
         assertEquals("small", Logic.retryStyle(112, true))
