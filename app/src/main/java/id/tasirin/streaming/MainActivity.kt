@@ -148,6 +148,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var nowResumeKey = ""
     private var pendingResumeKey = ""
     private var currentStreamUrl = ""
+
     // Identitas sync (id proksi absolut) bisa beda dari src
     // player lokal mp4 langsung; anchor dibandingkan ke ini.
     private var currentSyncUrl = ""
@@ -3106,77 +3107,81 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
      * tidak pernah diterima; identitas sync tetap id proksi.
      */
     private fun tryViewerDirectMp4(exo: ExoPlayer): Boolean {
-        val meta = remoteMeta ?: return false
-        val extOk = meta.optString("ext").lowercase() == "mp4"
-        val pathOk = meta.optString("detailPath").isNotEmpty()
-        val eligible = !api.isHost && !viewerDirectTried && extOk && pathOk
-        if (!eligible) return false
-        viewerDirectTried = true
-        toast("Film gagal lewat server, mencoba langsung\u2026")
-        val syncUrl = currentSyncUrl
-        val title = remoteTitle
-        val posSec = exo.currentPosition / 1000.0
-        val wasPlaying = exo.playWhenReady
-        io.execute {
-            val pick = runCatching {
-                val provider = meta.optString("provider", "moviebox")
-                val detail = api.detail(
-                    provider,
-                    meta.optString("detailPath"),
-                    knownAdult = meta.optBoolean("adult"),
-                )
-                val ep = Episode(meta.optInt("se"), meta.optInt("ep"), "")
-                val resolved = fetchSourcesFor(detail, ep)
-                resolved.first
-                    .map { it to Logic.directMp4Candidate(it) }
-                    .filter { it.second.isNotEmpty() }
-                    .sortedWith(
-                        compareBy<Pair<PlaySource, String>> {
-                            if (Logic.normalizeDubLabel(it.first.label) ==
-                                Logic.normalizeDubLabel(
-                                    meta.optString("label"),
-                                )
-                            ) {
-                                0
-                            } else {
-                                1
-                            }
-                        }.thenBy {
-                            if (it.first.quality ==
-                                meta.optInt("quality")
-                            ) {
-                                0
-                            } else {
-                                1
-                            }
-                        }.thenBy {
-                            kotlin.math.abs(
-                                it.first.quality - meta.optInt("quality"),
+        val meta = remoteMeta
+        val extOk = meta?.optString("ext")?.lowercase() == "mp4"
+        val pathOk = meta?.optString("detailPath")?.isNotEmpty() == true
+        val eligible = meta != null
+            && !api.isHost
+            && !viewerDirectTried
+            && extOk
+            && pathOk
+        if (eligible && meta != null) {
+            viewerDirectTried = true
+            toast("Film gagal lewat server, mencoba langsung\u2026")
+            val syncUrl = currentSyncUrl
+            val title = remoteTitle
+            val posSec = exo.currentPosition / 1000.0
+            val wasPlaying = exo.playWhenReady
+            io.execute {
+                val pick = resolveViewerDirectMp4(meta)
+                main.post {
+                    if (player === exo && currentSyncUrl == syncUrl) {
+                        if (pick == null) {
+                            toast(
+                                "Film tidak bisa diputar. " +
+                                    "Coba sumber lain."
                             )
-                        },
-                    ).firstOrNull()
-            }.getOrNull()
-            main.post {
-                if (player !== exo || currentSyncUrl != syncUrl) {
-                    return@post
-                }
-                if (pick == null) {
-                    toast("Film tidak bisa diputar. Coba sumber lain.")
-                } else {
-                    applyingRemote = true
-                    currentSyncUrl = syncUrl
-                    startPlayer(
-                        pick.second, title, "mp4",
-                        positionSec = posSec,
-                        playing = wasPlaying,
-                    )
-                    main.postDelayed(
-                        { applyingRemote = false }, REMOTE_HOLD_MS,
-                    )
+                        } else {
+                            applyingRemote = true
+                            currentSyncUrl = syncUrl
+                            startPlayer(
+                                pick.second,
+                                title,
+                                "mp4",
+                                positionSec = posSec,
+                                playing = wasPlaying
+                            )
+                            main.postDelayed(
+                                { applyingRemote = false },
+                                REMOTE_HOLD_MS
+                            )
+                        }
+                    }
                 }
             }
         }
-        return true
+        return eligible
+    }
+
+    /** Resolve mp4 penonton sendiri; label/kualitas host didahulukan. */
+    private fun resolveViewerDirectMp4(
+        meta: JSONObject
+    ): Pair<PlaySource, String>? {
+        return runCatching {
+            val provider = meta.optString("provider", "moviebox")
+            val detail = api.detail(
+                provider,
+                meta.optString("detailPath"),
+                knownAdult = meta.optBoolean("adult")
+            )
+            val ep = Episode(meta.optInt("se"), meta.optInt("ep"), "")
+            val label = Logic.normalizeDubLabel(meta.optString("label"))
+            val quality = meta.optInt("quality")
+            fetchSourcesFor(detail, ep).first
+                .map { it to Logic.directMp4Candidate(it) }
+                .filter { it.second.isNotEmpty() }
+                .sortedWith(
+                    compareBy<Pair<PlaySource, String>> {
+                        val sameLabel =
+                            Logic.normalizeDubLabel(it.first.label) == label
+                        if (sameLabel) 0 else 1
+                    }.thenBy {
+                        if (it.first.quality == quality) 0 else 1
+                    }.thenBy {
+                        kotlin.math.abs(it.first.quality - quality)
+                    }
+                ).firstOrNull()
+        }.getOrNull()
     }
 
     private fun startPlayer(

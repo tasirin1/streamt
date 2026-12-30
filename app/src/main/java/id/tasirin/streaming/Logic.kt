@@ -538,28 +538,39 @@ object Logic {
         val providerOk = source.provider in
             setOf("moviebox", "moviebox-web")
         val formatOk = source.ext.lowercase() == "mp4"
-        val eligible = source.origin == "browser" && providerOk &&
-            source.signCookie.isEmpty() && formatOk &&
-            url.lowercase().startsWith("https://") && isPublicHost(host)
+        val eligible = source.origin == "browser"
+            && providerOk
+            && source.signCookie.isEmpty()
+            && formatOk
+            && url.lowercase().startsWith("https://")
+            && isPublicHost(host)
         return if (eligible) url else ""
     }
 
     private fun isPublicHost(host: String): Boolean {
         val privatePrefixes = listOf(
-            "0.", "127.", "10.", "192.168.", "169.254."
+            "0.",
+            "127.",
+            "10.",
+            "192.168.",
+            "169.254."
         )
         val privatePatterns = listOf(
             Regex("^172\\.(1[6-9]|2\\d|3[01])\\."),
             Regex("^100\\.(6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.")
         )
-        val namedPrivate = host == "localhost" ||
-            host.endsWith(".local") || host.endsWith(".internal")
+        val namedPrivate = host == "localhost"
+            || host.endsWith(".local")
+            || host.endsWith(".internal")
         val prefixPrivate = privatePrefixes.any { host.startsWith(it) }
         val patternPrivate = privatePatterns.any {
             it.containsMatchIn(host)
         }
-        return host.isNotEmpty() && !namedPrivate &&
-            !host.contains(":") && !prefixPrivate && !patternPrivate
+        return host.isNotEmpty()
+            && !namedPrivate
+            && !host.contains(":")
+            && !prefixPrivate
+            && !patternPrivate
     }
 
     /**
@@ -567,13 +578,10 @@ object Logic {
      * terbukti jalan lewat proksi (DASH/HLS/sumber server):
      * jalur proksi tetap pilihan utama.
      */
-    fun directMp4Url(
-        source: PlaySource,
-        sources: List<PlaySource>
-    ): String {
+    fun directMp4Url(source: PlaySource, sources: List<PlaySource>): String {
         val hasProven = sources.any {
-            it.origin == "server" ||
-                it.ext.lowercase() in setOf("mpd", "m3u8")
+            it.origin == "server"
+                || it.ext.lowercase() in setOf("mpd", "m3u8")
         }
         return if (hasProven) "" else directMp4Candidate(source)
     }
