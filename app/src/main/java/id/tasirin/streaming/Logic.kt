@@ -1204,7 +1204,7 @@ object Logic {
         hasUrl: Boolean,
         isHost: Boolean,
         metaAdult: Boolean,
-        adultMode: Boolean,
+        adultMode: Boolean
     ): String? = when {
         !hasUrl || isHost -> null
         metaAdult && !adultMode -> null

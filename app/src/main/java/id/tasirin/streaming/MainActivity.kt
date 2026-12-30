@@ -156,10 +156,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var captionPrefLang = ""
     private var activeDialog: android.app.Dialog? = null
     private var applyingRemote = false
+
     // Penonton keluar player manual: anchor/film baru host
     // tidak menyeret balik; banner gabung nonton di katalog
     // menawarkan masuk lagi selama host masih memutar.
     private var followingRoom = true
+
     // State film room terakhir dari sync/joined (anchor segar
     // tiap 5 detik), buat banner + gabung di posisi sync.
     private var roomPlayingState: JSONObject? = null
@@ -1702,14 +1704,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             addView(
                 joinWatchBtn,
                 LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
-                ).apply { marginEnd = dp(8) },
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f
+                ).apply { marginEnd = dp(8) }
             )
             addView(
                 chatOnlyBtn,
                 LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
-                ),
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
             )
         }
         val bannerBox = LinearLayout(this).apply {
@@ -1722,8 +1728,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 bannerButtons,
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(8) },
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
             )
         }
         roomBannerBox = bannerBox
@@ -1731,13 +1737,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             bannerBox,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 marginStart = dp(16)
                 marginEnd = dp(16)
                 topMargin = dp(6)
                 bottomMargin = dp(2)
-            },
+            }
         )
         refreshRoomBanner()
 
@@ -4007,7 +4013,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             isHost = api.isHost,
             metaAdult = state?.optJSONObject("meta")
                 ?.optBoolean("adult") == true,
-            adultMode = adultMode,
+            adultMode = adultMode
         )
         if (label == null) {
             box.visibility = View.GONE
