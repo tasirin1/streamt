@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.19] - 2026-12-30
+
 ### Fixed
 
 - WebSocket room memakai ping protokol 20 detik: koneksi
