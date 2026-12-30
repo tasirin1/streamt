@@ -3331,8 +3331,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             detail.item.detailPath,
             ep
         )
-        pendingSeamlessTransition =
-            episodeTransition || fallbackSameEpisode
+        pendingSeamlessTransition = episodeTransition || fallbackSameEpisode
         nowDetail = detail
         nowEpisode = ep
         nowSources = sources
@@ -4313,8 +4312,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 if (Logic.shouldLogDroppedFrames(droppedFrames)) {
                     Log.i(
                         "TasirinPlayer",
-                        "event=dropped-frames count=$droppedFrames " +
-                            "elapsedMs=$elapsedMs",
+                        "event=dropped-frames count=$droppedFrames elapsedMs=$elapsedMs"
                     )
                 }
             }
@@ -4469,7 +4467,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         when {
             ready != null && next != null -> {
                 preloadedNext = null
-                        pendingEndedNext = true
+                pendingEndedNext = true
                 pendingPreloadedPlay = ready
                 playerErrorFallbacks = 0
                 playSource(
@@ -5391,12 +5389,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     "event=sync-seek driftSec=" +
                         "${(position - currentSec).toInt()}"
                 )
-                exo.seekTo(
-                    (Logic.clampSeekPosition(
-                        position,
-                        exo.duration / 1000.0
-                    ) * 1000).toLong()
-                )
+                val targetSec =
+                    Logic.clampSeekPosition(position, exo.duration / 1000.0)
+                exo.seekTo((targetSec * 1000).toLong())
             }
             exo.playWhenReady = playing
             postUiDelayed({ applyingRemote = false }, 800)

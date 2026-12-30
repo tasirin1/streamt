@@ -1311,8 +1311,7 @@ object Logic {
      * posisi host bisa melebihi durasi sumber penonton,
      * seek lewat akhir memicu ended palsu lalu loncat.
      */
-    fun clampSeekPosition(positionSec: Double, durationSec: Double): Double =
-        if (durationSec > 5) {
+    fun clampSeekPosition(positionSec: Double, durationSec: Double): Double = if (durationSec > 5) {
             positionSec.coerceIn(0.0, durationSec - 3)
         } else {
             positionSec.coerceAtLeast(0.0)
@@ -1384,13 +1383,8 @@ object Logic {
      * posisi, episode saja. Tanpa URL, token, cookie, atau
      * judul, aman dibaca dari logcat perangkat pemilik.
      */
-    fun playerLogLine(
-        event: String,
-        spec: String,
-        positionSec: Double,
-        episode: String
-    ): String = "event=$event $spec " +
-        "posSec=${positionSec.toInt()} ep=$episode"
+    fun playerLogLine(event: String, spec: String, positionSec: Double, episode: String): String =
+        "event=$event $spec posSec=${positionSec.toInt()} ep=$episode"
 
     /** Dropped frames kecil sesekali normal; log yang berarti. */
     fun shouldLogDroppedFrames(count: Int): Boolean = count >= 3
