@@ -1043,18 +1043,10 @@ class LogicTest {
     @Test fun episodeBerikutLangsungSesudahKembaliDariLatar() {
         // Tanpa hitung mundur/konfirmasi: host kembali ke film
         // selesai langsung pindah, penonton menunggu sync host.
-        assertTrue(Logic.shouldResumeEndedNext(
-            ended = true, isHost = true, hasNext = true,
-        ))
-        assertFalse(Logic.shouldResumeEndedNext(
-            ended = true, isHost = true, hasNext = false,
-        ))
-        assertFalse(Logic.shouldResumeEndedNext(
-            ended = true, isHost = false, hasNext = true,
-        ))
-        assertFalse(Logic.shouldResumeEndedNext(
-            ended = false, isHost = true, hasNext = true,
-        ))
+        assertTrue(Logic.shouldResumeEndedNext(true, true, true))
+        assertFalse(Logic.shouldResumeEndedNext(true, true, false))
+        assertFalse(Logic.shouldResumeEndedNext(true, false, true))
+        assertFalse(Logic.shouldResumeEndedNext(false, true, true))
         assertTrue(Logic.shouldPlayNextOnEnded(isHost = true, hasNext = true))
         assertFalse(Logic.shouldPlayNextOnEnded(isHost = false, hasNext = true))
         assertFalse(Logic.shouldPlayNextOnEnded(isHost = true, hasNext = false))
@@ -1072,66 +1064,28 @@ class LogicTest {
 
     @Test fun preloadSatuSajaDedupeGagalDanHematData() {
         val key = Logic.preloadKey("moviebox", "/detail/x", 1, 1)
-        assertTrue(Logic.shouldStartPreload(
-            due = true, hasNext = true, saveData = false,
-            key = key, blockedKeys = emptySet(),
-        ))
+        // due, hasNext, saveData, key, blockedKeys.
+        assertTrue(Logic.shouldStartPreload(true, true, false, key, emptySet()))
         // Sedang jalan/siap/gagal: kunci sama tidak diulang.
-        assertFalse(Logic.shouldStartPreload(
-            due = true, hasNext = true, saveData = false,
-            key = key, blockedKeys = setOf(key),
-        ))
-        assertFalse(Logic.shouldStartPreload(
-            due = false, hasNext = true, saveData = false,
-            key = key, blockedKeys = emptySet(),
-        ))
-        assertFalse(Logic.shouldStartPreload(
-            due = true, hasNext = false, saveData = false,
-            key = key, blockedKeys = emptySet(),
-        ))
-        assertFalse(Logic.shouldStartPreload(
-            due = true, hasNext = true, saveData = true,
-            key = key, blockedKeys = emptySet(),
-        ))
-        assertFalse(Logic.shouldStartPreload(
-            due = true, hasNext = true, saveData = false,
-            key = "", blockedKeys = emptySet(),
-        ))
-        assertTrue(Logic.preloadSaveData(
-            metered = true, restrictBackground = false, powerSave = false,
-        ))
-        assertTrue(Logic.preloadSaveData(
-            metered = false, restrictBackground = true, powerSave = false,
-        ))
-        assertTrue(Logic.preloadSaveData(
-            metered = false, restrictBackground = false, powerSave = true,
-        ))
-        assertFalse(Logic.preloadSaveData(
-            metered = false, restrictBackground = false, powerSave = false,
-        ))
+        assertFalse(Logic.shouldStartPreload(true, true, false, key, setOf(key)))
+        assertFalse(Logic.shouldStartPreload(false, true, false, key, emptySet()))
+        assertFalse(Logic.shouldStartPreload(true, false, false, key, emptySet()))
+        assertFalse(Logic.shouldStartPreload(true, true, true, key, emptySet()))
+        assertFalse(Logic.shouldStartPreload(true, true, false, "", emptySet()))
+        // metered, restrictBackground, powerSave.
+        assertTrue(Logic.preloadSaveData(true, false, false))
+        assertTrue(Logic.preloadSaveData(false, true, false))
+        assertTrue(Logic.preloadSaveData(false, false, true))
+        assertFalse(Logic.preloadSaveData(false, false, false))
     }
 
     @Test fun preloadBatalBilaEpisodeAsalBerubah() {
-        assertTrue(Logic.preloadStillValid(
-            forKey = "a", currentKey = "a",
-            inPlayer = true, manualLeave = false,
-        ))
-        assertFalse(Logic.preloadStillValid(
-            forKey = "a", currentKey = "b",
-            inPlayer = true, manualLeave = false,
-        ))
-        assertFalse(Logic.preloadStillValid(
-            forKey = "a", currentKey = "a",
-            inPlayer = false, manualLeave = false,
-        ))
-        assertFalse(Logic.preloadStillValid(
-            forKey = "a", currentKey = "a",
-            inPlayer = true, manualLeave = true,
-        ))
-        assertFalse(Logic.preloadStillValid(
-            forKey = "", currentKey = "",
-            inPlayer = true, manualLeave = false,
-        ))
+        // forKey, currentKey, inPlayer, manualLeave.
+        assertTrue(Logic.preloadStillValid("a", "a", true, false))
+        assertFalse(Logic.preloadStillValid("a", "b", true, false))
+        assertFalse(Logic.preloadStillValid("a", "a", false, false))
+        assertFalse(Logic.preloadStillValid("a", "a", true, true))
+        assertFalse(Logic.preloadStillValid("", "", true, false))
     }
 
     @Test fun preloadWarmTerbatasDanLabelPenontonCocok() {
@@ -1139,21 +1093,11 @@ class LogicTest {
         assertEquals("manifest", Logic.preloadWarmKind("m3u8"))
         assertEquals("range", Logic.preloadWarmKind("mp4"))
         assertEquals("range", Logic.preloadWarmKind("mkv"))
-        assertEquals(
-            Logic.PRELOAD_WARM_MANIFEST_BYTES,
-            Logic.preloadWarmCapBytes("mpd"),
-        )
-        assertEquals(
-            Logic.PRELOAD_WARM_RANGE_BYTES,
-            Logic.preloadWarmCapBytes("mp4"),
-        )
+        assertEquals(Logic.PRELOAD_WARM_MANIFEST_BYTES, Logic.preloadWarmCapBytes("mpd"))
+        assertEquals(Logic.PRELOAD_WARM_RANGE_BYTES, Logic.preloadWarmCapBytes("mp4"))
         assertTrue(Logic.preloadLabelMatches("Dub Indonesia", ""))
-        assertTrue(Logic.preloadLabelMatches(
-            "Dub Indonesia", "Dub Indonesia",
-        ))
-        assertFalse(Logic.preloadLabelMatches(
-            "Dub Indonesia", "Original Audio",
-        ))
+        assertTrue(Logic.preloadLabelMatches("Dub Indonesia", "Dub Indonesia"))
+        assertFalse(Logic.preloadLabelMatches("Dub Indonesia", "Original Audio"))
         assertFalse(Logic.preloadStale(0L))
         assertFalse(Logic.preloadStale(Logic.PRELOAD_MAX_AGE_MS))
         assertTrue(Logic.preloadStale(Logic.PRELOAD_MAX_AGE_MS + 1))

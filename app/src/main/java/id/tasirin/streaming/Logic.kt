@@ -1197,14 +1197,12 @@ object Logic {
     }
 
     /** Kunci identitas episode asal untuk dedupe preload. */
-    fun preloadKey(
-        provider: String, detailPath: String, se: Int, ep: Int,
-    ): String = "$provider|$detailPath|$se|$ep"
+    fun preloadKey(provider: String, detailPath: String, se: Int, ep: Int): String =
+        "$provider|$detailPath|$se|$ep"
 
     /** Hemat data: metered/hemat latar/hemat baterai = lewati. */
-    fun preloadSaveData(
-        metered: Boolean, restrictBackground: Boolean, powerSave: Boolean,
-    ): Boolean = metered || restrictBackground || powerSave
+    fun preloadSaveData(metered: Boolean, restrictBackground: Boolean, powerSave: Boolean) =
+        metered || restrictBackground || powerSave
 
     /**
      * Satu preload saja: kunci yang sedang jalan/siap/gagal
@@ -1216,9 +1214,13 @@ object Logic {
         hasNext: Boolean,
         saveData: Boolean,
         key: String,
-        blockedKeys: Set<String>,
+        blockedKeys: Set<String>
     ): Boolean = listOf(
-        due, hasNext, !saveData, key.isNotEmpty(), key !in blockedKeys,
+        due,
+        hasNext,
+        !saveData,
+        key.isNotEmpty(),
+        key !in blockedKeys
     ).all { it }
 
     /** Hasil preload hanya dipakai bila episode asal masih sama. */
@@ -1226,15 +1228,16 @@ object Logic {
         forKey: String,
         currentKey: String,
         inPlayer: Boolean,
-        manualLeave: Boolean,
+        manualLeave: Boolean
     ): Boolean = listOf(
-        forKey.isNotEmpty(), forKey == currentKey,
-        inPlayer, !manualLeave,
+        forKey.isNotEmpty(),
+        forKey == currentKey,
+        inPlayer,
+        !manualLeave
     ).all { it }
 
     /** Tamat: host langsung pindah, penonton menunggu sync. */
-    fun shouldPlayNextOnEnded(isHost: Boolean, hasNext: Boolean): Boolean =
-        isHost && hasNext
+    fun shouldPlayNextOnEnded(isHost: Boolean, hasNext: Boolean) = isHost && hasNext
 
     /** Warm-up terbatas: manifest dibatasi, file range awal. */
     fun preloadWarmKind(ext: String): String =
@@ -1255,10 +1258,9 @@ object Logic {
     fun preloadStale(ageMs: Long): Boolean = ageMs > PRELOAD_MAX_AGE_MS
 
     /** Label preload penonton wajib cocok host; kosong = bebas. */
-    fun preloadLabelMatches(
-        preloadedLabel: String, metaLabel: String,
-    ): Boolean = metaLabel.isBlank() ||
-        normalizeDubLabel(preloadedLabel) == normalizeDubLabel(metaLabel)
+    fun preloadLabelMatches(preloadedLabel: String, metaLabel: String): Boolean =
+        metaLabel.isBlank() ||
+            normalizeDubLabel(preloadedLabel) == normalizeDubLabel(metaLabel)
 
     private val titleKeyRegex = Regex("[^\\p{L}\\p{N}]+")
 
@@ -1640,9 +1642,8 @@ object Logic {
      * player langsung pindah episode berikut tanpa hitung
      * mundur/konfirmasi; penonton menunggu sync host.
      */
-    fun shouldResumeEndedNext(
-        ended: Boolean, isHost: Boolean, hasNext: Boolean,
-    ): Boolean = ended && isHost && hasNext
+    fun shouldResumeEndedNext(ended: Boolean, isHost: Boolean, hasNext: Boolean): Boolean =
+        ended && isHost && hasNext
 
     /** Lebar modal konfirmasi: penuh di HP, dibatasi di TV. */
     fun modalWidthDp(screenWidthDp: Int): Int =
