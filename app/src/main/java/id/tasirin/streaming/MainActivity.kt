@@ -219,7 +219,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     // pindah tanpa konfirmasi/hitung mundur; penonton preload
     // mengikuti meta host dan pindah mengikuti sync host.
     // Kunci = identitas episode asal (Logic.preloadKey).
-    private var nextReadyIndicator: TextView? = null
     private var preloadGeneration = 0
     private var preloadActiveKey = ""
     private var preloadFailedKey = ""
@@ -3321,16 +3320,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // sama mempertahankan penanda transisi itu.
         val prevDetail = nowDetail
         val prevEpisode = nowEpisode
-        val sameTitle = prevDetail?.item?.detailPath ==
-            detail.item.detailPath
+        val sameTitle =
+            prevDetail?.item?.detailPath == detail.item.detailPath
         val fallbackSameEpisode = pendingSeamlessTransition &&
-            sameTitle && Logic.sameEpisode(prevEpisode, ep)
-        pendingSeamlessTransition = Logic.isEpisodeTransition(
+            sameTitle &&
+            Logic.sameEpisode(prevEpisode, ep)
+        val episodeTransition = Logic.isEpisodeTransition(
             prevDetail?.item?.detailPath ?: "",
             prevEpisode,
             detail.item.detailPath,
             ep
-        ) || fallbackSameEpisode
+        )
+        pendingSeamlessTransition =
+            episodeTransition || fallbackSameEpisode
         nowDetail = detail
         nowEpisode = ep
         nowSources = sources
@@ -3785,7 +3787,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         playerQualityView?.text = nowQualityLabel
         playerQualityView?.visibility =
             if (nowQualityLabel.isEmpty()) View.GONE else View.VISIBLE
-        nextReadyIndicator?.visibility = View.GONE
         suppressControllerForTransition(pv)
         nowResumeKey = pendingResumeKey
         pendingResumeKey = ""
@@ -3999,25 +4000,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 Gravity.END or Gravity.TOP,
             ).apply { topMargin = dp(52); marginEnd = dp(12) },
         )
-        // Indikator kecil episode berikut siap preload:
-        // tidak bisa difokus/diklik, fokus D-pad TV dan
-        // kontrol player tidak terganggu; tanpa konfirmasi.
-        val nextReady = text("Episode berikut siap", 13f, bold = true).apply {
-            setBackgroundColor(Color.argb(200, 26, 30, 38))
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            visibility = View.GONE
-            isFocusable = false
-            isClickable = false
-        }
-        nextReadyIndicator = nextReady
-        frame.addView(
-            nextReady,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.END or Gravity.BOTTOM,
-            ).apply { marginEnd = dp(16); bottomMargin = dp(64) },
-        )
+        // Preload episode berikut senyap (pemilik 13:51):
+        // tanpa indikator teks/toast apa pun.
         // Bar kontrol atas kecil: kembali, judul, CC, Chat,
         // Detail, gear. Muncul/sembunyi mengikuti kontrol player.
         val topBar = LinearLayout(this).apply {
@@ -4200,13 +4184,32 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     maybePreloadNext()
                 }
                 if (playbackState == Player.STATE_ENDED) {
-                    // Film selesai: resume dibersihkan supaya
-                    // putar ulang mulai dari awal, bukan mepet akhir.
-                    if (nowResumeKey.isNotEmpty()) {
-                        getSharedPreferences("tasirin", MODE_PRIVATE)
-                            .edit().remove(nowResumeKey).apply()
+                    val reallyEnded = Logic.isReallyEnded(
+                        exo.currentPosition / 1000.0,
+                        exo.duration / 1000.0
+                    )
+                    if (reallyEnded) {
+                        // Film selesai: resume dibersihkan supaya
+                        // putar ulang mulai dari awal.
+                        if (nowResumeKey.isNotEmpty()) {
+                            getSharedPreferences("tasirin", MODE_PRIVATE)
+                                .edit().remove(nowResumeKey).apply()
+                        }
+                        maybeAutoNext()
+                    } else {
+                        // Ended palsu tengah episode (durasi
+                        // manifest/mp4 salah/seek lewat akhir):
+                        // jangan loncat episode berikut, tampilkan
+                        // kontrol supaya bisa seek/putar lagi.
+                        Log.i(
+                            "TasirinPlayer",
+                            "event=ended-rejected posSec=" +
+                                "${exo.currentPosition / 1000} " +
+                                "durSec=${exo.duration / 1000}"
+                        )
+                        clearControllerSuppression()
+                        playerView?.showController()
                     }
-                    maybeAutoNext()
                 }
             }
 
@@ -4311,7 +4314,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     Log.i(
                         "TasirinPlayer",
                         "event=dropped-frames count=$droppedFrames " +
-                            "elapsedMs=$elapsedMs"
+                            "elapsedMs=$elapsedMs",
                     )
                 }
             }
@@ -4435,6 +4438,23 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * tidak mendahului: pindah mengikuti sync host.
      */
     private fun maybeAutoNext() {
+        // Gerbang tamat asli untuk semua jalur (ended,
+        // kembali dari latar, preload selesai): posisi
+        // belum mepet durasi = tidak pindah episode.
+        val exo = player ?: return
+        if (!Logic.isReallyEnded(
+                exo.currentPosition / 1000.0,
+                exo.duration / 1000.0
+            )
+        ) {
+            Log.i(
+                "TasirinPlayer",
+                "event=auto-next-rejected posSec=" +
+                    "${exo.currentPosition / 1000} " +
+                    "durSec=${exo.duration / 1000}"
+            )
+            return
+        }
         val detail = nowDetail ?: return
         val ep = nowEpisode ?: return
         val next = Logic.nextEpisode(detail.episodes, ep)
@@ -4449,8 +4469,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         when {
             ready != null && next != null -> {
                 preloadedNext = null
-                nextReadyIndicator?.visibility = View.GONE
-                pendingEndedNext = true
+                        pendingEndedNext = true
                 pendingPreloadedPlay = ready
                 playerErrorFallbacks = 0
                 playSource(
@@ -4468,11 +4487,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 pendingEndedNext = true
             }
             else -> {
-                if (preloadFailedKey.isNotEmpty() &&
-                    preloadFailedKey == forKey
-                ) {
-                    toast("Preload episode berikut gagal, memuat biasa…")
-                }
+                // Preload gagal: resolve biasa diam-diam,
+                // tanpa pemberitahuan apa pun (pemilik 13:51).
                 playNextEpisodeNow()
             }
         }
@@ -4496,7 +4512,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         preloadedNext = null
         pendingPreloadedPlay = null
         preloadFailedKey = ""
-        nextReadyIndicator?.visibility = View.GONE
     }
 
     /** Kunci episode yang sedang diputar (host lokal/meta). */
@@ -4737,7 +4752,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         if (valid && ready != null) {
             preloadedNext = ready
             preloadFailedKey = ""
-            nextReadyIndicator?.visibility = View.VISIBLE
             val exo = player
             val endedHost = api.isHost &&
                 exo?.playbackState == Player.STATE_ENDED &&
@@ -4748,11 +4762,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
         } else if (valid) {
             // Gagal dicatat per episode asal: tidak diulang
-            // loop; tamat jatuh resolve biasa sekali + toast.
+            // loop; tamat jatuh resolve biasa sekali, senyap.
             preloadFailedKey = forKey
             if (pendingEndedNext) {
                 pendingEndedNext = false
-                toast("Preload episode berikut gagal, memuat biasa…")
                 playNextEpisodeNow()
             }
         }
@@ -4922,7 +4935,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             playerDetailBox = null
             playerMenuBox = null
             playerSideCol = null
-            nextReadyIndicator = null
         }
     }
 
@@ -5379,7 +5391,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     "event=sync-seek driftSec=" +
                         "${(position - currentSec).toInt()}"
                 )
-                exo.seekTo((position * 1000).toLong())
+                exo.seekTo(
+                    (Logic.clampSeekPosition(
+                        position,
+                        exo.duration / 1000.0
+                    ) * 1000).toLong()
+                )
             }
             exo.playWhenReady = playing
             postUiDelayed({ applyingRemote = false }, 800)

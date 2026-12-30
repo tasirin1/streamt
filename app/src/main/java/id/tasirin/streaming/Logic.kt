@@ -1296,6 +1296,28 @@ object Logic {
     /** Tamat: host langsung pindah, penonton menunggu sync. */
     fun shouldPlayNextOnEnded(isHost: Boolean, hasNext: Boolean) = isHost && hasNext
 
+    /**
+     * Tamat asli hanya bila posisi mepet durasi (sisa
+     * <=2 detik). STATE_ENDED palsu di tengah episode
+     * (durasi manifest/mp4 salah, seek lewat akhir) tidak
+     * boleh melompat ke episode berikut (pemilik 13:53).
+     * Durasi tidak diketahui = tidak terbukti tamat.
+     */
+    fun isReallyEnded(positionSec: Double, durationSec: Double): Boolean =
+        durationSec > 0 && positionSec >= durationSec - 2
+
+    /**
+     * Seek sync tidak melewati durasi sumber sendiri:
+     * posisi host bisa melebihi durasi sumber penonton,
+     * seek lewat akhir memicu ended palsu lalu loncat.
+     */
+    fun clampSeekPosition(positionSec: Double, durationSec: Double): Double =
+        if (durationSec > 5) {
+            positionSec.coerceIn(0.0, durationSec - 3)
+        } else {
+            positionSec.coerceAtLeast(0.0)
+        }
+
     /** Warm-up terbatas: manifest dibatasi, file range awal. */
     fun preloadWarmKind(ext: String): String =
         if (normalizeStreamExt(ext) in setOf("mpd", "m3u8")) {
@@ -1335,8 +1357,7 @@ object Logic {
         (next.se > prev.se || (next.se == prev.se && next.ep > prev.ep))
 
     /** Episode tujuan sama (fallback sumber transisi). */
-    fun sameEpisode(a: Episode?, b: Episode): Boolean =
-        a != null && a.se == b.se && a.ep == b.ep
+    fun sameEpisode(a: Episode?, b: Episode): Boolean = a != null && a.se == b.se && a.ep == b.ep
 
     /** Transisi mulus hanya bila player+view lama masih ada. */
     fun shouldSeamlessTransition(
@@ -1368,8 +1389,8 @@ object Logic {
         spec: String,
         positionSec: Double,
         episode: String
-    ): String =
-        "event=$event $spec posSec=${positionSec.toInt()} ep=$episode"
+    ): String = "event=$event $spec " +
+        "posSec=${positionSec.toInt()} ep=$episode"
 
     /** Dropped frames kecil sesekali normal; log yang berarti. */
     fun shouldLogDroppedFrames(count: Int): Boolean = count >= 3

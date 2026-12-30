@@ -27,6 +27,17 @@
   saat episode berganti (hanya D-pad/sentuh pengguna);
   judul episode diganti di tempat terasa satu video.
   Penonton mengikuti sync host dengan transisi sama.
+  Indikator teks "Episode berikut siap" dihapus:
+  preload senyap tanpa pemberitahuan apa pun.
+- Bug loncat episode sebelum tamat (pemilik 13:53):
+  STATE_ENDED palsu tengah episode (durasi manifest/mp4
+  salah, seek sync melewati durasi sumber penonton)
+  tidak lagi memicu episode berikut. Auto-next hanya
+  bila posisi benar-benar mepet durasi (sisa <=2 detik)
+  di semua jalur (ended, kembali dari latar, preload
+  selesai); ended palsu dicatat log ended-rejected dan
+  kontrol ditampilkan untuk seek/putar lagi. Seek sync
+  dibatasi durasi sumber sendiri.
 - Artifact/kedipan saat menonton ditelusuri dari log
   Koyeb (DASH 480/1080 tanpa stream-error segmen; error
   428 hanya jalur mp4 lama) dan kode (ABR tanpa penahan

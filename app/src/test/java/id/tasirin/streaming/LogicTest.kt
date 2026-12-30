@@ -1180,6 +1180,29 @@ class LogicTest {
         assertEquals("unknown", Logic.seekReasonName(99))
     }
 
+    @Test fun janganLoncatEpisodeSebelumBenarBenarTamat() {
+        // Bug pemilik 13:53: nonton belum habis tiba-tiba
+        // loncat episode berikut. STATE_ENDED palsu (durasi
+        // manifest/mp4 salah, seek sync lewat durasi) tidak
+        // boleh memicu auto-next: hanya posisi mepet durasi.
+        assertTrue(Logic.isReallyEnded(1799.0, 1800.0))
+        assertTrue(Logic.isReallyEnded(1798.0, 1800.0))
+        assertTrue(Logic.isReallyEnded(1800.0, 1800.0))
+        assertFalse(Logic.isReallyEnded(900.0, 1800.0))
+        assertFalse(Logic.isReallyEnded(1790.0, 1800.0))
+        assertFalse(Logic.isReallyEnded(0.0, 1800.0))
+        // Durasi tidak diketahui: tidak terbukti tamat.
+        assertFalse(Logic.isReallyEnded(1799.0, 0.0))
+        assertFalse(Logic.isReallyEnded(1799.0, -1.0))
+        // Seek sync penonton tidak boleh melewati durasi
+        // sumbernya sendiri (durasi antar-sumber beda):
+        // seek lewat akhir memicu ended palsu -> loncat.
+        assertEquals(1797.0, Logic.clampSeekPosition(1850.0, 1800.0), 0.0)
+        assertEquals(900.0, Logic.clampSeekPosition(900.0, 1800.0), 0.0)
+        assertEquals(1850.0, Logic.clampSeekPosition(1850.0, 0.0), 0.0)
+        assertEquals(0.0, Logic.clampSeekPosition(-5.0, 1800.0), 0.0)
+    }
+
     @Test fun transisiEpisodeTanpaKontrolMunculSendiri() {
         // Episode berikut judul sama = transisi mulus; judul
         // lain/episode sama/mundur bukan transisi.
