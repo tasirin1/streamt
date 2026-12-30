@@ -998,16 +998,12 @@ object Logic {
      * sebenarnya dimasuki, dan dua perangkat yang merasa
      * sekode terlihat sendirian masing-masing.
      */
-    fun normalizeRoomCode(code: String): String =
-        code.trim().take(12).uppercase().filter {
-            it in 'A'..'Z' || it in '0'..'9' || it == '-'
-        }
+    fun normalizeRoomCode(code: String): String = code.trim().take(12)
+        .uppercase().filter { it in 'A'..'Z' || it in '0'..'9' || it == '-' }
 
     /** Kode room aman untuk tautan undangan + server. */
-    fun validRoomCode(code: String): Boolean =
-        code.length in 4..12 && code.all {
-            it in 'A'..'Z' || it in '0'..'9' || it == '-'
-        }
+    fun validRoomCode(code: String): Boolean = code.length in 4..12 &&
+        code.all { it in 'A'..'Z' || it in '0'..'9' || it == '-' }
 
     /** Hasil muat lama tidak boleh menimpa muat yang lebih baru. */
     fun isCurrentGeneration(generation: Int, current: Int): Boolean =
