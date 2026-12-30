@@ -41,21 +41,32 @@ android {
         // Android 6 (STB B860H) ke atas, HP dan Android TV satu APK.
         minSdk = 23
         targetSdk = 34
-        versionCode = 20
-        versionName = "0.1.20"
+        versionCode = 21
+        versionName = "0.1.21"
     }
     signingConfigs {
-        // Sideload pemilik: kunci stabil dari cache CI
-        // (~/.android/debug.keystore), bukan kunci debug runner
-        // yang berubah tiap run dan menolak update menimpa.
-        // APK rilis non-debuggable. Jangan commit keystore.
+        // Sideload pemilik: keystore permanen dari GitHub
+        // Actions Secrets (RELEASE_KEYSTORE_*), diteruskan
+        // workflow lewat env. Cache CI terbukti tidak
+        // persisten (sertifikat berubah tiap rilis), jadi
+        // tidak dipakai lagi. Tanpa env (PR/lokal) jatuh ke
+        // kunci debug sekali pakai. Jangan commit keystore.
         create("sideload") {
-            storeFile = file(
-                System.getProperty("user.home") + "/.android/debug.keystore",
-            )
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            val ksPath = System.getenv("RELEASE_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storeType = "PKCS12"
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            } else {
+                storeFile = file(
+                    System.getProperty("user.home") + "/.android/debug.keystore",
+                )
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
     }
     buildTypes {

@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.1.21] - 2026-12-30
+
+### Changed
+
+- Keystore sideload permanen dari GitHub Actions Secrets
+  menggantikan cache Actions yang terbukti tidak persisten
+  (sertifikat berubah tiap rilis, update menimpa ditolak).
+  Mulai rilis ini sertifikat stabil selamanya; dari
+  v0.1.20 perlu uninstall sekali terakhir karena
+  sertifikat berubah untuk terakhir kalinya. Sidik
+  sertifikat SHA-256 awalan ED:F1:96:D5 akhiran 45:12:A7.
+
 ## [0.1.20] - 2026-12-30
 
 ### Changed

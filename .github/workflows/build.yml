@@ -23,30 +23,45 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.13"
-      # Kunci tanda tangan sideload stabil antar-rilis: dulu
-      # kunci debug runner dibuat baru tiap run sehingga APK
-      # rilis berikutnya tidak bisa update menimpa (terbukti
-      # sertifikat v0.1.8 != v0.1.9). Keystore disimpan di
-      # cache Actions, TIDAK di-commit ke repo.
-      # PR tidak pernah menerima kunci stabil: kode PR berjalan
-      # di runner yang sama, kunci resmi tidak boleh bocor.
-      - name: Pulihkan kunci tanda tangan sideload
+      # Kunci tanda tangan sideload permanen dari GitHub
+      # Actions Secrets (RELEASE_KEYSTORE_*). Cache Actions
+      # terbukti tidak persisten: sertifikat berubah tiap
+      # rilis dan update menimpa ditolak Android.
+      # PR tidak pernah menerima kunci permanen: kode PR
+      # berjalan di runner yang sama, kunci resmi tidak
+      # boleh bocor; PR memakai kunci debug sekali pakai.
+      - name: Siapkan kunci tanda tangan permanen
         if: github.event_name != 'pull_request'
-        uses: actions/cache@v6
-        with:
-          path: ~/.android/debug.keystore
-          key: tasirin-sideload-keystore-v1
-      - name: Buat kunci bila belum ada
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ] || [ -z "$RELEASE_KEYSTORE_PASSWORD" ] \
+             || [ -z "$RELEASE_KEY_ALIAS" ] || [ -z "$RELEASE_KEY_PASSWORD" ]; then
+            echo "Secret RELEASE_KEYSTORE_* belum lengkap"
+            exit 1
+          fi
+          mkdir -p ~/.android
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > ~/.android/release.p12
+          chmod 600 ~/.android/release.p12
+          {
+            echo "RELEASE_KEYSTORE_PATH=$HOME/.android/release.p12"
+            echo "RELEASE_KEYSTORE_PASSWORD=$RELEASE_KEYSTORE_PASSWORD"
+            echo "RELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS"
+            echo "RELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+      - name: Buat kunci debug sekali pakai (PR)
+        if: github.event_name == 'pull_request'
         run: |
           mkdir -p ~/.android
-          if [ ! -f ~/.android/debug.keystore ]; then
-            keytool -genkeypair -v \
-              -keystore ~/.android/debug.keystore \
-              -storepass android -keypass android \
-              -alias androiddebugkey -keyalg RSA -keysize 2048 \
-              -validity 10950 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
+          keytool -genkeypair -v \
+            -keystore ~/.android/debug.keystore \
+            -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 \
+            -validity 10950 \
+            -dname "CN=Android Debug,O=Android,C=US"
       - name: Tag harus sama dengan versionName
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
