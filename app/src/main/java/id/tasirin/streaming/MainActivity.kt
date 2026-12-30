@@ -190,6 +190,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         const val NAV_RAIL_WIDTH_DP = 96
         const val NAV_RAIL_CELL_DP = 68
         const val NAV_RAIL_LOGO_DP = 36
+        const val REMOTE_HOLD_MS = 1500L
     }
     private var isFullscreen = false
     private var playerTopBar: View? = null
@@ -2957,13 +2958,13 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     // dari perangkat ini (proksi ditolak CDN 428);
                     // sync di bawah tetap streamPath proksi + meta.
                     val directUrl = Logic.directMp4Url(source, sources)
+                    currentSyncUrl = api.absolute(streamPath)
                     startPlayer(
                         directUrl.ifEmpty { api.absolute(streamPath) },
                         "${detail.item.title} ${Logic.episodeLabel(ep)}",
                         source.ext,
                         positionSec = startPos,
                         playing = true,
-                        syncUrl = api.absolute(streamPath),
                     )
                     // Siarkan ke room hanya bila host: penonton
                     // yang memilih sumber sendiri tidak merebut sync.
@@ -3099,14 +3100,92 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         return builder.build()
     }
 
+    /**
+     * Penonton: proksi mp4 gagal (428 IP server) -> resolve
+     * mp4 sendiri dari meta dan putar langsung lokal. URL host
+     * tidak pernah diterima; identitas sync tetap id proksi.
+     */
+    private fun tryViewerDirectMp4(exo: ExoPlayer): Boolean {
+        val meta = remoteMeta ?: return false
+        val extOk = meta.optString("ext").lowercase() == "mp4"
+        val pathOk = meta.optString("detailPath").isNotEmpty()
+        val eligible = !api.isHost && !viewerDirectTried && extOk && pathOk
+        if (!eligible) return false
+        viewerDirectTried = true
+        toast("Film gagal lewat server, mencoba langsung\u2026")
+        val syncUrl = currentSyncUrl
+        val title = remoteTitle
+        val posSec = exo.currentPosition / 1000.0
+        val wasPlaying = exo.playWhenReady
+        io.execute {
+            val pick = runCatching {
+                val provider = meta.optString("provider", "moviebox")
+                val detail = api.detail(
+                    provider,
+                    meta.optString("detailPath"),
+                    knownAdult = meta.optBoolean("adult"),
+                )
+                val ep = Episode(meta.optInt("se"), meta.optInt("ep"), "")
+                val resolved = fetchSourcesFor(detail, ep)
+                resolved.first
+                    .map { it to Logic.directMp4Candidate(it) }
+                    .filter { it.second.isNotEmpty() }
+                    .sortedWith(
+                        compareBy<Pair<PlaySource, String>> {
+                            if (Logic.normalizeDubLabel(it.first.label) ==
+                                Logic.normalizeDubLabel(
+                                    meta.optString("label"),
+                                )
+                            ) {
+                                0
+                            } else {
+                                1
+                            }
+                        }.thenBy {
+                            if (it.first.quality ==
+                                meta.optInt("quality")
+                            ) {
+                                0
+                            } else {
+                                1
+                            }
+                        }.thenBy {
+                            kotlin.math.abs(
+                                it.first.quality - meta.optInt("quality"),
+                            )
+                        },
+                    ).firstOrNull()
+            }.getOrNull()
+            main.post {
+                if (player !== exo || currentSyncUrl != syncUrl) {
+                    return@post
+                }
+                if (pick == null) {
+                    toast("Film tidak bisa diputar. Coba sumber lain.")
+                } else {
+                    applyingRemote = true
+                    currentSyncUrl = syncUrl
+                    startPlayer(
+                        pick.second, title, "mp4",
+                        positionSec = posSec,
+                        playing = wasPlaying,
+                    )
+                    main.postDelayed(
+                        { applyingRemote = false }, REMOTE_HOLD_MS,
+                    )
+                }
+            }
+        }
+        return true
+    }
+
     private fun startPlayer(
         url: String, title: String, ext: String,
         positionSec: Double, playing: Boolean,
-        syncUrl: String = url,
     ) {
         nowTitle = title
         currentStreamUrl = url
-        currentSyncUrl = syncUrl
+        if (currentSyncUrl.isEmpty()) currentSyncUrl = url
         resumeClampPending = positionSec > 0
         ++screenInstance
         screenKind = "player"
@@ -3483,83 +3562,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
 
             override fun onPlayerError(error: PlaybackException) {
                 if (exo !== player) return
-                // Penonton: proksi mp4 gagal (428 IP server) ->
-                // resolve mp4 sendiri dari meta dan putar langsung
-                // lokal. URL host tidak pernah diterima; identitas
-                // sync tetap id proksi host.
-                val meta = remoteMeta
-                if (!api.isHost && !viewerDirectTried && meta != null &&
-                    meta.optString("ext").lowercase() == "mp4" &&
-                    meta.optString("detailPath").isNotEmpty()
-                ) {
-                    viewerDirectTried = true
-                    toast("Film gagal lewat server, mencoba langsung…")
-                    val syncUrl = currentSyncUrl
-                    val title = remoteTitle
-                    val posSec = exo.currentPosition / 1000.0
-                    val wasPlaying = exo.playWhenReady
-                    io.execute {
-                        val pick = runCatching {
-                            val provider = meta.optString(
-                                "provider", "moviebox",
-                            )
-                            val detail = api.detail(
-                                provider,
-                                meta.optString("detailPath"),
-                                knownAdult = meta.optBoolean("adult"),
-                            )
-                            val ep = Episode(
-                                meta.optInt("se"), meta.optInt("ep"), "",
-                            )
-                            val resolved = fetchSourcesFor(detail, ep)
-                            resolved.first
-                                .map { it to Logic.directMp4Candidate(it) }
-                                .filter { it.second.isNotEmpty() }
-                                .sortedWith(
-                                    compareBy<Pair<PlaySource, String>> {
-                                        if (Logic.normalizeDubLabel(
-                                                it.first.label,
-                                            ) == Logic.normalizeDubLabel(
-                                                meta.optString("label"),
-                                            )
-                                        ) 0 else 1
-                                    }.thenBy {
-                                        if (it.first.quality ==
-                                            meta.optInt("quality")
-                                        ) 0 else 1
-                                    }.thenBy {
-                                        kotlin.math.abs(
-                                            it.first.quality -
-                                                meta.optInt("quality"),
-                                        )
-                                    },
-                                ).firstOrNull()
-                        }.getOrNull()
-                        main.post {
-                            if (player !== exo ||
-                                currentSyncUrl != syncUrl
-                            ) return@post
-                            if (pick == null) {
-                                toast(
-                                    "Film tidak bisa diputar. " +
-                                        "Coba sumber lain.",
-                                )
-                            } else {
-                                applyingRemote = true
-                                startPlayer(
-                                    pick.second, title, "mp4",
-                                    positionSec = posSec,
-                                    playing = wasPlaying,
-                                    syncUrl = syncUrl,
-                                )
-                                main.postDelayed(
-                                    { applyingRemote = false }, 1500,
-                                )
-                            }
-                        }
-                    }
-                    return
-                }
+                if (tryViewerDirectMp4(exo)) return
                 val detail = nowDetail
                 val ep = nowEpisode
                 val nextIndex = Logic.nextFallbackIndex(
@@ -4232,6 +4235,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             }
             applyingRemote = true
             pendingResumeKey = ""
+            currentSyncUrl = absolute
             startPlayer(absolute, title, ext, position, playing)
             main.postDelayed({ applyingRemote = false }, 1500)
         } else {

@@ -532,26 +532,34 @@ object Logic {
      * sync tetap id proksi + meta, tidak disiarkan ke penonton.
      */
     fun directMp4Candidate(source: PlaySource): String {
-        if (source.origin != "browser") return ""
-        if (source.provider != "moviebox" &&
-            source.provider != "moviebox-web"
-        ) return ""
-        if (source.signCookie.isNotEmpty()) return ""
-        if (source.ext.lowercase() != "mp4") return ""
         val url = source.url.trim()
-        if (!url.lowercase().startsWith("https://")) return ""
         val host = url.substringAfter("://").substringBefore("/")
             .substringBefore(":").lowercase().trimEnd('.')
-        if (host.isEmpty() || host == "localhost" ||
-            host.endsWith(".local") || host.endsWith(".internal") ||
-            host.contains(":") ||
-            Regex("^(0\\.|127\\.|10\\.|192\\.168\\.|169\\.254\\.)")
-                .containsMatchIn(host) ||
-            Regex("^172\\.(1[6-9]|2\\d|3[01])\\.").containsMatchIn(host) ||
+        val providerOk = source.provider in
+            setOf("moviebox", "moviebox-web")
+        val formatOk = source.ext.lowercase() == "mp4"
+        val eligible = source.origin == "browser" && providerOk &&
+            source.signCookie.isEmpty() && formatOk &&
+            url.lowercase().startsWith("https://") && isPublicHost(host)
+        return if (eligible) url else ""
+    }
+
+    private fun isPublicHost(host: String): Boolean {
+        val privatePrefixes = listOf(
+            "0.", "127.", "10.", "192.168.", "169.254."
+        )
+        val privatePatterns = listOf(
+            Regex("^172\\.(1[6-9]|2\\d|3[01])\\."),
             Regex("^100\\.(6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.")
-                .containsMatchIn(host)
-        ) return ""
-        return url
+        )
+        val namedPrivate = host == "localhost" ||
+            host.endsWith(".local") || host.endsWith(".internal")
+        val prefixPrivate = privatePrefixes.any { host.startsWith(it) }
+        val patternPrivate = privatePatterns.any {
+            it.containsMatchIn(host)
+        }
+        return host.isNotEmpty() && !namedPrivate &&
+            !host.contains(":") && !prefixPrivate && !patternPrivate
     }
 
     /**
@@ -561,11 +569,11 @@ object Logic {
      */
     fun directMp4Url(
         source: PlaySource,
-        sources: List<PlaySource>,
+        sources: List<PlaySource>
     ): String {
         val hasProven = sources.any {
-            it.origin == "server" || it.ext.lowercase() in
-                setOf("mpd", "m3u8")
+            it.origin == "server" ||
+                it.ext.lowercase() in setOf("mpd", "m3u8")
         }
         return if (hasProven) "" else directMp4Candidate(source)
     }
