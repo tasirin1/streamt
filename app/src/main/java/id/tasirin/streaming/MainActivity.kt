@@ -2187,10 +2187,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             // screenshot pemilik 2026-12-29 20:06 WIB), poster
             // film tegak tetap.
             (holder.poster as WideThumbView).wide = wide
+            val posterHeight = if (wide) {
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            } else {
+                dp(Logic.posterHeightDp(isTv, gridWidthDp, gridSpan))
+            }
             holder.poster.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                if (wide) ViewGroup.LayoutParams.WRAP_CONTENT
-                else dp(Logic.posterHeightDp(isTv, gridWidthDp, gridSpan))
+                posterHeight
             )
             loadPoster(holder.poster, item.poster, wide)
             holder.view.setOnClickListener { onClick(item) }

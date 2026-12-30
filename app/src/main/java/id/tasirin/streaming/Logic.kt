@@ -55,6 +55,18 @@ object Logic {
     const val NAV_TEXT_INACTIVE = 0xFF9AA3B2.toInt()
     const val NAV_LABEL_SP = 11f
     const val NAV_LABEL_SP_RAIL = 12f
+    const val SPAN_HP = 4
+    const val SPAN_TV_XL = 10
+    const val SPAN_TV = 8
+    const val SPAN_TV_KECIL = 6
+    const val SPAN_TV_SEMPIT = 5
+    const val LEBAR_TV_XL_DP = 1400
+    const val LEBAR_TV_DP = 900
+    const val LEBAR_TV_KECIL_DP = 700
+    const val POSTER_HP_DP = 128
+    const val POSTER_TV_MIN_DP = 140
+    const val POSTER_TV_MAX_DP = 210
+    const val REL_DAN_PADDING_DP = 112
 
     fun chipTextColor(selected: Boolean, focused: Boolean): Int =
         if (selected && !focused) CHIP_TEXT_SELECTED else CHIP_TEXT_NORMAL
@@ -130,25 +142,24 @@ object Logic {
      * TV 1080p (960dp) 8 per baris, lebih lebar 10.
      */
     fun catalogSpan(tv: Boolean, widthDp: Int): Int = when {
-        !tv -> 4
-        widthDp >= 1400 -> 10
-        widthDp >= 900 -> 8
-        widthDp >= 700 -> 6
-        else -> 5
+        !tv -> SPAN_HP
+        widthDp >= LEBAR_TV_XL_DP -> SPAN_TV_XL
+        widthDp >= LEBAR_TV_DP -> SPAN_TV
+        widthDp >= LEBAR_TV_KECIL_DP -> SPAN_TV_KECIL
+        else -> SPAN_TV_SEMPIT
     }
 
     /**
      * Lebar thumbnail dewasa dalam satuan kolom: HP 1 kolom
      * penuh; TV 2-3 per baris rapi, bukan selebar layar.
      */
-    fun wideSpanSize(tv: Boolean, span: Int): Int =
-        if (tv) maxOf(2, (span + 2) / 3) else span
+    fun wideSpanSize(tv: Boolean, span: Int): Int = if (tv) maxOf(2, (span + 2) / 3) else span
 
     /** Tinggi poster tegak mengikuti lebar kartu TV. */
     fun posterHeightDp(tv: Boolean, widthDp: Int, span: Int): Int {
-        if (!tv) return 128
-        val cardDp = (widthDp - 112) / maxOf(1, span)
-        return (cardDp * 3 / 2).coerceIn(140, 210)
+        if (!tv) return POSTER_HP_DP
+        val cardDp = (widthDp - REL_DAN_PADDING_DP) / maxOf(1, span)
+        return (cardDp * 3 / 2).coerceIn(POSTER_TV_MIN_DP, POSTER_TV_MAX_DP)
     }
 
     /** Urutan item navigasi utama, sama bar bawah dan rel TV. */
