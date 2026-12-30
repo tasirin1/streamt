@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [0.1.20] - 2026-12-30
+
+### Changed
+
+- Episode berikut dimuat di latar belakang selagi episode
+  sekarang diputar (preload mulai sisa <=120 detik atau
+  80% durasi, sama website): sumber di-resolve jalur sama
+  putar biasa (perangkat MovieBox + server, urutan Dub
+  Indonesia, Sub Indonesia, Original, bahasa lain),
+  didaftarkan ke proksi token room, dan manifest/range
+  awal dihangatkan terbatas. Tanpa player kedua supaya
+  decoder STB Android 6 tidak direbut dari film berjalan.
+  Episode tamat host langsung pindah tanpa konfirmasi/
+  hitung mundur 10 detik; indikator kecil "Episode
+  berikut siap" tidak mengganggu fokus D-pad. Penonton
+  preload mengikuti meta host dan pindah mengikuti sync
+  host, tidak mendahului. Preload dilewati/dibatalkan
+  pada koneksi metered, hemat data latar, atau hemat
+  baterai, dan dibatalkan saat pindah judul/episode,
+  keluar player/room, atau stop. Preload gagal jatuh
+  resolve biasa sekali dengan toast, tidak berputar loop.
+
 ## [0.1.19] - 2026-12-30
 
 ### Fixed

@@ -1176,6 +1176,90 @@ object Logic {
         return if (idx < 0) null else sorted.getOrNull(idx + 1)
     }
 
+    // Preload episode berikut (pemilik 2026-12-30): dimuat di
+    // latar selagi episode sekarang diputar, tamat langsung
+    // pindah tanpa konfirmasi/hitung mundur. Ambang sama
+    // website: sisa <=120 detik atau sudah 80% durasi.
+    const val PRELOAD_REMAINING_SEC = 120.0
+    const val PRELOAD_PROGRESS_FRACTION = 0.8
+    const val PRELOAD_WARM_MANIFEST_BYTES = 512 * 1024
+    const val PRELOAD_WARM_RANGE_BYTES = 256 * 1024
+    const val PRELOAD_WARM_TIMEOUT_SEC = 15L
+    const val PRELOAD_WARM_BUFFER_BYTES = 8192
+    const val PRELOAD_MAX_AGE_MS = 600_000L
+
+    /** Sudah waktunya preload episode berikut? */
+    fun preloadDue(positionSec: Double, durationSec: Double): Boolean {
+        if (durationSec <= 0 || positionSec < 0) return false
+        val remaining = durationSec - positionSec
+        return remaining <= PRELOAD_REMAINING_SEC ||
+            positionSec >= durationSec * PRELOAD_PROGRESS_FRACTION
+    }
+
+    /** Kunci identitas episode asal untuk dedupe preload. */
+    fun preloadKey(
+        provider: String, detailPath: String, se: Int, ep: Int,
+    ): String = "$provider|$detailPath|$se|$ep"
+
+    /** Hemat data: metered/hemat latar/hemat baterai = lewati. */
+    fun preloadSaveData(
+        metered: Boolean, restrictBackground: Boolean, powerSave: Boolean,
+    ): Boolean = metered || restrictBackground || powerSave
+
+    /**
+     * Satu preload saja: kunci yang sedang jalan/siap/gagal
+     * (blockedKeys) tidak diulang; hemat data, belum ambang,
+     * atau tidak ada episode berikut tidak jalan.
+     */
+    fun shouldStartPreload(
+        due: Boolean,
+        hasNext: Boolean,
+        saveData: Boolean,
+        key: String,
+        blockedKeys: Set<String>,
+    ): Boolean = listOf(
+        due, hasNext, !saveData, key.isNotEmpty(), key !in blockedKeys,
+    ).all { it }
+
+    /** Hasil preload hanya dipakai bila episode asal masih sama. */
+    fun preloadStillValid(
+        forKey: String,
+        currentKey: String,
+        inPlayer: Boolean,
+        manualLeave: Boolean,
+    ): Boolean = listOf(
+        forKey.isNotEmpty(), forKey == currentKey,
+        inPlayer, !manualLeave,
+    ).all { it }
+
+    /** Tamat: host langsung pindah, penonton menunggu sync. */
+    fun shouldPlayNextOnEnded(isHost: Boolean, hasNext: Boolean): Boolean =
+        isHost && hasNext
+
+    /** Warm-up terbatas: manifest dibatasi, file range awal. */
+    fun preloadWarmKind(ext: String): String =
+        if (normalizeStreamExt(ext) in setOf("mpd", "m3u8")) {
+            "manifest"
+        } else {
+            "range"
+        }
+
+    fun preloadWarmCapBytes(ext: String): Int =
+        if (preloadWarmKind(ext) == "manifest") {
+            PRELOAD_WARM_MANIFEST_BYTES
+        } else {
+            PRELOAD_WARM_RANGE_BYTES
+        }
+
+    /** Preload terlalu lama: register proksi bisa basi. */
+    fun preloadStale(ageMs: Long): Boolean = ageMs > PRELOAD_MAX_AGE_MS
+
+    /** Label preload penonton wajib cocok host; kosong = bebas. */
+    fun preloadLabelMatches(
+        preloadedLabel: String, metaLabel: String,
+    ): Boolean = metaLabel.isBlank() ||
+        normalizeDubLabel(preloadedLabel) == normalizeDubLabel(metaLabel)
+
     private val titleKeyRegex = Regex("[^\\p{L}\\p{N}]+")
 
     /** Kunci judul untuk mencocokkan judul sama antar-provider. */
@@ -1552,14 +1636,13 @@ object Logic {
     }
 
     /**
-     * Hitung mundur episode berikut yang dibatalkan ke latar
-     * (onStop) dilanjutkan saat host kembali ke player film
-     * yang sudah selesai, kecuali pengguna memang menekan
-     * Batal untuk episode itu.
+     * Film selesai lalu aplikasi ke latar: host kembali ke
+     * player langsung pindah episode berikut tanpa hitung
+     * mundur/konfirmasi; penonton menunggu sync host.
      */
-    fun shouldRestartAutoNext(
-        ended: Boolean, isHost: Boolean, suppressed: Boolean,
-    ): Boolean = ended && isHost && !suppressed
+    fun shouldResumeEndedNext(
+        ended: Boolean, isHost: Boolean, hasNext: Boolean,
+    ): Boolean = ended && isHost && hasNext
 
     /** Lebar modal konfirmasi: penuh di HP, dibatasi di TV. */
     fun modalWidthDp(screenWidthDp: Int): Int =

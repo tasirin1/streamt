@@ -8,10 +8,13 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.media.MediaCodecList
+import android.net.ConnectivityManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.text.InputType
 import android.view.Gravity
 import android.view.KeyEvent
@@ -48,8 +51,11 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.model.GlideUrl
 import com.bumptech.glide.load.model.LazyHeaders
+import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /**
@@ -144,10 +150,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var membersView: TextView? = null
     private var settingsMembersView: TextView? = null
     private var anchorRunnable: Runnable? = null
-    private var autoNextRunnable: Runnable? = null
-    private var autoNextBox: View? = null
-    private var autoNextText: TextView? = null
-    private var autoNextSuppressedKey = ""
+
+    // Preload episode berikut: resolve+register+warm di latar
+    // selagi episode sekarang diputar. Tamat host langsung
+    // pindah tanpa konfirmasi/hitung mundur; penonton preload
+    // mengikuti meta host dan pindah mengikuti sync host.
+    // Kunci = identitas episode asal (Logic.preloadKey).
+    private var nextReadyIndicator: TextView? = null
+    private var preloadGeneration = 0
+    private var preloadActiveKey = ""
+    private var preloadFailedKey = ""
+    private var preloadedNext: PreloadedNext? = null
+    private var pendingPreloadedPlay: PreloadedNext? = null
+    private var pendingEndedNext = false
 
     // Keadaan putar
     private var player: ExoPlayer? = null
@@ -299,15 +314,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         if (screenKind == "player") {
             enterFullscreen()
-            // Film selesai lalu aplikasi ke latar: hitung
-            // mundur auto-next yang dibatalkan onStop
-            // dilanjutkan, room tidak macet di film selesai.
+            // Film selesai lalu aplikasi ke latar: host kembali
+            // langsung pindah episode berikut tanpa hitung
+            // mundur, room tidak macet di film selesai.
+            val detail = nowDetail
             val ep = nowEpisode
-            if (Logic.shouldRestartAutoNext(
+            val hasNext = detail != null && ep != null &&
+                Logic.nextEpisode(detail.episodes, ep) != null
+            if (Logic.shouldResumeEndedNext(
                     exo?.playbackState == Player.STATE_ENDED,
-                    api.isHost,
-                    ep != null && autoNextSuppressedKey ==
-                        "${ep.se}|${ep.ep}",
+                    api.isHost, hasNext,
                 )
             ) {
                 maybeAutoNext()
@@ -319,7 +335,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // Pindah aplikasi: jeda film tanpa menyiarkan pause ke
         // room, dan JANGAN keluar room.
         appInBackground = true
-        cancelAutoNext()
+        // Ke latar: preload berjalan dibatalkan (hemat data),
+        // hasil yang sudah siap tetap disimpan episode sama.
+        cancelPreloadInFlight()
+        pendingEndedNext = false
         saveResumePosition(force = true)
         val exo = player
         // playWhenReady, bukan isPlaying: film buffering saat
@@ -1117,7 +1136,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         currentSection = ""
         captionPrefLang = ""
         captionOff = false
-        autoNextSuppressedKey = ""
+        cancelPreloadAll()
+        pendingEndedNext = false
         nowQualityLabel = ""
         pendingResumeKey = ""
         nowResumeKey = ""
@@ -2825,6 +2845,58 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             Logic.sortCaptions(all.flatMap { it.second })
     }
 
+    /**
+     * Subtitle mentah dari perangkat didaftarkan ke proksi
+     * room-bound dulu: URL CDN asli tidak disiarkan ke
+     * penonton dan tidak dimuat langsung berheader token
+     * room. Gagal daftar = caption dibuang, bukan mentah.
+     */
+    private fun registerCaptions(
+        detail: Api.Detail, captions: List<Caption>,
+    ): List<Caption> = captions.mapNotNull { cap ->
+        if (!Logic.captionNeedsRegister(cap.url)) {
+            cap
+        } else {
+            runCatching {
+                val path = api.registerSource(
+                    PlaySource(
+                        cap.url, cap.lang, 0, "",
+                        Logic.streamExt(cap.url, ""), "browser",
+                        "", detail.item.provider,
+                    ),
+                )
+                if (path.isEmpty()) {
+                    null
+                } else {
+                    Caption(
+                        cap.lang, path,
+                        cap.ext.ifEmpty { Logic.streamExt(cap.url, "") },
+                    )
+                }
+            }.getOrNull()
+        }
+    }
+
+    /**
+     * Resolve sumber satu episode jalur sama putar biasa:
+     * provider sendiri (perangkat MovieBox + server), kosong
+     * baru provider lain; urutan Dub Indonesia -> Sub
+     * Indonesia -> Original -> bahasa lain (sortSources).
+     * Dipakai auto-next dan preload episode berikut.
+     */
+    private fun resolveEpisodeSources(
+        detail: Api.Detail, ep: Episode,
+    ): Pair<List<PlaySource>, List<Caption>> {
+        val own = fetchSourcesFor(detail, ep)
+        val resolved = if (own.first.isNotEmpty()) {
+            own
+        } else {
+            fetchOtherProviderSources(detail, ep)
+        }
+        return Logic.sortSources(resolved.first, hevcSupported) to
+            resolved.second
+    }
+
     private fun loadSources(detail: Api.Detail, ep: Episode, box: LinearLayout) {
         val instance = screenInstance
         val generation = ++sourcesGeneration
@@ -2943,6 +3015,17 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         startPositionSec: Double? = null,
         startPlaying: Boolean = true,
     ) {
+        // Hasil preload yang diserahkan auto-next dipakai apa
+        // adanya (tanpa resolve/register ulang); preload lain
+        // dibatalkan karena judul/episode/sumber berganti.
+        val preloaded = pendingPreloadedPlay?.takeIf {
+            it.matches(detail, ep, source) &&
+                !Logic.preloadStale(
+                    System.currentTimeMillis() - it.createdAtMs,
+                )
+        }
+        pendingPreloadedPlay = null
+        cancelPreloadAll()
         nowDetail = detail
         nowEpisode = ep
         nowSources = sources
@@ -2959,7 +3042,9 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         val generation = ++playGeneration
         io.execute {
             try {
-                val streamPath = if (source.origin == "server") {
+                val streamPath = if (preloaded != null) {
+                    preloaded.streamPath
+                } else if (source.origin == "server") {
                     source.url
                 } else {
                     api.registerSource(source)
@@ -2969,28 +3054,8 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 if (!Logic.isProxyStreamPath(streamPath)) {
                     throw IllegalStateException(Logic.GENERIC_ERROR)
                 }
-                // Subtitle mentah dari perangkat didaftarkan ke
-                // proksi room-bound dulu: URL CDN asli tidak
-                // disiarkan ke penonton dan tidak dimuat langsung
-                // berheader token room. Gagal daftar = caption
-                // dibuang, bukan dimuat mentah.
-                val safeCaptions = captions.mapNotNull { cap ->
-                    if (!Logic.captionNeedsRegister(cap.url)) cap
-                    else runCatching {
-                        val path = api.registerSource(
-                            PlaySource(
-                                cap.url, cap.lang, 0, "",
-                                Logic.streamExt(cap.url, ""), "browser",
-                                "", detail.item.provider,
-                            ),
-                        )
-                        if (path.isEmpty()) null
-                        else Caption(
-                            cap.lang, path,
-                            cap.ext.ifEmpty { Logic.streamExt(cap.url, "") },
-                        )
-                    }.getOrNull()
-                }
+                val safeCaptions = preloaded?.captions
+                    ?: registerCaptions(detail, captions)
                 val chosenIndex = Logic.pickCaptionIndex(
                     safeCaptions, captionPrefLang, captionOff,
                 )
@@ -3013,6 +3078,13 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                         ) ||
                         (Logic.isAdultItem(detail.item) && !adultMode)
                     ) {
+                        return@post
+                    }
+                    // Transisi episode berikut selesai resolve
+                    // selagi aplikasi di latar: jangan memutar
+                    // di latar; kembali ke player mengulanginya.
+                    if (pendingEndedNext && appInBackground) {
+                        pendingEndedNext = false
                         return@post
                     }
                     // Riwayat dicatat hanya bila sumber benar-benar
@@ -3114,6 +3186,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     }
                 }
             } catch (e: Exception) {
+                pendingEndedNext = false
                 if (Logic.shouldApplyAsync(instance, screenInstance, generation, playGeneration)) {
                     toast(Logic.friendlyError(e))
                 }
@@ -3283,6 +3356,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         url: String, title: String, ext: String,
         positionSec: Double, playing: Boolean,
     ) {
+        pendingEndedNext = false
         nowTitle = title
         currentStreamUrl = url
         if (currentSyncUrl.isEmpty()) currentSyncUrl = url
@@ -3457,42 +3531,19 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 Gravity.END or Gravity.TOP,
             ).apply { topMargin = dp(52); marginEnd = dp(12) },
         )
-        // Kotak episode berikut: hitung mundur 10 detik ala
-        // website, bisa dibatalkan atau langsung diputar.
-        val nextBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.argb(235, 26, 30, 38))
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+        // Indikator kecil episode berikut siap preload:
+        // tidak bisa difokus/diklik, fokus D-pad TV dan
+        // kontrol player tidak terganggu; tanpa konfirmasi.
+        val nextReady = text("Episode berikut siap", 13f, bold = true).apply {
+            setBackgroundColor(Color.argb(200, 26, 30, 38))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             visibility = View.GONE
+            isFocusable = false
+            isClickable = false
         }
-        autoNextBox = nextBox
-        val nextText = text("", 15f, bold = true)
-        autoNextText = nextText
-        nextBox.addView(nextText)
-        val nextRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(8), 0, 0)
-        }
-        val nextNow = smallButton("Putar sekarang")
-        nextNow.setOnClickListener { playNextEpisodeNow() }
-        nextRow.addView(nextNow)
-        val nextCancel = smallButton("Batal")
-        nextCancel.setOnClickListener {
-            nowEpisode?.let {
-                autoNextSuppressedKey = "${it.se}|${it.ep}"
-            }
-            cancelAutoNext()
-        }
-        nextRow.addView(
-            nextCancel,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { marginStart = dp(8) },
-        )
-        nextBox.addView(nextRow)
+        nextReadyIndicator = nextReady
         frame.addView(
-            nextBox,
+            nextReady,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -3599,8 +3650,9 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 playWhenReady: Boolean, reason: Int,
             ) {
                 if (exo !== player) return
-                // Host memutar ulang dari akhir: auto-next batal.
-                if (playWhenReady) cancelAutoNext()
+                // Host memutar ulang dari akhir: pindah episode
+                // berikut yang menunggu preload batal.
+                if (playWhenReady) pendingEndedNext = false
                 if (applyingRemote || !api.isHost) return
                 // playWhenReady, bukan isPlaying: buffering host
                 // dulu menyiarkan pause ke seluruh room.
@@ -3619,7 +3671,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             ) {
                 if (exo !== player) return
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) {
-                    cancelAutoNext()
+                    pendingEndedNext = false
                 }
                 if (applyingRemote || !api.isHost) return
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) {
@@ -3648,6 +3700,9 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                         exo.seekTo(0)
                         main.postDelayed({ applyingRemote = false }, 800)
                     }
+                }
+                if (playbackState == Player.STATE_READY) {
+                    maybePreloadNext()
                 }
                 if (playbackState == Player.STATE_ENDED) {
                     // Film selesai: resume dibersihkan supaya
@@ -3796,60 +3851,344 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         )
     }
 
-    /** Episode berikut otomatis 10 detik (host saja; penonton ikut sync). */
+    /**
+     * Episode tamat: host langsung pindah episode berikut
+     * tanpa konfirmasi/hitung mundur. Preload siap dipakai
+     * apa adanya, preload berjalan ditunggu, preload gagal
+     * atau belum ada jatuh resolve biasa sekali. Penonton
+     * tidak mendahului: pindah mengikuti sync host.
+     */
     private fun maybeAutoNext() {
         val detail = nowDetail ?: return
         val ep = nowEpisode ?: return
-        if (!api.isHost) return
-        val next = Logic.nextEpisode(detail.episodes, ep) ?: return
-        cancelAutoNext()
-        var remaining = 10
-        autoNextBox?.visibility = View.VISIBLE
-        val runnable = object : Runnable {
-            override fun run() {
-                if (remaining <= 0) {
-                    playNextEpisodeNow()
-                    return
+        val next = Logic.nextEpisode(detail.episodes, ep)
+        if (!Logic.shouldPlayNextOnEnded(api.isHost, next != null)) return
+        val forKey = currentPreloadForKey()
+        val ready = preloadedNext?.takeIf {
+            it.forKey == forKey &&
+                it.episode.se == next?.se && it.episode.ep == next?.ep
+        }
+        when {
+            ready != null && next != null -> {
+                preloadedNext = null
+                nextReadyIndicator?.visibility = View.GONE
+                pendingEndedNext = true
+                pendingPreloadedPlay = ready
+                playerErrorFallbacks = 0
+                playSource(
+                    detail, next, ready.source,
+                    ready.captions, ready.sources,
+                )
+            }
+            preloadActiveKey.isNotEmpty() &&
+                preloadActiveKey == forKey -> {
+                pendingEndedNext = true
+                toast("Memuat episode berikut…")
+            }
+            else -> {
+                if (preloadFailedKey.isNotEmpty() &&
+                    preloadFailedKey == forKey
+                ) {
+                    toast("Preload episode berikut gagal, memuat biasa…")
                 }
-                autoNextText?.text =
-                    "Episode berikut ${Logic.episodeLabel(next)} dalam $remaining detik"
-                remaining--
-                main.postDelayed(this, 1000)
+                playNextEpisodeNow()
             }
         }
-        autoNextRunnable = runnable
-        main.post(runnable)
     }
 
-    private fun cancelAutoNext() {
-        autoNextRunnable?.let { main.removeCallbacks(it) }
-        autoNextRunnable = null
-        autoNextBox?.visibility = View.GONE
+    /** Batalkan preload berjalan; hasil siap tetap disimpan. */
+    private fun cancelPreloadInFlight() {
+        preloadGeneration++
+        preloadActiveKey = ""
+    }
+
+    /**
+     * Batalkan semua preload: pindah judul/episode, keluar
+     * player/room, atau stop. pendingEndedNext dibersihkan
+     * pemanggil yang mengakhiri transisi (releasePlayer,
+     * onStop, keluar room), bukan di sini, supaya transisi
+     * yang sedang jalan tidak kehilangan penandanya.
+     */
+    private fun cancelPreloadAll() {
+        cancelPreloadInFlight()
+        preloadedNext = null
+        pendingPreloadedPlay = null
+        preloadFailedKey = ""
+        nextReadyIndicator?.visibility = View.GONE
+    }
+
+    /** Kunci episode yang sedang diputar (host lokal/meta). */
+    private fun currentPreloadForKey(): String {
+        val detail = nowDetail
+        val ep = nowEpisode
+        val meta = remoteMeta
+        return when {
+            detail != null && ep != null -> Logic.preloadKey(
+                detail.item.provider, detail.item.detailPath, ep.se, ep.ep,
+            )
+            meta != null -> Logic.preloadKey(
+                meta.optString("provider", "moviebox"),
+                meta.optString("detailPath"),
+                meta.optInt("se"), meta.optInt("ep"),
+            )
+            else -> ""
+        }
+    }
+
+    private fun hasNextEpisode(): Boolean {
+        val detail = nowDetail
+        val ep = nowEpisode
+        val meta = remoteMeta
+        return when {
+            detail != null && ep != null ->
+                Logic.nextEpisode(detail.episodes, ep) != null
+            // Penonton belum tahu daftar episode: series (se>0)
+            // dianggap punya berikut, preload membuktikannya.
+            meta != null -> meta.optInt("se") > 0
+            else -> false
+        }
+    }
+
+    /** Mode hemat data perangkat: preload dilewati. */
+    private fun preloadSaveData(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE)
+            as? ConnectivityManager
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val restrict = Build.VERSION.SDK_INT >= 24 &&
+            cm?.restrictBackgroundStatus ==
+                ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+        return Logic.preloadSaveData(
+            cm?.isActiveNetworkMetered == true,
+            restrict,
+            pm?.isPowerSaveMode == true,
+        )
+    }
+
+    /**
+     * Cek berkala (anchor 5 detik + player siap): ambang
+     * sisa <=120 detik/80% tercapai -> preload episode
+     * berikut satu kali. Hemat data membatalkan yang jalan;
+     * transisi episode berikut yang jalan tidak diduplikasi.
+     */
+    private fun maybePreloadNext() {
+        val exo = player
+        val saveData = preloadSaveData()
+        if (saveData) cancelPreloadInFlight()
+        val ready = listOf(
+            exo != null,
+            screenKind == "player",
+            !appInBackground,
+            !manualLeave,
+            exo?.playWhenReady == true,
+            !saveData,
+            !pendingEndedNext,
+        ).all { it }
+        if (ready && exo != null) {
+            val forKey = currentPreloadForKey()
+            val blocked = setOf(
+                preloadActiveKey,
+                preloadedNext?.forKey ?: "",
+                preloadFailedKey,
+            )
+            val due = Logic.preloadDue(
+                exo.currentPosition / 1000.0, exo.duration / 1000.0,
+            )
+            if (Logic.shouldStartPreload(
+                    due, hasNextEpisode(), false, forKey, blocked,
+                )
+            ) {
+                startPreloadNext(forKey)
+            }
+        }
+    }
+
+    private fun startPreloadNext(forKey: String) {
+        val detail = nowDetail
+        val ep = nowEpisode
+        val meta = remoteMeta
+        preloadActiveKey = forKey
+        val generation = ++preloadGeneration
+        io.execute {
+            val result = runCatching {
+                preloadNextEpisode(detail, ep, meta, forKey)
+            }
+            main.post { finishPreload(generation, forKey, result) }
+        }
+    }
+
+    /** Resolve+register+warm episode berikut; thread io. */
+    private fun preloadNextEpisode(
+        detail: Api.Detail?, ep: Episode?,
+        meta: JSONObject?, forKey: String,
+    ): PreloadedNext {
+        val targetDetail: Api.Detail
+        val next: Episode
+        if (detail != null && ep != null) {
+            targetDetail = detail
+            next = Logic.nextEpisode(detail.episodes, ep)
+                ?: error(Logic.GENERIC_ERROR)
+        } else if (meta != null) {
+            // Penonton mengikuti meta host: detail+episode
+            // berikut dari judul yang sama, tidak mendahului.
+            targetDetail = api.detail(
+                meta.optString("provider", "moviebox"),
+                meta.optString("detailPath"),
+                knownAdult = meta.optBoolean("adult"),
+            )
+            val current = Episode(meta.optInt("se"), meta.optInt("ep"), "")
+            next = Logic.nextEpisode(targetDetail.episodes, current)
+                ?: error(Logic.GENERIC_ERROR)
+        } else {
+            error(Logic.GENERIC_ERROR)
+        }
+        val resolved = resolveEpisodeSources(targetDetail, next)
+        // Penonton mendahulukan label dub host sekarang supaya
+        // cocok meta episode berikut; host urutan sumber biasa.
+        val preferredLabel = if (detail == null) {
+            meta?.optString("label").orEmpty()
+        } else {
+            ""
+        }
+        val source = resolved.first.firstOrNull {
+            preferredLabel.isNotBlank() &&
+                Logic.preloadLabelMatches(it.label, preferredLabel)
+        } ?: resolved.first.firstOrNull() ?: error(Logic.GENERIC_ERROR)
+        val streamPath = if (source.origin == "server") {
+            source.url
+        } else {
+            api.registerSource(source)
+        }
+        check(Logic.isProxyStreamPath(streamPath)) { Logic.GENERIC_ERROR }
+        val safeCaptions = registerCaptions(targetDetail, resolved.second)
+        warmPreloadStream(source, resolved.first, streamPath)
+        return PreloadedNext(
+            forKey, targetDetail, next, source,
+            resolved.first to safeCaptions, streamPath,
+        )
+    }
+
+    /**
+     * Buffer awal terbatas tanpa player kedua: decoder HW
+     * STB Android 6 bisa tunggal, player tersembunyi prepare
+     * berisiko merebut decoder film yang sedang diputar dan
+     * dua stream bersaing bandwidth. Manifest DASH/HLS
+     * dihangatkan lewat proksi token room, mp4/mkv range
+     * awal saja; gagal warm tidak menggagalkan preload
+     * karena resolve+register sudah siap.
+     */
+    private fun warmPreloadStream(
+        source: PlaySource, sources: List<PlaySource>, streamPath: String,
+    ) {
+        val direct = Logic.directMp4Url(source, sources)
+        val url = direct.ifEmpty { api.absolute(streamPath) }
+        runCatching {
+            val builder = Request.Builder().url(url)
+            if (Logic.isServerUrl(url)) {
+                val token = api.roomToken
+                if (token.isNotEmpty()) builder.header("x-room-token", token)
+                if (api.adultMode) {
+                    builder.header("Cookie", "csweb-adult-mode=1")
+                }
+            }
+            if (Logic.preloadWarmKind(source.ext) == "range") {
+                builder.header(
+                    "Range",
+                    "bytes=0-${Logic.PRELOAD_WARM_RANGE_BYTES - 1}",
+                )
+            }
+            val client = api.http.newBuilder()
+                .callTimeout(Logic.PRELOAD_WARM_TIMEOUT_SEC, TimeUnit.SECONDS)
+                .build()
+            client.newCall(builder.build()).execute().use { response ->
+                if (response.isSuccessful) {
+                    readWarmBody(response, source.ext)
+                }
+            }
+        }
+    }
+
+    private fun readWarmBody(response: Response, ext: String) {
+        val body = response.body ?: return
+        val cap = Logic.preloadWarmCapBytes(ext)
+        body.byteStream().use { input ->
+            val buffer = ByteArray(Logic.PRELOAD_WARM_BUFFER_BYTES)
+            var total = 0
+            while (total < cap) {
+                val read = input.read(
+                    buffer, 0, minOf(buffer.size, cap - total),
+                )
+                if (read < 0) break
+                total += read
+            }
+        }
+    }
+
+    private fun finishPreload(
+        generation: Int, forKey: String, result: Result<PreloadedNext>,
+    ) {
+        if (generation != preloadGeneration) return
+        preloadActiveKey = ""
+        val valid = Logic.preloadStillValid(
+            forKey, currentPreloadForKey(),
+            screenKind == "player", manualLeave,
+        )
+        val ready = result.getOrNull()
+        if (valid && ready != null) {
+            preloadedNext = ready
+            preloadFailedKey = ""
+            nextReadyIndicator?.visibility = View.VISIBLE
+            val exo = player
+            val endedHost = api.isHost &&
+                exo?.playbackState == Player.STATE_ENDED &&
+                exo?.playWhenReady == true
+            if (pendingEndedNext || endedHost) {
+                pendingEndedNext = false
+                maybeAutoNext()
+            }
+        } else if (valid) {
+            // Gagal dicatat per episode asal: tidak diulang
+            // loop; tamat jatuh resolve biasa sekali + toast.
+            preloadFailedKey = forKey
+            if (pendingEndedNext) {
+                pendingEndedNext = false
+                toast("Preload episode berikut gagal, memuat biasa…")
+                playNextEpisodeNow()
+            }
+        }
     }
 
     private fun playNextEpisodeNow() {
         val detail = nowDetail ?: return
         val ep = nowEpisode ?: return
         val next = Logic.nextEpisode(detail.episodes, ep) ?: return
-        cancelAutoNext()
+        cancelPreloadAll()
+        pendingEndedNext = true
         toast("Memuat ${Logic.episodeLabel(next)}…")
         val generation = ++playGeneration
         io.execute {
           try {
-            val own = fetchSourcesFor(detail, next)
-            val sources = if (own.first.isNotEmpty()) own
-            else fetchOtherProviderSources(detail, next)
-            val sorted = Logic.sortSources(sources.first, hevcSupported)
+            val resolved = resolveEpisodeSources(detail, next)
+            val sorted = resolved.first
             main.post {
                 if (!Logic.isCurrentGeneration(generation, playGeneration)) {
                     return@post
                 }
+                // Pengguna seek/memutar ulang selagi resolve
+                // atau aplikasi ke latar: transisi batal, film
+                // sekarang tidak ditimpa/diputar di latar.
+                if (appInBackground || (!pendingEndedNext &&
+                        player?.playbackState != Player.STATE_ENDED)
+                ) {
+                    pendingEndedNext = false
+                    return@post
+                }
                 val first = sorted.firstOrNull()
                 if (first == null) {
+                    pendingEndedNext = false
                     toast("Sumber episode berikut kosong.")
                 } else {
                     playerErrorFallbacks = 0
-                    playSource(detail, next, first, sources.second, sorted)
+                    playSource(detail, next, first, resolved.second, sorted)
                 }
             }
           } catch (e: Api.RoomGateException) {
@@ -3868,6 +4207,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 }
             }
           } catch (e: Exception) {
+            pendingEndedNext = false
             toast(Logic.friendlyError(e))
           }
         }
@@ -3899,6 +4239,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 }
                 api.ping()
                 saveResumePosition()
+                maybePreloadNext()
                 main.postDelayed(this, 5000)
             }
         }
@@ -3953,8 +4294,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             playGeneration++
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
-        cancelAutoNext()
-        if (!keepView) wasPlayingBeforeBackground = false
+        cancelPreloadAll()
+        if (!keepView) {
+            pendingEndedNext = false
+            wasPlayingBeforeBackground = false
+        }
         saveResumePosition(force = true)
         lastResumeSavedPos = -1.0
         anchorRunnable?.let { main.removeCallbacks(it) }
@@ -3968,6 +4312,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             playerDetailBox = null
             playerMenuBox = null
             playerSideCol = null
+            nextReadyIndicator = null
         }
     }
 
@@ -4342,6 +4687,25 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         val absolute = api.absolute(url)
         val exo = player
         if (exo == null || currentSyncUrl != absolute) {
+            // Preload penonton yang cocok meta host (episode,
+            // judul, label dub): stream siap lokal dipakai,
+            // identitas sync tetap alamat host. Tidak cocok
+            // dibuang dan jalur stream host biasa dipakai;
+            // penonton tidak pernah mendahului sync host.
+            val ready = preloadedNext?.takeIf {
+                it.episode.se == (meta?.optInt("se") ?: -1) &&
+                    it.episode.ep == (meta?.optInt("ep") ?: -1) &&
+                    it.detail.item.detailPath ==
+                    meta?.optString("detailPath")
+            }?.takeIf {
+                Logic.preloadLabelMatches(
+                    it.source.label, meta?.optString("label").orEmpty(),
+                ) && (!Logic.isAdultItem(it.detail.item) || adultMode) &&
+                    !Logic.preloadStale(
+                        System.currentTimeMillis() - it.createdAtMs,
+                    )
+            }
+            cancelPreloadAll()
             remoteMeta = meta
             remoteTitle = title
             viewerDirectTried = false
@@ -4362,7 +4726,15 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             applyingRemote = true
             pendingResumeKey = ""
             currentSyncUrl = absolute
-            startPlayer(absolute, title, ext, position, playing)
+            if (ready != null) {
+                val direct = Logic.directMp4Url(ready.source, ready.sources)
+                startPlayer(
+                    direct.ifEmpty { api.absolute(ready.streamPath) },
+                    title, ready.source.ext, position, playing,
+                )
+            } else {
+                startPlayer(absolute, title, ext, position, playing)
+            }
             main.postDelayed({ applyingRemote = false }, 1500)
         } else {
             applyingRemote = true
@@ -4485,6 +4857,37 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         }
         return super.onKeyDown(keyCode, event)
     }
+}
+
+/**
+ * Hasil preload episode berikut siap putar tanpa resolve
+ * ulang: sumber terpilih, daftar sumber untuk fallback,
+ * caption aman terdaftar, dan stream proksi opaque.
+ */
+private data class PreloadedNext(
+    val forKey: String,
+    val detail: Api.Detail,
+    val episode: Episode,
+    val source: PlaySource,
+    val resolved: Pair<List<PlaySource>, List<Caption>>,
+    val streamPath: String,
+) {
+    val sources: List<PlaySource> get() = resolved.first
+    val captions: List<Caption> get() = resolved.second
+
+    // Register proksi/signCookie bisa basi: preload terlalu
+    // lama tidak dipakai, resolve biasa yang segar jalan.
+    val createdAtMs: Long = System.currentTimeMillis()
+
+    fun matches(
+        detail: Api.Detail, ep: Episode, source: PlaySource,
+    ): Boolean = listOf(
+        this.detail.item.provider == detail.item.provider,
+        this.detail.item.detailPath == detail.item.detailPath,
+        episode.se == ep.se,
+        episode.ep == ep.ep,
+        this.source.url == source.url,
+    ).all { it }
 }
 
 /**
