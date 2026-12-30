@@ -107,10 +107,12 @@ object Logic {
     fun randomGaid(): String {
         val bytes = ByteArray(IDENTITY_BYTES)
         java.security.SecureRandom().nextBytes(bytes)
+        val version = bytes[GAID_VERSION_INDEX].toInt()
         bytes[GAID_VERSION_INDEX] =
-            ((bytes[GAID_VERSION_INDEX].toInt() and GAID_VERSION_MASK) or GAID_VERSION_BITS).toByte()
+            ((version and GAID_VERSION_MASK) or GAID_VERSION_BITS).toByte()
+        val variant = bytes[GAID_VARIANT_INDEX].toInt()
         bytes[GAID_VARIANT_INDEX] =
-            ((bytes[GAID_VARIANT_INDEX].toInt() and GAID_VARIANT_MASK) or GAID_VARIANT_BITS).toByte()
+            ((variant and GAID_VARIANT_MASK) or GAID_VARIANT_BITS).toByte()
         val hex = bytes.joinToString("") { "%02x".format(it) }
         val cuts = listOf(8, 12, IDENTITY_BYTES, GAID_LAST_CUT)
         val parts = ArrayList<String>()
