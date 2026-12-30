@@ -222,10 +222,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
 
     private fun ensureToken(adult: Boolean = false) {
         if (bearerOf(adult).isNotEmpty()) return
-        request(
-            S.P_VISITOR, "POST", "{}",
-            adult = adult,
-        )
+        request(S.P_VISITOR, "POST", "{}", adult = adult)
         if (bearerOf(adult).isEmpty()) {
             request(
                 S.P_TAB,
@@ -491,7 +488,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         val q = "subjectId=${enc(req.dub.id)}&se=${req.se}&ep=${req.ep}" +
             "&detailPath=${enc(slug)}" +
             "&supportCodecs%5Bhevc%5D=1&supportCodecs%5Bh264%5D=1"
-val hosts = listOf(S.H5HOST0, S.H5HOST1, S.H5HOST2)
+        val hosts = listOf(S.H5HOST0, S.H5HOST1, S.H5HOST2)
         val urls = listOf("download", "play").flatMap { endpoint ->
             hosts.flatMap { h ->
                 listOf(0, 1).map { signType ->
