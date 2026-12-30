@@ -1247,12 +1247,11 @@ object Logic {
             "range"
         }
 
-    fun preloadWarmCapBytes(ext: String): Int =
-        if (preloadWarmKind(ext) == "manifest") {
-            PRELOAD_WARM_MANIFEST_BYTES
-        } else {
-            PRELOAD_WARM_RANGE_BYTES
-        }
+    fun preloadWarmCapBytes(ext: String): Int = if (preloadWarmKind(ext) == "manifest") {
+        PRELOAD_WARM_MANIFEST_BYTES
+    } else {
+        PRELOAD_WARM_RANGE_BYTES
+    }
 
     /** Preload terlalu lama: register proksi bisa basi. */
     fun preloadStale(ageMs: Long): Boolean = ageMs > PRELOAD_MAX_AGE_MS

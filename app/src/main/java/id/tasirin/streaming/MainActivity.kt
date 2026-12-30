@@ -4153,11 +4153,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         }
     }
 
-    private fun finishPreload(
-        generation: Int,
-        forKey: String,
-        result: Result<PreloadedNext>
-    ) {
+    private fun finishPreload(generation: Int, forKey: String, result: Result<PreloadedNext>) {
         if (generation != preloadGeneration) return
         preloadActiveKey = ""
         val valid = Logic.preloadStillValid(
@@ -4210,10 +4206,9 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                     // Pengguna seek/memutar ulang selagi resolve
                     // atau aplikasi ke latar: transisi batal, film
                     // sekarang tidak ditimpa/diputar di latar.
-                    if (appInBackground ||
-                        (!pendingEndedNext &&
-                            player?.playbackState != Player.STATE_ENDED)
-                    ) {
+                    val seekedBack = !pendingEndedNext &&
+                        player?.playbackState != Player.STATE_ENDED
+                    if (appInBackground || seekedBack) {
                         pendingEndedNext = false
                         return@post
                     }
@@ -4920,14 +4915,13 @@ private data class PreloadedNext(
     // lama tidak dipakai, resolve biasa yang segar jalan.
     val createdAtMs: Long = System.currentTimeMillis()
 
-    fun matches(detail: Api.Detail, ep: Episode, source: PlaySource): Boolean =
-        listOf(
-            this.detail.item.provider == detail.item.provider,
-            this.detail.item.detailPath == detail.item.detailPath,
-            episode.se == ep.se,
-            episode.ep == ep.ep,
-            this.source.url == source.url
-        ).all { it }
+    fun matches(detail: Api.Detail, ep: Episode, source: PlaySource): Boolean = listOf(
+        this.detail.item.provider == detail.item.provider,
+        this.detail.item.detailPath == detail.item.detailPath,
+        episode.se == ep.se,
+        episode.ep == ep.ep,
+        this.source.url == source.url
+    ).all { it }
 }
 
 /**
