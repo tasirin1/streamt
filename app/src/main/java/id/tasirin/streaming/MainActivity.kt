@@ -3110,11 +3110,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         val meta = remoteMeta
         val extOk = meta?.optString("ext")?.lowercase() == "mp4"
         val pathOk = meta?.optString("detailPath")?.isNotEmpty() == true
-        val eligible = meta != null
-            && !api.isHost
-            && !viewerDirectTried
-            && extOk
-            && pathOk
+        val eligible = meta != null &&
+            !api.isHost &&
+            !viewerDirectTried &&
+            extOk &&
+            pathOk
         if (eligible && meta != null) {
             viewerDirectTried = true
             toast("Film gagal lewat server, mencoba langsung\u2026")
