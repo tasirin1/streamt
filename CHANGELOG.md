@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [0.1.29] - 2026-12-30
+
+### Fixed
+
+- Kerapian player (screenshot pemilik 17:57): bar
+  progress tidak lagi kebesaran — track tipis 3dp di
+  tengah area sentuh 28dp (sebelumnya drawable
+  meregang setinggi view), thumb 12dp (fokus 14dp),
+  jarak aman tepi. Panel menu gear lebar tetap
+  membulat, tombol selebar panel rata kiri. Ikon atas
+  terpilih tidak merah penuh, tombol tengah
+  proporsional, bar atas/bawah dan waktu ringkas.
+  Fokus D-pad tetap merah berbingkai putih jelas.
+
 ## [0.1.28] - 2026-12-30
 
 ### Added

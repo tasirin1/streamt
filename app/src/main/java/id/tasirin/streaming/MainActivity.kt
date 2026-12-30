@@ -4347,34 +4347,38 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // Menu gear/kualitas sementara.
         val menuBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.argb(240, 26, 30, 38))
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setBackgroundResource(R.drawable.bg_player_menu)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
             visibility = View.GONE
         }
         playerMenuBox = menuBox
         val qualityView = text(
             nowQualityLabel,
-            14f,
+            12.5f,
             Color.rgb(154, 163, 178)
         ).apply {
-            setPadding(0, 0, 0, dp(8))
+            setPadding(dp(4), 0, dp(4), dp(8))
             visibility = if (nowQualityLabel.isEmpty()) View.GONE else View.VISIBLE
         }
         playerQualityView = qualityView
         menuBox.addView(qualityView)
-        val menuSub = smallButton("Subtitle (CC)")
+        fun menuButton(label: String): Button =
+            smallButton(label).apply {
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(4), dp(12), dp(4))
+            }
+        fun menuParams(top: Int = 0) = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(40)
+        ).apply { topMargin = dp(top) }
+        val menuSub = menuButton("Subtitle (CC)")
         menuSub.setOnClickListener { showSubtitleMenu(currentExt) }
-        menuBox.addView(menuSub)
-        val menuResolution = smallButton("Resolusi: " + Logic.resolutionLabel(resolutionChoice))
+        menuBox.addView(menuSub, menuParams())
+        val menuResolution = menuButton("Resolusi: " + Logic.resolutionLabel(resolutionChoice))
         playerResolutionBtn = menuResolution
         menuResolution.setOnClickListener { showResolutionMenu() }
-        val resolutionParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        resolutionParams.topMargin = dp(8)
-        menuBox.addView(menuResolution, resolutionParams)
-        val menuDanmaku = smallButton(
+        menuBox.addView(menuResolution, menuParams(top = 6))
+        val menuDanmaku = menuButton(
             "Chat lewat: " + if (danmakuOn) "Nyala" else "Mati",
         )
         menuDanmaku.setOnClickListener {
@@ -4384,20 +4388,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             menuDanmaku.text = "Chat lewat: " + if (danmakuOn) "Nyala" else "Mati"
             if (!danmakuOn) danmakuLayer?.removeAllViews()
         }
-        menuBox.addView(
-            menuDanmaku,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) },
-        )
+        menuBox.addView(menuDanmaku, menuParams(top = 6))
         frame.addView(
             menuBox,
             FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(if (isTv) 264 else 232),
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.END or Gravity.TOP,
-            ).apply { topMargin = dp(52); marginEnd = dp(12) },
+            ).apply { topMargin = dp(50); marginEnd = dp(10) },
         )
         // Preload episode berikut senyap (pemilik 13:51):
         // tanpa indikator teks/toast apa pun.
@@ -4413,7 +4411,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(18))
+            setPadding(dp(8), dp(6), dp(8), dp(16))
             setBackgroundResource(R.drawable.bg_player_top_scrim)
         }
         val back = playerIconButton(
@@ -4433,7 +4431,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             showCatalog()
         }
         topBar.addView(back)
-        val titleView = text(title, 15f, bold = true).apply {
+        val titleView = text(title, 14.5f, bold = true).apply {
             setPadding(dp(10), 0, dp(10), 0)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -4449,7 +4447,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         )
         fun topIcon(btn: android.widget.ImageButton) {
             val params = btn.layoutParams as LinearLayout.LayoutParams
-            params.marginStart = dp(6)
+            params.marginStart = dp(2)
             topBar.addView(btn, params)
         }
         val ccBtn = playerIconButton(R.drawable.ic_player_cc, "Subtitle (CC)")
@@ -4512,7 +4510,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val rewBtn = playerIconButton(
             R.drawable.ic_player_rew,
             "Mundur 10 detik",
-            sizeDp = 52,
+            sizeDp = 48,
             center = true
         ).apply { setPadding(dp(12), dp(12), dp(12), dp(12)) }
         rewBtn.setOnClickListener {
@@ -4532,9 +4530,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val playPauseBtn = playerIconButton(
             R.drawable.ic_player_pause,
             "Jeda",
-            sizeDp = 68,
+            sizeDp = 60,
             center = true
-        ).apply { setPadding(dp(18), dp(18), dp(18), dp(18)) }
+        ).apply { setPadding(dp(16), dp(16), dp(16), dp(16)) }
         playerPlayPauseBtn = playPauseBtn
         playPauseBtn.setOnClickListener {
             player?.let { exo -> exo.playWhenReady = !exo.playWhenReady }
@@ -4543,13 +4541,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         val playParams =
             playPauseBtn.layoutParams as LinearLayout.LayoutParams
-        playParams.marginStart = dp(28)
-        playParams.marginEnd = dp(28)
+        playParams.marginStart = dp(20)
+        playParams.marginEnd = dp(20)
         centerRow.addView(playPauseBtn, playParams)
         val fwdBtn = playerIconButton(
             R.drawable.ic_player_fwd,
             "Maju 10 detik",
-            sizeDp = 52,
+            sizeDp = 48,
             center = true
         ).apply { setPadding(dp(12), dp(12), dp(12), dp(12)) }
         fwdBtn.setOnClickListener {
@@ -4578,7 +4576,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // Bawah: seek bar merah + waktu + layar penuh.
         val bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(18), dp(16), dp(10))
+            setPadding(dp(12), dp(16), dp(12), dp(6))
             setBackgroundResource(R.drawable.bg_player_bottom_scrim)
         }
         val seekBar = android.widget.SeekBar(this).apply {
@@ -4587,7 +4585,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             progressDrawable = getDrawable(R.drawable.player_seek_progress)
             thumb = getDrawable(R.drawable.player_seek_thumb)
             splitTrack = false
-            setPadding(dp(2), dp(6), dp(2), dp(6))
+            setPadding(dp(8), 0, dp(8), 0)
             contentDescription = "Geser posisi film"
             setOnSeekBarChangeListener(
                 object : android.widget.SeekBar.OnSeekBarChangeListener {
@@ -4651,15 +4649,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             seekBar,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                dp(28)
             )
         )
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val timeView = text("0:00", 13f).apply {
-            setPadding(dp(2), 0, dp(10), 0)
+        val timeView = text("0:00", 12.5f).apply {
+            setPadding(dp(8), 0, dp(10), 0)
         }
         playerTimeView = timeView
         bottomRow.addView(timeView)
