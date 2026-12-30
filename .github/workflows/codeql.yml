@@ -29,6 +29,10 @@ jobs:
           build-mode: manual
       - name: Build untuk CodeQL
         run: gradle assembleDebug --stacktrace
+      # Repo private: code scanning GitHub tidak aktif,
+      # hasil analisis tidak diunggah; analisis tetap jalan
+      # dan gagal bila menemukan masalah/build rusak.
       - uses: github/codeql-action/analyze@v4
         with:
           category: "/language:java-kotlin"
+          upload: never

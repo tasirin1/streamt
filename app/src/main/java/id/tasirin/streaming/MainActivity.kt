@@ -1003,7 +1003,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             generation, searchGeneration,
                         )
                     ) {
-                        return@post
+                        return@postUi
                     }
                     loading = false
                     val before = rawItems
@@ -1105,7 +1105,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             generation, searchGeneration,
                         )
                     ) {
-                        return@post
+                        return@postUi
                     }
                     loading = false
                     if (result.roomGate ||
@@ -2035,7 +2035,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             generation, catalogGeneration,
                         )
                     ) {
-                        return@post
+                        return@postUi
                     }
                     catalogLoading = false
                     if (result.roomGate ||
@@ -2111,7 +2111,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             generation, catalogGeneration,
                         )
                     ) {
-                        return@post
+                        return@postUi
                     }
                     catalogLoading = false
                     val before = rawItems
@@ -2538,7 +2538,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             generation, playGeneration,
                         ) || !adultMode
                     ) {
-                        return@post
+                        return@postUi
                     }
                     val first = sorted.firstOrNull()
                     if (first == null) {
@@ -2635,7 +2635,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 // Join sedang berjalan: jangan tutup socketnya
                 // dengan join kedua, tunggu hasil join itu.
                 scheduleRejoin()
-                return@postDelayed
+                return@postUiDelayed
             }
             if (Logic.shouldAutoRejoin(manualLeave, roomCode.isNotEmpty()) &&
                 !api.joined
@@ -3071,7 +3071,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             postUi {
                 val current = Logic.shouldApplyAsync(instance, screenInstance, generation, sourcesGeneration)
                 if (!current || manualLeave) {
-                    return@post
+                    return@postUi
                 }
                 pendingAfterRejoin = {
                     if (screenKind == "detail" &&
@@ -3158,14 +3158,14 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                         ) ||
                         (Logic.isAdultItem(detail.item) && !adultMode)
                     ) {
-                        return@post
+                        return@postUi
                     }
                     // Transisi episode berikut selesai resolve
                     // selagi aplikasi di latar: jangan memutar
                     // di latar; kembali ke player mengulanginya.
                     if (pendingEndedNext && appInBackground) {
                         pendingEndedNext = false
-                        return@post
+                        return@postUi
                     }
                     // Riwayat dicatat hanya bila sumber benar-benar
                     // siap diputar, bukan saat klik yang gagal
@@ -4275,7 +4275,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 val sorted = resolved.first
                 postUi {
                     if (!Logic.isCurrentGeneration(generation, playGeneration)) {
-                        return@post
+                        return@postUi
                     }
                     // Pengguna seek/memutar ulang selagi resolve
                     // atau aplikasi ke latar: transisi batal, film
@@ -4284,7 +4284,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                         player?.playbackState != Player.STATE_ENDED
                     if (appInBackground || seekedBack) {
                         pendingEndedNext = false
-                        return@post
+                        return@postUi
                     }
                     val first = sorted.firstOrNull()
                     if (first == null) {
@@ -4513,7 +4513,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         postUi {
             // Callback antre sesudah keluar manual tidak
             // menghidupkan lagi sesi/room.
-            if (manualLeave) return@post
+            if (manualLeave) return@postUi
             // Kode yang tampil wajib kode room server yang
             // sebenarnya dimasuki (pesan joined), bukan hanya
             // ketikan lokal yang bisa beda normalisasi.
@@ -4583,7 +4583,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 ) {
                     applyRemoteState(state)
                 }
-                return@post
+                return@postUi
             }
             everJoined = true
             followingRoom = true
@@ -4607,7 +4607,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
 
     override fun onChat(name: String, text: String, system: Boolean) {
         postUi {
-            if (manualLeave) return@post
+            if (manualLeave) return@postUi
             chatLines.add(Logic.capChatLine(name, text, system))
             val trimmed = Logic.trimChatLines(chatLines)
             if (trimmed.size != chatLines.size) {
@@ -4674,7 +4674,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
     override fun onMembers(members: List<String>, hostId: String) {
         this.members = members
         postUi {
-            if (manualLeave) return@post
+            if (manualLeave) return@postUi
             membersView?.text = "Room $roomCode · ${members.size} orang"
             settingsMembersView?.text = membersLabel()
             // Promosi host: banner gabung film sendiri hilang.
@@ -4712,7 +4712,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
 
     override fun onSync(action: String, state: JSONObject, hostId: String) {
         postUi {
-            if (manualLeave) return@post
+            if (manualLeave) return@postUi
             // State dicatat selalu (termasuk anchor saat
             // penonton jelajah katalog) supaya banner judulnya
             // mutakhir dan gabung masuk di posisi sync host;
@@ -4723,8 +4723,8 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             } else {
                 recordRoomState(state)
             }
-            if (api.isHost) return@post
-            if (!Logic.shouldApplySync(action, followingRoom)) return@post
+            if (api.isHost) return@postUi
+            if (!Logic.shouldApplySync(action, followingRoom)) return@postUi
             when (action) {
                 "stop" -> {
                     followingRoom = true
@@ -4861,7 +4861,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
 
     override fun onError(message: String) {
         postUi {
-            if (manualLeave) return@post
+            if (manualLeave) return@postUi
             // Konten sudah tampil: status katalog dipertahankan,
             // error cukup toast (bukan banner tertinggal).
             val shown = Logic.statusOnError(
