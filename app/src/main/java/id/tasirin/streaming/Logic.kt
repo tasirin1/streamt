@@ -1139,12 +1139,10 @@ object Logic {
      * pertama; film tanpa daftar episode = Film. Tidak pernah
      * kosong, klik riwayat tidak berakhir layar kosong.
      */
-    fun historyEpisode(
-        episodes: List<Episode>,
-        historyEp: Episode?,
-    ): Episode = episodes.firstOrNull {
-        historyEp != null && it.se == historyEp.se && it.ep == historyEp.ep
-    } ?: episodes.firstOrNull() ?: Episode(0, 0, "Film")
+    fun historyEpisode(episodes: List<Episode>, historyEp: Episode?): Episode =
+        episodes.firstOrNull {
+            historyEp != null && it.se == historyEp.se && it.ep == historyEp.ep
+        } ?: episodes.firstOrNull() ?: Episode(0, 0, "Film")
 
     /**
      * Klik Riwayat langsung putar: provider lain hanya
@@ -1155,11 +1153,9 @@ object Logic {
      * Provider dewasa tidak punya dub: sumber sendiri cukup,
      * kosong baru cari provider lain.
      */
-    fun shouldCollectOtherProviders(
-        sources: List<PlaySource>,
-        adultProvider: Boolean,
-    ): Boolean = sources.isEmpty() ||
-        (!adultProvider && sources.minOf { dubRank(it.label) } > 0)
+    fun shouldCollectOtherProviders(sources: List<PlaySource>, adultProvider: Boolean): Boolean =
+        sources.isEmpty() ||
+            (!adultProvider && sources.minOf { dubRank(it.label) } > 0)
 
     // Sumber otomatis dari riwayat dicoba berurutan maksimal
     // 4 URL berbeda; sesudah itu pilihan manual cadangan,
@@ -1173,9 +1169,9 @@ object Logic {
     fun shouldTryNextAutoSource(
         attempts: Int,
         sources: List<PlaySource>,
-        nextIndex: Int,
-    ): Boolean = nextIndex >= 0 &&
-        attempts < autoSourceAttemptLimit(sources)
+        nextIndex: Int
+    ): Boolean =
+        nextIndex >= 0 && attempts < autoSourceAttemptLimit(sources)
 
     /**
      * Aksi header katalog: hanya cari. Gear kanan atas dihapus

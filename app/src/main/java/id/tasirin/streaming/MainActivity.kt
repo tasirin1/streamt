@@ -2497,8 +2497,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         runIo {
             try {
                 val detail = api.detail(
-                    item.provider, item.detailPath,
-                    knownAdult = Logic.isAdultItem(item),
+                    item.provider,
+                    item.detailPath,
+                    knownAdult = Logic.isAdultItem(item)
                 )
                 postUi {
                     if (Logic.shouldApplyAsync(
@@ -2595,11 +2596,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     /** Rantai otomatis masih untuk detail+episode yang diputar? */
-    private fun autoPlayMatches(
-        detail: Api.Detail,
-        ep: Episode,
-    ): Boolean = autoPlayDetail === detail &&
-        autoPlayEpisode?.se == ep.se && autoPlayEpisode?.ep == ep.ep
+    private fun autoPlayMatches(detail: Api.Detail, ep: Episode): Boolean =
+        autoPlayDetail === detail &&
+            autoPlayEpisode?.se == ep.se &&
+            autoPlayEpisode?.ep == ep.ep
 
     /**
      * Cadangan terakhir putar otomatis riwayat: detail dengan
@@ -2650,9 +2650,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 val ep = historyEpisodeFor(detail, item)
                 val resolved = resolveAutoSources(detail, ep)
                 postUi {
-                    if (Logic.shouldApplyAsync(
-                            instance, screenInstance,
-                            generation, playGeneration,
+                    if (
+                        Logic.shouldApplyAsync(
+                            instance,
+                            screenInstance,
+                            generation,
+                            playGeneration
                         )
                     ) {
                         startAutoPlay(detail, ep, resolved)
@@ -2665,9 +2668,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     }
                 }
             } catch (e: Exception) {
-                if (Logic.shouldApplyAsync(
-                        instance, screenInstance,
-                        generation, playGeneration,
+                if (
+                    Logic.shouldApplyAsync(
+                        instance,
+                        screenInstance,
+                        generation,
+                        playGeneration
                     )
                 ) {
                     // Tetap di Riwayat (tidak kosong): klik lagi
@@ -2675,7 +2681,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     toast(Logic.friendlyError(e))
                     setStatus(
                         Logic.friendlyError(e) +
-                            " Klik judul untuk coba lagi.",
+                            " Klik judul untuk coba lagi."
                     )
                 }
             }
@@ -2683,18 +2689,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     /** Episode terakhir riwayat untuk detail ini. */
-    private fun historyEpisodeFor(
-        detail: Api.Detail,
-        item: CatalogItem,
-    ): Episode {
+    private fun historyEpisodeFor(detail: Api.Detail, item: CatalogItem): Episode {
         val historyEpisodes = Logic.decodeHistoryEpisodes(
             getSharedPreferences("tasirin", MODE_PRIVATE)
-                .getString("history", "") ?: "",
+                .getString("history", "") ?: ""
         )
         return Logic.historyEpisode(
             detail.episodes,
             historyEpisodes[Logic.historyKey(item)]
-                ?: historyEpisodes[Logic.historyKey(detail.item)],
+                ?: historyEpisodes[Logic.historyKey(detail.item)]
         )
     }
 
@@ -2705,19 +2708,21 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      */
     private fun resolveAutoSources(
         detail: Api.Detail,
-        ep: Episode,
+        ep: Episode
     ): Pair<List<PlaySource>, List<Caption>> {
         val own = fetchSourcesFor(detail, ep)
-        if (!Logic.shouldCollectOtherProviders(
+        if (
+            !Logic.shouldCollectOtherProviders(
                 own.first,
-                Logic.isAdultProvider(detail.item.provider),
+                Logic.isAdultProvider(detail.item.provider)
             )
         ) {
             return own
         }
         val other = fetchOtherProviderSources(detail, ep)
         return Logic.sortSources(
-            own.first + other.first, hevcSupported,
+            own.first + other.first,
+            hevcSupported
         ) to Logic.sortCaptions(own.second + other.second)
     }
 
@@ -2725,7 +2730,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun startAutoPlay(
         detail: Api.Detail,
         ep: Episode,
-        resolved: Pair<List<PlaySource>, List<Caption>>,
+        resolved: Pair<List<PlaySource>, List<Caption>>
     ) {
         if (Logic.isAdultItem(detail.item) && !adultMode) {
             toast("Judul ini hanya tampil di Mode Dewasa.")
@@ -2745,8 +2750,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         autoPlayAttempts = 1
         playerErrorFallbacks = 0
         playSource(
-            detail, ep, first,
-            resolved.second, resolved.first,
+            detail,
+            ep,
+            first,
+            resolved.second,
+            resolved.first
         )
     }
 
@@ -3456,9 +3464,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             } catch (e: Exception) {
                 pendingEndedNext = false
                 postUi {
-                    if (!Logic.shouldApplyAsync(
-                            instance, screenInstance,
-                            generation, playGeneration,
+                    if (
+                        !Logic.shouldApplyAsync(
+                            instance,
+                            screenInstance,
+                            generation,
+                            playGeneration
                         )
                     ) {
                         return@postUi
@@ -3470,22 +3481,30 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     // resume tersimpan dibaca ulang playSource.
                     if (autoPlayMatches(detail, ep)) {
                         val nextIndex = Logic.nextFallbackIndex(
-                            sources, nowSourceIndex,
+                            sources,
+                            nowSourceIndex
                         )
                         val next = sources.getOrNull(nextIndex)
-                        if (next != null && Logic.shouldTryNextAutoSource(
-                                autoPlayAttempts, sources, nextIndex,
+                        if (
+                            next != null &&
+                            Logic.shouldTryNextAutoSource(
+                                autoPlayAttempts,
+                                sources,
+                                nextIndex
                             )
                         ) {
                             autoPlayAttempts++
                             toast(
-                                "Sumber gagal, mencoba sumber berikutnya…",
+                                "Sumber gagal, mencoba sumber berikutnya…"
                             )
                             playSource(
-                                detail, ep, next,
-                                autoPlayCaptions, sources,
+                                detail,
+                                ep,
+                                next,
+                                autoPlayCaptions,
+                                sources,
                                 startPositionSec = startPositionSec,
-                                startPlaying = startPlaying,
+                                startPlaying = startPlaying
                             )
                         } else {
                             autoPlayManualFallback(detail)
@@ -4033,7 +4052,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     nowSources, nowSourceIndex, decoderError,
                 )
                 val next = nowSources.getOrNull(nextIndex)
-                if (detail != null && ep != null &&
+                if (
+                    detail != null &&
+                    ep != null &&
                     autoPlayMatches(detail, ep)
                 ) {
                     // Putar otomatis riwayat gagal sebelum READY:
@@ -4041,23 +4062,33 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     // lalu pilihan manual cadangan. Posisi 0
                     // (error sebelum jalan) tidak menimpa resume
                     // tersimpan: null = baca ulang di playSource.
-                    if (next != null && Logic.shouldTryNextAutoSource(
-                            autoPlayAttempts, nowSources, nextIndex,
+                    if (
+                        next != null &&
+                        Logic.shouldTryNextAutoSource(
+                            autoPlayAttempts,
+                            nowSources,
+                            nextIndex
                         )
                     ) {
                         autoPlayAttempts++
                         toast("Sumber gagal, mencoba sumber berikutnya…")
                         val posSec = exo.currentPosition / 1000.0
                         playSource(
-                            detail, ep, next,
-                            autoPlayCaptions, nowSources,
+                            detail,
+                            ep,
+                            next,
+                            autoPlayCaptions,
+                            nowSources,
                             startPositionSec = if (posSec > 0) posSec else null,
-                            startPlaying = exo.playWhenReady,
+                            startPlaying = exo.playWhenReady
                         )
                     } else {
                         autoPlayManualFallback(detail)
                     }
-                } else if (detail != null && ep != null && next != null &&
+                } else if (
+                    detail != null &&
+                    ep != null &&
+                    next != null &&
                     playerErrorFallbacks < 2
                 ) {
                     playerErrorFallbacks++
