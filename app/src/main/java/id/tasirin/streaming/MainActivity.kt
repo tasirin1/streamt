@@ -312,6 +312,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private var isFullscreen = false
     private var playerTopBar: View? = null
+
     // Kontrol player gambar sendiri (bukan bawaan ExoPlayer).
     private var playerControlsBox: View? = null
     private var playerPlayPauseBtn: android.widget.ImageButton? = null
@@ -3176,10 +3177,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * tiba belakangan disaring generasi pemanggil di UI).
      * Gagal server non-401 = jalur kosong.
      */
-    private fun waitSourceLanes(
-        deviceFuture: Future<*>,
-        serverFuture: Future<*>
-    ) {
+    private fun waitSourceLanes(deviceFuture: Future<*>, serverFuture: Future<*>) {
         while (!deviceFuture.isDone || !serverFuture.isDone) {
             if (serverFuture.isDone) {
                 val cause = runCatching { serverFuture.get() }
@@ -3323,6 +3321,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             resolved.second
     }
 
+    /** Baris indikator kecil "memuat sumber lain". */
+    private fun sourcesLoadingRow(loadingText: TextView): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(4))
+            addView(
+                ProgressBar(this@MainActivity),
+                LinearLayout.LayoutParams(dp(18), dp(18))
+            )
+            addView(loadingText)
+        }
+
     private fun loadSources(detail: Api.Detail, ep: Episode, box: LinearLayout) {
         val instance = screenInstance
         val generation = ++sourcesGeneration
@@ -3345,21 +3356,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             13f,
             Color.rgb(154, 163, 178)
         ).apply { setPadding(dp(8), 0, 0, 0) }
-        val loadingRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(10), 0, dp(4))
-            addView(
-                ProgressBar(this@MainActivity),
-                LinearLayout.LayoutParams(dp(18), dp(18))
-            )
-            addView(loadingText)
-        }
+        val loadingRow = sourcesLoadingRow(loadingText)
 
-        fun sourcesStatusText(
-            shown: List<PlaySource>,
-            collecting: Boolean
-        ): String {
+        fun sourcesStatusText(shown: List<PlaySource>, collecting: Boolean): String {
             val subtitle = if (displayedCaptions.isNotEmpty()) {
                 " · subtitle ${displayedCaptions.first().lang}"
             } else {
@@ -3465,8 +3464,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         fun applyPartial(
             sources: List<PlaySource>,
             captions: List<Caption>,
-            collecting: Boolean
-        ) {
+            collecting: Boolean) {
             postUi {
                 val current = Logic.shouldApplyAsync(
                     instance,
@@ -4584,15 +4582,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         }
                     }
 
-                    override fun onStartTrackingTouch(
-                        bar: android.widget.SeekBar?
-                    ) {
+                    override fun onStartTrackingTouch(bar: android.widget.SeekBar?) {
                         seekDragging = true
                     }
 
-                    override fun onStopTrackingTouch(
-                        bar: android.widget.SeekBar?
-                    ) {
+                    override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {
                         seekDragging = false
                         val exo = player ?: return
                         exo.seekTo(
@@ -4609,10 +4603,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             // (SeekBar mengubah progres, seek saat tombol lepas
             // tidak ada di D-pad) — tangani key up sendiri.
             setOnKeyListener { _, keyCode, event ->
-                if (event.action == KeyEvent.ACTION_UP &&
-                    (keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
-                        keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
-                ) {
+                val seekKey = keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                    keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+                if (event.action == KeyEvent.ACTION_UP && seekKey) {
                     val exo = player
                     if (exo != null) {
                         exo.seekTo(

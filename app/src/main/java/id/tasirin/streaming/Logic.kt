@@ -286,25 +286,24 @@ object Logic {
 
     /** Label waktu: posisi / durasi, durasi tak dikenal sendiri. */
     fun playerTimeLabel(positionMs: Long, durationMs: Long): String = if (durationMs > 0) {
-            "${formatPlayerTime(positionMs)} / ${formatPlayerTime(durationMs)}"
-        } else {
-            formatPlayerTime(positionMs)
-        }
+        "${formatPlayerTime(positionMs)} / ${formatPlayerTime(durationMs)}"
+    } else {
+        formatPlayerTime(positionMs)
+    }
 
     /** Progres seek bar 0..1000 dari posisi/durasi. */
     fun seekProgress(positionMs: Long, durationMs: Long): Int = if (durationMs <= 0) {
-            0
-        } else {
-            (positionMs.coerceIn(0, durationMs) * SEEK_BAR_MAX / durationMs)
-                .toInt()
-        }
+        0
+    } else {
+        (positionMs.coerceIn(0, durationMs) * SEEK_BAR_MAX / durationMs).toInt()
+    }
 
     /** Posisi tujuan dari progres seek bar 0..1000. */
     fun seekPositionMs(progress: Int, durationMs: Long): Long = if (durationMs <= 0) {
-            0L
-        } else {
-            progress.coerceIn(0, SEEK_BAR_MAX).toLong() * durationMs / SEEK_BAR_MAX
-        }
+        0L
+    } else {
+        progress.coerceIn(0, SEEK_BAR_MAX).toLong() * durationMs / SEEK_BAR_MAX
+    }
 
     /** Lompat maju/mundur dibatasi awal/akhir film. */
     fun skipPositionMs(positionMs: Long, deltaMs: Long, durationMs: Long): Long {
@@ -582,10 +581,7 @@ object Logic {
     fun isDecoderErrorCode(errorCode: Int): Boolean =
         errorCode in DECODER_ERROR_MIN..DECODER_ERROR_MAX
 
-    fun sortSources(
-        sources: List<PlaySource>,
-        hevcSupported: Boolean = true
-    ): List<PlaySource> {
+    fun sortSources(sources: List<PlaySource>, hevcSupported: Boolean = true): List<PlaySource> {
         val deduped = sources.distinctBy {
             "${it.url}|${it.quality}|${it.label}|${it.signCookie}"
         }
@@ -631,7 +627,7 @@ object Logic {
     fun mergePartialSources(
         current: List<PlaySource>,
         incoming: List<PlaySource>,
-        hevcSupported: Boolean = true,
+        hevcSupported: Boolean = true
     ): List<PlaySource> = sortSources(current + incoming, hevcSupported)
 
     /**
