@@ -4,6 +4,17 @@
 
 ### Fixed
 
+- Kompatibilitas codec: perangkat tanpa decoder HEVC
+  perangkat keras (STB/HP lama, HEVC perangkat lunak saja)
+  kini mendahulukan sumber H.264/mp4 dalam dub yang sama,
+  bukan HEVC resolusi tertinggi yang gagal/patah. Error
+  decoder di tengah film melompat langsung ke sumber
+  non-HEVC dub sama (bukan sumber berikut yang bisa HEVC
+  lagi) dan lanjut persis posisi + keadaan putar saat gagal,
+  bukan resume basi/selalu memutar. Penonton yang decodernya
+  gagal di stream DASH host me-resolve mp4 sendiri dari meta
+  dan memutar langsung lokal, sync tetap id proksi host.
+
 - mp4 tanpa varian terbukti (DASH/HLS/server) diputar
   langsung dari perangkat yang me-resolve: mp4 resource
   MovieBox terikat IP peminta dan proksi server ditolak

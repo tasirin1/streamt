@@ -28,7 +28,8 @@ data class SourceRequest(
     val adult: Boolean,
     val provider: String,
     val detailPath: String,
-    val clientToken: String
+    val clientToken: String,
+    val hevcSupported: Boolean = true
 )
 
 class MovieBoxMobile(private val http: OkHttpClient) {
@@ -690,7 +691,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                 .getOrDefault(emptyList<PlaySource>() to emptyList())
         }
         pool.shutdown()
-        return Logic.sortSources(results.flatMap { it.first }) to
+        return Logic.sortSources(results.flatMap { it.first }, request.hevcSupported) to
             Logic.sortCaptions(results.flatMap { it.second })
     }
 }

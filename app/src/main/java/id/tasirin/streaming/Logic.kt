@@ -402,7 +402,41 @@ object Logic {
         else -> 2
     }
 
-    fun sortSources(sources: List<PlaySource>): List<PlaySource> {
+    /** Codec HEVC dari nama codec sumber (hevc/h265/hev1/hvc1). */
+    fun isHevcCodec(codec: String): Boolean {
+        val c = codec.lowercase()
+        return listOf("hevc", "h265", "hev1", "hvc1").any { c.contains(it) }
+    }
+
+    /** Codec H.264 dari nama codec sumber (h264/avc). */
+    fun isH264Codec(codec: String): Boolean {
+        val c = codec.lowercase()
+        return c.contains("h264") || c.contains("avc")
+    }
+
+    /**
+     * Peringkat codec untuk perangkat tanpa decoder HEVC
+     * perangkat keras (STB/HP lama, atau HEVC hanya perangkat
+     * lunak yang patah di 1080p): H.264 teratas, codec tak
+     * dikenal (mp4 resource lazimnya H.264) di tengah, HEVC
+     * terakhir. Perangkat mampu HEVC: semua 0, urutan terbukti
+     * pemilik tidak berubah.
+     */
+    fun codecRank(source: PlaySource, hevcSupported: Boolean): Int = when {
+        hevcSupported -> 0
+        isH264Codec(source.codec) -> 0
+        isHevcCodec(source.codec) -> 2
+        else -> 1
+    }
+
+    /** Error player kelas decoder Media3 (kode 4xxx). */
+    fun isDecoderErrorCode(errorCode: Int): Boolean =
+        errorCode in 4000..4999
+
+    fun sortSources(
+        sources: List<PlaySource>,
+        hevcSupported: Boolean = true,
+    ): List<PlaySource> {
         val deduped = sources.distinctBy {
             "${it.url}|${it.quality}|${it.label}|${it.signCookie}"
         }
@@ -417,12 +451,16 @@ object Logic {
 
         fun isDeviceMp4(s: PlaySource): Boolean =
             s.origin == "browser" && s.ext.lowercase() == "mp4"
-        val playableKeys = deduped.filter { !isDeviceMp4(it) }
-            .map { variantKey(it) }.toSet()
+        // Varian HEVC tidak menyembunyikan mp4 di perangkat
+        // tanpa decoder HEVC: mp4 itu justru jalan keluarnya.
+        val playableKeys = deduped.filter {
+            !isDeviceMp4(it) && codecRank(it, hevcSupported) < 2
+        }.map { variantKey(it) }.toSet()
         return deduped.filter {
             !isDeviceMp4(it) || variantKey(it) !in playableKeys
         }.sortedWith(
             compareBy<PlaySource> { dubRank(it.label) }
+                .thenBy { codecRank(it, hevcSupported) }
                 .thenBy { formatRank(it) }
                 .thenByDescending { it.quality }
         )
@@ -441,8 +479,40 @@ object Logic {
      * sama dipecah per resolusi, mencoba resolusi berikut URL
      * identik hanya menghabiskan jatah fallback.
      */
-    fun nextFallbackIndex(sources: List<PlaySource>, current: Int): Int {
-        val currentUrl = sources.getOrNull(current)?.url ?: return -1
+    fun nextFallbackIndex(
+        sources: List<PlaySource>,
+        current: Int,
+        decoderError: Boolean = false,
+    ): Int {
+        val currentSource = sources.getOrNull(current) ?: return -1
+        val currentUrl = currentSource.url
+        if (decoderError) {
+            // Decoder gagal (mis. HEVC 10-bit di STB lama):
+            // lompat langsung ke sumber non-HEVC terbaik di
+            // seluruh daftar (dub sama didahulukan, lalu H.264,
+            // format terbukti, kualitas dekat), bukan sumber
+            // berikut yang bisa HEVC lagi / dub bahasa lain dan
+            // menghabiskan jatah fallback 2 kali.
+            val candidate = sources.indices
+                .filter {
+                    sources[it].url != currentUrl &&
+                        !isHevcCodec(sources[it].codec)
+                }
+                .minWithOrNull(
+                    compareBy<Int> {
+                        if (dubRank(sources[it].label) ==
+                            dubRank(currentSource.label)
+                        ) 0 else 1
+                    }.thenBy { codecRank(sources[it], false) }
+                        .thenBy { formatRank(sources[it]) }
+                        .thenBy {
+                            kotlin.math.abs(
+                                sources[it].quality - currentSource.quality,
+                            )
+                        },
+                )
+            if (candidate != null) return candidate
+        }
         return sources.indices.firstOrNull {
             it > current && sources[it].url != currentUrl
         } ?: -1

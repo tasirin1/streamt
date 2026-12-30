@@ -7,6 +7,7 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import android.media.MediaCodecList
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -75,6 +76,26 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var navPref = "auto"
     private val isTv: Boolean
         get() = Logic.tvMode(navPref, detectedTv)
+
+    /**
+     * Decoder HEVC perangkat keras ada? STB/HP lama yang hanya
+     * punya decoder HEVC perangkat lunak (OMX.google/c2.android)
+     * patah di 1080p: sumber H.264 didahulukan di urutan.
+     * Gagal deteksi = anggap mampu, jalur terbukti tidak berubah.
+     */
+    private val hevcSupported: Boolean by lazy {
+        runCatching {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any {
+                info ->
+                !info.isEncoder &&
+                    !info.name.startsWith("OMX.google", ignoreCase = true) &&
+                    !info.name.startsWith("c2.android", ignoreCase = true) &&
+                    info.supportedTypes.any {
+                        it.equals(MimeTypes.VIDEO_H265, ignoreCase = true)
+                    }
+            }
+        }.getOrDefault(true)
+    }
 
     private lateinit var root: FrameLayout
     private var screen: View? = null
@@ -2403,7 +2424,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     item.provider, detail.item.id, detail.item.detailPath,
                     ep.se, ep.ep,
                 )
-                val sorted = Logic.sortSources(sources)
+                val sorted = Logic.sortSources(sources, hevcSupported)
                 main.post {
                     if (!Logic.shouldApplyAsync(
                             instance, screenInstance,
@@ -2672,7 +2693,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         Logic.isAdultItem(detail.item),
                         detail.item.provider,
                         detail.item.detailPath,
-                        api.clientToken()
+                        api.clientToken(),
+                        hevcSupported
                     )
                 )
             }.getOrDefault(emptyList<PlaySource>() to emptyList())
@@ -2692,12 +2714,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             } catch (_: Exception) {
                 emptyList<PlaySource>() to emptyList()
             }
-            sources = Logic.sortSources(sources + fromServer.first)
+            sources = Logic.sortSources(sources + fromServer.first, hevcSupported)
             captions = Logic.sortCaptions(captions + fromServer.second)
         }
         val fromDevice = runCatching { deviceFuture.get() }
             .getOrDefault(emptyList<PlaySource>() to emptyList())
-        sources = Logic.sortSources(sources + fromDevice.first)
+        sources = Logic.sortSources(sources + fromDevice.first, hevcSupported)
         captions = Logic.sortCaptions(captions + fromDevice.second)
         return sources to captions
     }
@@ -2756,7 +2778,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         }
         val all = jobs.map { job -> io.submit<Pair<List<PlaySource>, List<Caption>>> { job() } }
             .map { f -> runCatching { f.get() }.getOrDefault(emptyList<PlaySource>() to emptyList()) }
-        return Logic.sortSources(all.flatMap { it.first }) to
+        return Logic.sortSources(all.flatMap { it.first }, hevcSupported) to
             Logic.sortCaptions(all.flatMap { it.second })
     }
 
@@ -2837,7 +2859,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 }
             }
             val other = fetchOtherProviderSources(detail, ep)
-            val mergedSources = Logic.sortSources(own.first + other.first)
+            val mergedSources = Logic.sortSources(own.first + other.first, hevcSupported)
             val mergedCaptions = Logic.sortCaptions(own.second + other.second)
             main.post {
                 if (Logic.shouldApplyAsync(
@@ -2872,6 +2894,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
         detail: Api.Detail, ep: Episode, source: PlaySource,
         captions: List<Caption>,
         sources: List<PlaySource> = listOf(source),
+        // Fallback error di tengah film: lanjut persis posisi +
+        // keadaan putar saat gagal, bukan resume tersimpan basi
+        // / selalu memutar walau pengguna sedang pause.
+        startPositionSec: Double? = null,
+        startPlaying: Boolean = true,
     ) {
         nowDetail = detail
         nowEpisode = ep
@@ -2931,7 +2958,8 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 )
                 val savedPos = getSharedPreferences("tasirin", MODE_PRIVATE)
                     .getFloat(resumeKey, 0f).toDouble()
-                val startPos = if (Logic.shouldResume(savedPos)) savedPos else 0.0
+                val startPos = startPositionSec
+                    ?: if (Logic.shouldResume(savedPos)) savedPos else 0.0
                 main.post {
                     // Pilihan sumber lama yang selesai belakangan
                     // (atau sesudah Back/stop) tidak menimpa yang
@@ -2965,7 +2993,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                         "${detail.item.title} ${Logic.episodeLabel(ep)}",
                         source.ext,
                         positionSec = startPos,
-                        playing = true,
+                        playing = startPlaying,
                     )
                     // Siarkan ke room hanya bila host: penonton
                     // yang memilih sumber sendiri tidak merebut sync.
@@ -2976,7 +3004,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                             .put("url", streamPath)
                             .put("title", "${detail.item.title} ${Logic.episodeLabel(ep)}")
                             .put("position", startPos)
-                            .put("playing", true)
+                            .put("playing", startPlaying)
                             .put(
                                 "meta",
                                 JSONObject()
@@ -2999,7 +3027,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                             .put("url", streamPath)
                             .put("title", "${detail.item.title} ${Logic.episodeLabel(ep)}")
                             .put("position", startPos)
-                            .put("playing", true)
+                            .put("playing", startPlaying)
                             .put(
                                 "meta",
                                 JSONObject()
@@ -3033,7 +3061,10 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                                     instance, screenInstance,
                                     generation, playGeneration,
                                 ) && !manualLeave
-                            ) playSource(detail, ep, source, captions, sources)
+                            ) playSource(
+                                    detail, ep, source, captions, sources,
+                                    startPositionSec, startPlaying,
+                                )
                         }
                         scheduleRejoin(immediate = true)
                         setStatus("Koneksi room putus, menyambung lagi…")
@@ -3106,9 +3137,16 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
      * mp4 sendiri dari meta dan putar langsung lokal. URL host
      * tidak pernah diterima; identitas sync tetap id proksi.
      */
-    private fun tryViewerDirectMp4(exo: ExoPlayer): Boolean {
+    private fun tryViewerDirectMp4(
+        exo: ExoPlayer,
+        decoderError: Boolean = false,
+    ): Boolean {
         val meta = remoteMeta
-        val extOk = meta?.optString("ext")?.lowercase() == "mp4"
+        // Decoder penonton gagal di stream host (mis. HEVC di
+        // STB lama): resolve mp4 sendiri dari meta walau host
+        // memutar DASH, identitas sync tetap id proksi host.
+        val extOk = meta?.optString("ext")?.lowercase() == "mp4" ||
+            decoderError
         val pathOk = meta?.optString("detailPath")?.isNotEmpty() == true
         val eligible = meta != null &&
             !api.isHost &&
@@ -3563,11 +3601,12 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
 
             override fun onPlayerError(error: PlaybackException) {
                 if (exo !== player) return
-                if (tryViewerDirectMp4(exo)) return
+                val decoderError = Logic.isDecoderErrorCode(error.errorCode)
+                if (tryViewerDirectMp4(exo, decoderError)) return
                 val detail = nowDetail
                 val ep = nowEpisode
                 val nextIndex = Logic.nextFallbackIndex(
-                    nowSources, nowSourceIndex,
+                    nowSources, nowSourceIndex, decoderError,
                 )
                 val next = nowSources.getOrNull(nextIndex)
                 if (detail != null && ep != null && next != null &&
@@ -3575,7 +3614,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 ) {
                     playerErrorFallbacks++
                     toast("Sumber gagal, mencoba sumber berikutnya…")
-                    playSource(detail, ep, next, currentCaptions, nowSources)
+                    playSource(
+                        detail, ep, next, currentCaptions, nowSources,
+                        startPositionSec = exo.currentPosition / 1000.0,
+                        startPlaying = exo.playWhenReady,
+                    )
                 } else {
                     toast("Film tidak bisa diputar. Coba sumber lain.")
                 }
@@ -3735,7 +3778,7 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             val own = fetchSourcesFor(detail, next)
             val sources = if (own.first.isNotEmpty()) own
             else fetchOtherProviderSources(detail, next)
-            val sorted = Logic.sortSources(sources.first)
+            val sorted = Logic.sortSources(sources.first, hevcSupported)
             main.post {
                 if (!Logic.isCurrentGeneration(generation, playGeneration)) {
                     return@post

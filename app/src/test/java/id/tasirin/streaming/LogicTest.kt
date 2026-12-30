@@ -114,6 +114,54 @@ class LogicTest {
         assertEquals(english, Logic.sortSources(listOf(english)).first())
     }
 
+    @Test fun perangkatTanpaHevcPilihH264Dulu() {
+        val hevc = PlaySource(
+            "https://x/a.mpd", "Dub Indonesia", 1080, "hevc", "mpd", "browser",
+        )
+        val h264 = PlaySource(
+            "https://x/b.mpd", "Dub Indonesia", 720, "h264", "mpd", "browser",
+        )
+        val mp4 = PlaySource(
+            "https://x/c.mp4", "Dub Indonesia", 1080, "", "mp4", "browser",
+        )
+        // Perangkat mampu HEVC: urutan terbukti tidak berubah.
+        assertEquals(hevc, Logic.sortSources(listOf(h264, hevc)).first())
+        // Tanpa decoder HEVC perangkat keras: H.264 teratas walau
+        // resolusi lebih rendah, mp4 tidak disembunyikan HEVC.
+        val hasil = Logic.sortSources(
+            listOf(hevc, mp4, h264), hevcSupported = false,
+        )
+        assertEquals(listOf(h264, mp4, hevc), hasil)
+        assertTrue(Logic.isHevcCodec("HEVC"))
+        assertTrue(Logic.isHevcCodec("hvc1.1.6"))
+        assertTrue(Logic.isH264Codec("avc1"))
+        assertFalse(Logic.isHevcCodec("h264"))
+    }
+
+    @Test fun fallbackDecoderLompatKeNonHevcDubSama() {
+        fun src(url: String, label: String, q: Int, codec: String, ext: String) =
+            PlaySource(url, label, q, codec, ext, "browser")
+        val sources = listOf(
+            src("https://x/a.mpd", "Dub Indonesia", 1080, "hevc", "mpd"),
+            src("https://x/b.mpd", "Dub Indonesia", 720, "hevc", "mpd"),
+            src("https://x/c.mpd", "English Dub", 1080, "h264", "mpd"),
+            src("https://x/d.mp4", "Dub Indonesia", 720, "", "mp4"),
+            src("https://x/e.mpd", "Dub Indonesia", 480, "h264", "mpd"),
+        )
+        // Error biasa: sumber berikut seperti dulu.
+        assertEquals(1, Logic.nextFallbackIndex(sources, 0))
+        // Error decoder: non-HEVC dub sama, H.264 DASH didahulukan
+        // atas mp4 codec tak dikenal dan dub bahasa lain.
+        assertEquals(
+            4,
+            Logic.nextFallbackIndex(sources, 0, decoderError = true),
+        )
+        assertTrue(Logic.isDecoderErrorCode(4001))
+        assertTrue(Logic.isDecoderErrorCode(4002))
+        assertFalse(Logic.isDecoderErrorCode(2001))
+        assertFalse(Logic.isDecoderErrorCode(3001))
+    }
+
     @Test fun labelHanyaDubDanResolusi() {
         val s = PlaySource("https://x/y.mpd", "Indonesian Dub", 720, "hevc", "mpd", "browser")
         assertEquals("Dub Indonesia · 720p", Logic.sourceLabel(s))
