@@ -3124,37 +3124,37 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             val wasPlaying = exo.playWhenReady
             io.execute {
                 val pick = resolveViewerDirectMp4(meta)
-            main.post {
-                if (player === exo && currentSyncUrl == syncUrl) {
-                    if (pick == null) {
-                        toast(
-                            "Film tidak bisa diputar. " +
-                                "Coba sumber lain."
-                        )
-                    } else {
-                        applyingRemote = true
-                        currentSyncUrl = syncUrl
-                        startPlayer(
-                            pick.second,
-                            title,
-                            "mp4",
-                            positionSec = posSec,
-                            playing = wasPlaying
-                        )
-                        main.postDelayed(
-                            { applyingRemote = false },
-                            REMOTE_HOLD_MS
-                        )
+                main.post {
+                    if (player === exo && currentSyncUrl == syncUrl) {
+                        if (pick == null) {
+                            toast(
+                                "Film tidak bisa diputar. " +
+                                    "Coba sumber lain."
+                            )
+                        } else {
+                            applyingRemote = true
+                            currentSyncUrl = syncUrl
+                            startPlayer(
+                                pick.second,
+                                title,
+                                "mp4",
+                                positionSec = posSec,
+                                playing = wasPlaying
+                            )
+                            main.postDelayed(
+                                { applyingRemote = false },
+                                REMOTE_HOLD_MS
+                            )
+                        }
                     }
                 }
             }
         }
+        return eligible
     }
-    return eligible
-}
 
-/** Resolve mp4 penonton sendiri; label/kualitas host didahulukan. */
-private fun resolveViewerDirectMp4(meta: JSONObject): Pair<PlaySource, String>? = runCatching {
+    /** Resolve mp4 penonton sendiri; label/kualitas host didahulukan. */
+    private fun resolveViewerDirectMp4(meta: JSONObject): Pair<PlaySource, String>? = runCatching {
         val provider = meta.optString("provider", "moviebox")
         val detail = api.detail(
             provider,
