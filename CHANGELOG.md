@@ -15,7 +15,10 @@
 ### Fixed
 
 - Pendaftaran sumber selalu membawa token room dan menunggu
-  token terbit, tidak pernah terkirim tanpa token. Token
+  token terbit, tidak pernah terkirim tanpa token (token
+  tertangkap eksplisit, balapan rejoin/keluar tidak
+  mengosongkan header). Header Mode Dewasa ikut handshake
+  WebSocket. Token
   poster hanya diterima dari respons sukses berbentuk token
   wajar; respons error tidak menimpa/mengosongkannya.
 - Nama provider di path hanya id dikenal dan ter-encode satu

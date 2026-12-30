@@ -297,11 +297,13 @@ class Api {
      */
     fun registerSource(source: PlaySource): String {
         val deadline = System.currentTimeMillis() + TOKEN_WAIT_MS
-        while (roomToken.isEmpty()) {
+        var token = roomToken
+        while (token.isEmpty()) {
             if (System.currentTimeMillis() >= deadline) {
                 throw RoomGateException()
             }
             Thread.sleep(TOKEN_WAIT_POLL_MS)
+            token = roomToken
         }
         val body = JSONObject()
             .put("url", source.url)
@@ -309,7 +311,11 @@ class Api {
             .put("provider", source.provider)
             .toString()
             .toRequestBody("application/json".toMediaType())
-        val req = request(S.E_REGISTER).post(body).build()
+        // Token tertangkap eksplisit: rejoin/keluar bersamaan
+        // yang mengosongkan roomToken tidak membuat request
+        // ini terkirim tanpa header token.
+        val req = request(S.E_REGISTER).header(S.H_ROOM, token)
+            .post(body).build()
         val o = apiHttp.newCall(req).execute().use { readJson(it) }
         val url = o.optString("url")
         // Balasan hanya diterima bila path proksi opaque server.
@@ -411,11 +417,12 @@ class Api {
         // Origin sama dengan host tujuan: server menerima origin itu
         // (terbukti upgrade 101 dari alamat asal Koyeb). Token
         // room ikut sebagai header handshake, frame join cocok.
-        val req = Request.Builder()
+        val reqBuilder = Request.Builder()
             .url(Logic.wsUrl())
             .header("Origin", BASE)
             .header(S.H_ROOM, token)
-            .build()
+        if (adultMode) reqBuilder.header(S.H_ADULT, "1")
+        val req = reqBuilder.build()
         var joinedOnce = false
         ws = http.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
