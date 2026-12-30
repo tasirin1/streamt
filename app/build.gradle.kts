@@ -41,8 +41,8 @@ android {
         // Android 6 (STB B860H) ke atas, HP dan Android TV satu APK.
         minSdk = 23
         targetSdk = 34
-        versionCode = 29
-        versionName = "0.1.29"
+        versionCode = 30
+        versionName = "0.1.30"
     }
     signingConfigs {
         // Sideload pemilik: keystore permanen dari GitHub
@@ -79,6 +79,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Hash commit tidak ikut tertanam di APK rilis.
+            vcsInfo {
+                include = false
+            }
         }
     }
     // Bytecode 1.8: target 17 belum terbukti di ART Android 6

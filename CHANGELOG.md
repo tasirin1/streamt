@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+## [0.1.30] - 2026-12-30
+
+### Changed
+
+- Protokol room baru sisi aplikasi (audit Alive): token room
+  diambil lewat HTTP sebelum WebSocket dibuka dan dikirim
+  sebagai header handshake; tiap reconnect mengambil token
+  baru. Mode Dewasa memakai header khusus bernilai 1, tanpa
+  query dan tanpa cookie lagi di aplikasi.
+
+### Fixed
+
+- Pendaftaran sumber selalu membawa token room dan menunggu
+  token terbit, tidak pernah terkirim tanpa token. Token
+  poster hanya diterima dari respons sukses berbentuk token
+  wajar; respons error tidak menimpa/mengosongkannya.
+- Nama provider di path hanya id dikenal dan ter-encode satu
+  segmen. URL sumber/subtitle dari server hanya diterima
+  bila proksi https server sendiri; host asing, http, dan
+  skema lain ditolak (mp4 langsung tetap aturan terbukti).
+- Chat dibatasi 500 karakter dengan jeda kirim klien; data
+  tambahan sync tidak bisa menimpa kunci inti frame.
+- Endpoint API dan header token ikut tersamar berlapis
+  seed acak per string (sebelumnya hanya alamat server);
+  hash commit tidak lagi tertanam di APK rilis. Batas
+  jujur: penyamaran XOR menaikkan biaya bongkar, penyerang
+  mahir tetap bisa mengekstrak nilai saat runtime.
+
 ## [0.1.29] - 2026-12-30
 
 ### Fixed

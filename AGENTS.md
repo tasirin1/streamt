@@ -46,7 +46,7 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
 - Berkas utama: `MainActivity.kt` UI/player, `Logic.kt`
   logika murni teruji, `Api.kt` HTTP server,
   `MovieBoxMobile.kt` resolve sumber perangkat,
-  `Secrets.kt` string sensitif terenkripsi XOR.
+  `S.kt` string sensitif tersamar berlapis.
 
 ## Kontrak terbukti (jangan dirusak)
 
@@ -63,6 +63,17 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   direct-play. Tanpa simbol 18+, Mode Dewasa samar.
 - Sync mengikuti host; keluar player bisa gabung lagi
   (Gabung nonton / Chat saja). Kode room normalisasi server.
+- Protokol room (2026-12-30): token diambil HTTP sebelum
+  WebSocket, header handshake token, frame join cocok;
+  reconnect ambil token baru. Mode Dewasa header bernilai 1
+  (tanpa query/cookie). Pendaftaran sumber selalu ber-token
+  (menunggu token, tidak kirim tanpa token). Token poster
+  hanya respons sukses bentuk wajar. Provider path allowlist
+  id dikenal + encode. URL sumber/subtitle server hanya
+  proksi https sendiri; mp4 langsung hanya aturan terbukti.
+  Chat maks 500 + jeda kirim; data sync tidak menimpa kunci
+  inti. Endpoint/header tersamar seed acak per string;
+  hash commit tidak tertanam di APK rilis.
 - Preload episode berikut senyap tanpa indikator teks,
   transisi tanpa kontrol/layar hitam, auto-next hanya
   sisa <=2 detik. Klik Riwayat langsung putar.
@@ -72,7 +83,8 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
 - Repo private (2026-12-30); unduh APK butuh login GitHub.
 - Release R8 full mode minify+obfuscate+shrink, kamus
   obfuscation, log produksi dibuang. Jangan matikan minify.
-- Endpoint/kunci di `Secrets.kt` terenkripsi runtime.
+- Endpoint/header/kunci di `S.kt` tersamar berlapis seed
+  acak per string, didekode runtime.
   Batas jujur: penyerang mahir tetap bisa ekstrak nilai
   runtime; ini menaikkan biaya bongkar.
 - allowBackup=false, cleartext mati, hanya MainActivity

@@ -15,8 +15,9 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Klien server tasirin-cloudstream-web pemilik.
- * Token room diterbitkan server lewat join WebSocket; sesudah itu
- * semua API memakai header x-room-token, poster/sumber opaque.
+ * Token room diambil lewat HTTP sebelum WebSocket dibuka dan
+ * dikirim sebagai header handshake; sesudah itu semua API
+ * memakai header token yang sama, poster/sumber opaque.
  *
  * Alamat server tunggal: asal Koyeb langsung (Logic.SERVER_BASE).
  */
@@ -26,6 +27,8 @@ class Api {
         const val MAX_BODY_BYTES = 4_000_000L
         const val API_CALL_TIMEOUT_SEC = 90L
         const val WS_PING_SEC = 20L
+        const val TOKEN_WAIT_MS = 20_000L
+        const val TOKEN_WAIT_POLL_MS = 100L
     }
 
     // Timeout sambung pendek supaya gagal cepat terasa; baca tetap
@@ -52,9 +55,9 @@ class Api {
     @Volatile var roomToken: String = ""
 
     /**
-     * Gerbang Mode Dewasa tiga lapis kompak: query adult=1,
-     * cookie csweb-adult-mode=1, flag WS adultMode. Diubah hanya
-     * sesudah konfirmasi umur di UI.
+     * Gerbang Mode Dewasa: header mode dewasa bernilai 1 pada
+     * HTTP/poster/stream plus flag WS adultMode. Tanpa query
+     * dan tanpa cookie. Diubah hanya sesudah konfirmasi umur.
      */
     @Volatile var adultMode: Boolean = false
 
@@ -70,21 +73,28 @@ class Api {
 
     private fun request(path: String): Request.Builder {
         val b = Request.Builder().url(BASE + path)
-        if (roomToken.isNotEmpty()) b.header("x-room-token", roomToken)
-        if (adultMode) b.header("Cookie", "csweb-adult-mode=1")
+        if (roomToken.isNotEmpty()) b.header(S.H_ROOM, roomToken)
+        if (adultMode) b.header(S.H_ADULT, "1")
         return b
     }
 
-    private fun adultQuery(path: String): String =
-        if (!adultMode) path
-        else path + (if (path.contains("?")) "&adult=1" else "?adult=1")
+    /** Path provider: id wajib dikenal dan ter-encode satu segmen. */
+    private fun providerPath(provider: String, suffix: String): String {
+        val segment = Logic.providerPathSegment(provider)
+            ?: throw IllegalStateException(Logic.GENERIC_ERROR)
+        return S.E_PROVIDER + segment + suffix
+    }
 
     /** Gateway server bermasalah; ditampilkan sebagai pesan jaringan. */
     private class GatewayException(val status: Int) :
         IOException("gateway $status")
 
     private fun readJson(response: Response): JSONObject {
-        response.header("x-poster-token")?.let { posterToken = it }
+        // Token poster hanya dari respons sukses berbentuk
+        // token wajar; error tidak menimpa/mengosongkannya.
+        posterToken = Logic.acceptedPosterToken(
+            response.code, response.header(S.H_POSTER), posterToken,
+        )
         // Body dibatasi: respons raksasa tidak menghabiskan
         // memori STB (katalog/detail sah jauh di bawah batas).
         val text = response.peekBody(MAX_BODY_BYTES).string()
@@ -109,7 +119,7 @@ class Api {
         apiHttp.newCall(request(path).build()).execute().use { readJson(it) }
 
     fun sections(provider: String): List<Pair<String, String>> {
-        val arr = get(adultQuery("/api/provider/$provider/sections")).optJSONArray("sections") ?: JSONArray()
+        val arr = get(providerPath(provider, S.E_SECTIONS)).optJSONArray("sections") ?: JSONArray()
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val key = o.optString("key")
@@ -133,7 +143,9 @@ class Api {
                 genre = o.optString("genre"),
                 rating = o.optString("rating"),
                 detailPath = o.optString("detailPath"),
-                provider = o.optString("provider").ifEmpty { provider },
+                provider = Logic.knownProviderOr(
+                    o.optString("provider"), provider,
+                ),
                 adult = o.optBoolean("adult"),
             )
         }
@@ -144,12 +156,21 @@ class Api {
     ): List<CatalogItem> {
         val q = if (section.isEmpty()) "?page=$page"
         else "?section=${enc(section)}&page=$page"
-        return parseItems(get(adultQuery("/api/provider/$provider/home$q")).optJSONArray("items"), provider)
+        return parseItems(
+            get(providerPath(provider, S.E_HOME + q))
+                .optJSONArray("items"),
+            provider,
+        )
     }
 
     fun search(provider: String, query: String, page: Int = 1): List<CatalogItem> =
         parseItems(
-            get(adultQuery("/api/provider/$provider/search?q=${enc(query)}&page=$page"))
+            get(
+                providerPath(
+                    provider,
+                    S.E_SEARCH + "?q=${enc(query)}&page=$page",
+                ),
+            )
                 .optJSONArray("items"),
             provider,
         )
@@ -165,7 +186,12 @@ class Api {
     fun detail(
         provider: String, detailPath: String, knownAdult: Boolean = false,
     ): Detail {
-        val o = get(adultQuery("/api/provider/$provider/detail?detailPath=${enc(detailPath)}"))
+        val o = get(
+            providerPath(
+                provider,
+                S.E_DETAIL + "?detailPath=${enc(detailPath)}",
+            ),
+        )
         val item = CatalogItem(
             id = o.optString("id"),
             title = o.optString("title"),
@@ -175,7 +201,9 @@ class Api {
             genre = o.optString("genre"),
             rating = o.optString("rating"),
             detailPath = o.optString("detailPath").ifEmpty { detailPath },
-            provider = o.optString("provider").ifEmpty { provider },
+            provider = Logic.knownProviderOr(
+                o.optString("provider"), provider,
+            ),
             // Flag dewasa judul asal tidak hilang bila respons
             // detail server tidak menandainya: riwayat judul
             // dewasa tidak bocor ke mode biasa.
@@ -206,14 +234,22 @@ class Api {
         provider: String, id: String, detailPath: String, se: Int, ep: Int,
     ): Pair<List<PlaySource>, List<Caption>> {
         val o = get(
-            adultQuery("/api/provider/$provider/sources?id=${enc(id)}&detailPath=${enc(detailPath)}&se=$se&ep=$ep"),
+            providerPath(
+                provider,
+                S.E_SOURCES +
+                    "?id=${enc(id)}&detailPath=${enc(detailPath)}" +
+                    "&se=$se&ep=$ep",
+            ),
         )
         val arr = o.optJSONArray("sources") ?: JSONArray()
         val sources = (0 until arr.length()).mapNotNull { i ->
             val s = arr.optJSONObject(i) ?: return@mapNotNull null
             val url = s.optString("url")
-            if (url.isEmpty()) null else PlaySource(
-                url = url,
+            // Sumber server hanya proksi https server sendiri;
+            // URL asing/http/skema lain ditolak, tidak diputar.
+            if (!Logic.isAllowedServerMediaUrl(url)) null
+            else PlaySource(
+                url = Logic.serverMediaPath(url),
                 label = s.optString("label"),
                 quality = s.optInt("quality"),
                 codec = s.optString("codec"),
@@ -226,8 +262,10 @@ class Api {
         val captions = (0 until caps.length()).mapNotNull { i ->
             val c = caps.optJSONObject(i) ?: return@mapNotNull null
             val url = c.optString("url")
-            if (url.isEmpty()) null else Caption(
-                c.optString("lang").ifEmpty { "Subtitle" }, url,
+            if (!Logic.isAllowedServerMediaUrl(url)) null
+            else Caption(
+                c.optString("lang").ifEmpty { "Subtitle" },
+                Logic.serverMediaPath(url),
                 Logic.streamExt(
                     url,
                     c.optString("ext").ifEmpty { c.optString("format") },
@@ -239,23 +277,35 @@ class Api {
 
     /** Client-token H5 MovieBox dari server, sama website. */
     fun clientToken(): String = runCatching {
-        get("/api/provider/moviebox/client-token").optString("token")
+        get(providerPath("moviebox", S.E_CLIENT_TOKEN))
+            .optString("token")
     }.getOrDefault("")
 
-    /** Daftarkan sumber hasil resolve perangkat ke proksi server room. */
+    /**
+     * Daftarkan sumber hasil resolve perangkat ke proksi server
+     * room. Selalu membawa header token room: tanpa token tidak
+     * dikirim sama sekali, menunggu token terbit (join/reconnect
+     * mengambil token baru dulu) sampai batas waktu.
+     */
     fun registerSource(source: PlaySource): String {
+        val deadline = System.currentTimeMillis() + TOKEN_WAIT_MS
+        while (roomToken.isEmpty()) {
+            if (System.currentTimeMillis() >= deadline) {
+                throw RoomGateException()
+            }
+            Thread.sleep(TOKEN_WAIT_POLL_MS)
+        }
         val body = JSONObject()
             .put("url", source.url)
             .put("signCookie", source.signCookie)
             .put("provider", source.provider)
             .toString()
             .toRequestBody("application/json".toMediaType())
-        // Sumber dewasa didaftarkan dengan flag dewasa juga,
-        // sama tiga lapis gerbang server.
-        val req = request(adultQuery("/api/movie/register-source"))
-            .post(body).build()
+        val req = request(S.E_REGISTER).post(body).build()
         val o = apiHttp.newCall(req).execute().use { readJson(it) }
-        return o.optString("url")
+        val url = o.optString("url")
+        // Balasan hanya diterima bila path proksi opaque server.
+        return if (Logic.isProxyStreamPath(url)) url else ""
     }
 
     /** URL relatif server dibuat absolut ke alamat server. */
@@ -283,8 +333,31 @@ class Api {
     private var ws: WebSocket? = null
     @Volatile private var joinGeneration = 0
 
+    /**
+     * Ambil token room lewat HTTP sebelum WebSocket dibuka.
+     * Setiap join/reconnect mengambil token baru, jadi token
+     * kedaluwarsa tidak pernah dipakai ulang untuk handshake.
+     */
+    private fun fetchRoomToken(name: String, room: String): String {
+        val body = JSONObject()
+            .put("code", room)
+            .put("name", name)
+            .toString()
+            .toRequestBody("application/json".toMediaType())
+        val builder = Request.Builder().url(BASE + S.E_ROOM_TOKEN)
+        if (adultMode) builder.header(S.H_ADULT, "1")
+        val o = apiHttp.newCall(builder.post(body).build())
+            .execute().use { readJson(it) }
+        val token = o.optString("roomToken").trim()
+        if (token.isEmpty()) {
+            throw IllegalStateException(Logic.GENERIC_ERROR)
+        }
+        return token
+    }
+
     fun joinRoom(name: String, room: String, listener: RoomListener) {
         ws?.close(1000, null)
+        ws = null
         val generation = ++joinGeneration
         // Identitas lama tidak dipakai selama sambung ulang:
         // isHost basi bisa menyiarkan sync sebelum joined.
@@ -292,16 +365,42 @@ class Api {
         joinInFlight = true
         myId = ""
         hostId = ""
-        // Token poster/offset jam room lama tidak dipakai di
-        // room berikut sebelum joined baru menerbitkannya.
+        // Token room/poster/offset jam lama tidak dipakai lagi:
+        // token baru diambil dulu sebelum handshake berikutnya.
+        roomToken = ""
         posterToken = ""
         serverOffsetMs = 0
         lastPongAtMs = 0
+        Thread {
+            val token = try {
+                fetchRoomToken(name, room)
+            } catch (e: Exception) {
+                if (generation == joinGeneration) {
+                    joinInFlight = false
+                    listener.onError(Logic.friendlyError(e))
+                }
+                return@Thread
+            }
+            if (generation != joinGeneration) return@Thread
+            roomToken = token
+            openRoomSocket(name, room, token, generation, listener)
+        }.apply { isDaemon = true }.start()
+    }
+
+    private fun openRoomSocket(
+        name: String,
+        room: String,
+        token: String,
+        generation: Int,
+        listener: RoomListener,
+    ) {
         // Origin sama dengan host tujuan: server menerima origin itu
-        // (terbukti upgrade 101 dari alamat asal Koyeb).
+        // (terbukti upgrade 101 dari alamat asal Koyeb). Token
+        // room ikut sebagai header handshake, frame join cocok.
         val req = Request.Builder()
             .url(Logic.wsUrl())
             .header("Origin", BASE)
+            .header(S.H_ROOM, token)
             .build()
         var joinedOnce = false
         ws = http.newWebSocket(req, object : WebSocketListener() {
@@ -343,7 +442,11 @@ class Api {
                                 joinedServerTime - System.currentTimeMillis()
                         }
                         joined = true
-                        roomToken = m.optString("roomToken")
+                        // Token utama dari HTTP sebelum WS; frame
+                        // joined tanpa token tidak mengosongkannya.
+                        m.optString("roomToken").trim()
+                            .takeIf { it.isNotEmpty() }
+                            ?.let { roomToken = it }
                         myId = m.optString("id")
                         hostId = m.optString("hostId")
                         listener.onJoined(m)
@@ -415,17 +518,36 @@ class Api {
         )
     }
 
-    /** false = pesan tidak terkirim; pemanggil jangan hapus input. */
-    fun sendChat(text: String): Boolean =
-        ws?.send(JSONObject().put("type", "chat").put("text", text).toString())
-            ?: false
+    @Volatile private var lastChatSentMs: Long = 0
+
+    /** Boleh kirim chat sekarang (jeda anti-flood klien). */
+    fun canSendChat(nowMs: Long = System.currentTimeMillis()): Boolean =
+        Logic.chatSendAllowed(lastChatSentMs, nowMs)
+
+    /**
+     * false = pesan tidak terkirim (kosong, kena jeda
+     * anti-flood, atau socket mati); pemanggil jangan hapus
+     * input. Isi selalu dipotong batas 500 sebelum kirim.
+     */
+    fun sendChat(text: String): Boolean {
+        val clean = Logic.cleanChatInput(text)
+        val now = System.currentTimeMillis()
+        if (clean.isEmpty() || !canSendChat(now)) return false
+        val sent = ws?.send(
+            JSONObject().put("type", "chat").put("text", clean)
+                .toString(),
+        ) ?: false
+        if (sent) lastChatSentMs = now
+        return sent
+    }
 
     fun sendSync(action: String, extra: JSONObject = JSONObject()): Boolean {
         val m = JSONObject().put("type", "sync").put("action", action)
         val keys = extra.keys()
         while (keys.hasNext()) {
             val k = keys.next()
-            m.put(k, extra.get(k))
+            // Data tambahan tidak menimpa kunci inti frame.
+            if (!Logic.isSyncCoreKey(k)) m.put(k, extra.get(k))
         }
         return ws?.send(m.toString()) ?: false
     }

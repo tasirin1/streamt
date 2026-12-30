@@ -390,7 +390,7 @@ object Logic {
     }
 
     fun wsUrl(): String =
-        SERVER_BASE.replaceFirst("https://", "wss://") + "/ws"
+        SERVER_BASE.replaceFirst("https://", "wss://") + S.E_WS
 
     /**
      * URL relatif dari server dibuat absolut ke alamat server;
@@ -423,8 +423,112 @@ object Logic {
         return lower == base || lower.startsWith("$base/")
     }
 
+    const val HTTP_SUCCESS_MIN = 200
+    const val HTTP_SUCCESS_MAX = 299
+    const val POSTER_TOKEN_MIN_LENGTH = 16
+    const val POSTER_TOKEN_MAX_LENGTH = 512
+    const val HTTPS_PORT = "443"
+
+    /** Provider yang dikenal aplikasi; di luar ini ditolak. */
+    val KNOWN_PROVIDERS = setOf(
+        "moviebox", "moviebox-web", "xvideos", "xnxx",
+        "pornhub", "rule34video", "custom",
+    )
+
+    fun isKnownProvider(provider: String): Boolean =
+        provider.trim() in KNOWN_PROVIDERS
+
     /**
-     * Poster server sudah opaque (/api/poster?id=...); poster
+     * Segmen path provider: hanya id dikenal, di-encode sebagai
+     * satu segmen (spasi %20, garis miring tidak bisa menyusup
+     * jadi segmen path lain). Null = provider tidak dikenal.
+     */
+    fun providerPathSegment(provider: String): String? {
+        val id = provider.trim()
+        if (!isKnownProvider(id)) return null
+        return java.net.URLEncoder.encode(id, "UTF-8")
+            .replace("+", "%20")
+    }
+
+    /** Provider dari respons server; asing jatuh ke provider asal. */
+    fun knownProviderOr(raw: String, fallback: String): String =
+        if (isKnownProvider(raw)) raw.trim() else fallback
+
+    /**
+     * Token poster hanya diterima dari respons sukses dan hanya
+     * bila bentuknya token wajar (tanpa spasi/kontrol, panjang
+     * terbatas). Respons error/bentuk aneh tidak menimpa dan
+     * tidak mengosongkan token yang sedang berlaku.
+     */
+    fun acceptedPosterToken(
+        status: Int, header: String?, current: String,
+    ): String {
+        if (status !in HTTP_SUCCESS_MIN..HTTP_SUCCESS_MAX) {
+            return current
+        }
+        val token = header?.trim().orEmpty()
+        val shapeOk = token.length in
+            POSTER_TOKEN_MIN_LENGTH..POSTER_TOKEN_MAX_LENGTH &&
+            token.all {
+                it.isLetterOrDigit() || it in "-._~+/="
+            }
+        return if (shapeOk) token else current
+    }
+
+    /**
+     * URL media/subtitle dari server hanya boleh proksi server
+     * sendiri: path relatif API server atau https host server
+     * persis. http, host asing, protocol-relative, userinfo,
+     * backslash, dan skema lain ditolak. Mp4 langsung perangkat
+     * tetap hanya lewat aturan directMp4 yang sudah terbukti.
+     */
+    fun isAllowedServerMediaUrl(url: String): Boolean {
+        val u = url.trim()
+        if (u.isEmpty() || u.any { it.isWhitespace() || it == '\\' }) {
+            return false
+        }
+        if (u.startsWith("/") && !u.startsWith("//")) {
+            if (!u.startsWith(S.E_API)) return false
+            return u.all {
+                it.isLetterOrDigit() || it in "/_~.%+=&?;-"
+            }
+        }
+        val lower = u.lowercase()
+        if (!lower.startsWith("https://")) return false
+        val authority = u.substring(8).substringBefore("/")
+            .substringBefore("?").substringBefore("#")
+        if (authority.contains("@")) return false
+        val host = authority.substringBefore(":").lowercase()
+            .trimEnd('.')
+        val port = authority.substringAfter(":", "")
+        val serverHost = SERVER_BASE.substringAfter("://")
+            .substringBefore("/").lowercase()
+        return host == serverHost &&
+            (port.isEmpty() || port == HTTPS_PORT)
+    }
+
+    /** URL absolut server sendiri dinormalisasi jadi path relatif. */
+    fun serverMediaPath(url: String): String {
+        val u = url.trim()
+        return if (u.startsWith("$SERVER_BASE/")) {
+            u.removePrefix(SERVER_BASE)
+        } else {
+            u
+        }
+    }
+
+    /** Jeda minimum antar-kirim chat klien (anti spam/flood). */
+    const val CHAT_MIN_INTERVAL_MS = 600L
+
+    fun chatSendAllowed(lastSentMs: Long, nowMs: Long): Boolean =
+        lastSentMs <= 0L || nowMs - lastSentMs >= CHAT_MIN_INTERVAL_MS
+
+    /** Kunci inti frame sync; data tambahan tidak menimpanya. */
+    fun isSyncCoreKey(key: String): Boolean =
+        key == "type" || key == "action"
+
+    /**
+     * Poster server sudah opaque dari proksi server; poster
      * mentah katalog dewasa dari perangkat dilewatkan proksi
      * poster server sama website, bukan dimuat langsung.
      */
@@ -435,7 +539,7 @@ object Logic {
             // Huruf besar "HTTP://" dulu lolos dari proksi dan
             // dimuat langsung berheader token: bocor + sumber
             // terlihat. Skema asing (data:/file:) dibuang.
-            isHttpUrl(p) -> SERVER_BASE + "/api/poster?u=" +
+            isHttpUrl(p) -> SERVER_BASE + S.E_POSTER_Q +
                 java.net.URLEncoder.encode(absoluteUrl(p), "UTF-8")
             else -> ""
         }
@@ -785,15 +889,21 @@ object Logic {
 
     /**
      * Identitas sync hanya stream proksi opaque server
-     * (register-source/sumber server): URL CDN langsung tidak
+     * (sumber terdaftar proksi/sumber server): URL CDN langsung tidak
      * pernah disiarkan. Dugaan pemilik 2026-12-30 teruji log:
-     * aplikasi memang sudah register-source, yang ditolak
+     * aplikasi memang sudah mendaftarkan sumber, yang ditolak
      * 428 adalah IP server mengambil mp4 resource. Karena itu
      * mp4 tanpa varian terbukti diputar langsung lokal dari
      * perangkat yang resolve (directMp4Url), sync tetap proksi.
      */
-    fun isProxyStreamPath(path: String): Boolean =
-        Regex("^/api/stream/[A-Za-z0-9_-]+$").matches(path.trim())
+    fun isProxyStreamPath(path: String): Boolean {
+        val p = path.trim()
+        if (!p.startsWith(S.E_STREAM)) return false
+        val id = p.removePrefix(S.E_STREAM)
+        return id.isNotEmpty() && id.all {
+            it.isLetterOrDigit() || it == '_' || it == '-'
+        }
+    }
 
     /**
      * Kandidat mp4 langsung dari perangkat yang me-resolve:
@@ -1600,7 +1710,7 @@ object Logic {
 
     /** Pesan chat dipotong 500 karakter sebelum dikirim. */
     fun cleanChatInput(text: String): String =
-        takeCodePoints(text.trim(), 500)
+        takeCodePoints(text.trim(), CHAT_TEXT_MAX)
 
     fun cleanName(text: String): String = takeCodePoints(text.trim(), CHAT_NAME_MAX)
 

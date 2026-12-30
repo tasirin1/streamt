@@ -1785,7 +1785,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // Pilihan kategori tersimpan per mode (browse:*:1 vs 0
         // seperti website): simpan kategori mode lama, muat
         // kategori mode baru. Chip dimuat ulang di showCatalog
-        // dengan adult=1 saat aktif.
+        // dengan header mode dewasa saat aktif.
         prefs.edit()
             .putString(Logic.browseSectionPrefKey(adultMode), currentSection)
             .apply()
@@ -2556,12 +2556,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // Token hanya ke server sendiri, tidak ke host asing.
         if (Logic.isServerUrl(url)) {
             if (api.roomToken.isNotEmpty()) {
-                headers.addHeader("x-room-token", api.roomToken)
+                headers.addHeader(S.H_ROOM, api.roomToken)
             }
             if (api.posterToken.isNotEmpty()) {
-                headers.addHeader("x-poster-token", api.posterToken)
+                headers.addHeader(S.H_POSTER, api.posterToken)
             }
-            if (adultMode) headers.addHeader("Cookie", "csweb-adult-mode=1")
+            if (adultMode) headers.addHeader(S.H_ADULT, "1")
         }
         val glideUrl = GlideUrl(url, headers.build())
         // Decode mengikuti lebar kartu nyata (2x), bukan tetap
@@ -3286,8 +3286,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      */
     private fun registerCaptions(detail: Api.Detail, captions: List<Caption>): List<Caption> =
         captions.mapNotNull { cap ->
-            if (!Logic.captionNeedsRegister(cap.url)) {
-                cap
+            if (Logic.isAllowedServerMediaUrl(cap.url)) {
+                Caption(cap.lang, Logic.serverMediaPath(cap.url), cap.ext)
+            } else if (!Logic.captionNeedsRegister(cap.url)) {
+                // Skema asing (data:/file: dll) dibuang, tidak
+                // pernah dimuat langsung oleh player.
+                null
             } else {
                 runCatching {
                     val path = api.registerSource(
@@ -3828,7 +3832,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     private fun buildPlayer(): ExoPlayer {
-        // Header token room/cookie dewasa hanya ditambahkan
+        // Header token room/mode dewasa hanya ditambahkan
         // untuk alamat server sendiri: stream/subtitle absolut
         // pihak lain (mis. URL host) tidak menerima token.
         // Token/mode dibaca dinamis per request: token room
@@ -3842,8 +3846,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             } else {
                 val b = req.newBuilder()
                 val token = api.roomToken
-                if (token.isNotEmpty()) b.header("x-room-token", token)
-                if (api.adultMode) b.header("Cookie", "csweb-adult-mode=1")
+                if (token.isNotEmpty()) b.header(S.H_ROOM, token)
+                if (api.adultMode) b.header(S.H_ADULT, "1")
                 chain.proceed(b.build())
             }
         }.build()
@@ -3908,6 +3912,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             "mkv" -> builder.setMimeType(MimeTypes.VIDEO_MATROSKA)
         }
         val caption = currentCaptions.getOrNull(captionIndex)
+            ?.takeIf { Logic.isAllowedServerMediaUrl(it.url) }
         if (caption != null) {
             val sub = MediaItem.SubtitleConfiguration.Builder(
                 Uri.parse(api.absolute(caption.url)),
@@ -4303,6 +4308,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 if (!api.joined) {
                     toast("Koneksi room putus, menyambung lagi…")
                     scheduleRejoin(immediate = true)
+                    return
+                }
+                if (!api.canSendChat()) {
+                    toast("Tunggu sebentar sebelum kirim lagi…")
                     return
                 }
                 if (api.sendChat(msg)) {
@@ -5521,9 +5530,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val builder = Request.Builder().url(url)
             if (Logic.isServerUrl(url)) {
                 val token = api.roomToken
-                if (token.isNotEmpty()) builder.header("x-room-token", token)
+                if (token.isNotEmpty()) builder.header(S.H_ROOM, token)
                 if (api.adultMode) {
-                    builder.header("Cookie", "csweb-adult-mode=1")
+                    builder.header(S.H_ADULT, "1")
                 }
             }
             if (Logic.preloadWarmKind(source.ext) == "range") {
@@ -5806,6 +5815,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     scheduleRejoin(immediate = true)
                     return
                 }
+                if (!api.canSendChat()) {
+                    toast("Tunggu sebentar sebelum kirim lagi…")
+                    return
+                }
                 if (api.sendChat(msg)) {
                     inputBox.setText("")
                 } else {
@@ -5904,7 +5917,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             // Gabung/reconnect ke room yang sudah memutar:
             // state dicatat buat banner gabung nonton di
             // katalog (reconnect tidak menyeret dari katalog).
-            if (state != null && state.optString("url").isNotEmpty()) {
+            if (state != null &&
+            Logic.isAllowedServerMediaUrl(state.optString("url"))
+        ) {
                 recordRoomState(state)
             } else {
                 roomPlayingState = null
@@ -6037,7 +6052,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /** Catat state film room buat banner gabung nonton. */
     private fun recordRoomState(state: JSONObject?) {
-        if (state != null && state.optString("url").isNotEmpty()) {
+        if (state != null &&
+            Logic.isAllowedServerMediaUrl(state.optString("url"))
+        ) {
             // Salinan: state asal bisa dimutasi pemanggil.
             roomPlayingState = JSONObject(state.toString())
         }
@@ -6095,7 +6112,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private fun applyRemoteState(state: JSONObject) {
         val url = state.optString("url")
-        if (url.isEmpty()) return
+        // Sync hanya stream proksi server sendiri; URL asing/
+        // http/skema lain dari frame sync ditolak mentah-mentah.
+        if (!Logic.isAllowedServerMediaUrl(url)) return
         val metaAdult = state.optJSONObject("meta")?.optBoolean("adult") == true
         if (metaAdult && !adultMode) {
             // Host pindah film dewasa: penonton mode biasa berhenti,
@@ -6119,7 +6138,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val drift = Logic.syncDriftSec(serverTime, System.currentTimeMillis(), api.serverOffsetMs)
             position = Logic.clampSyncPositionSec(position + drift)
         }
-        val captionUrl = meta?.optString("captionUrl").orEmpty()
+        val rawCaptionUrl = meta?.optString("captionUrl").orEmpty()
+        val captionUrl = if (
+            Logic.isAllowedServerMediaUrl(rawCaptionUrl)
+        ) {
+            Logic.serverMediaPath(rawCaptionUrl)
+        } else {
+            ""
+        }
         val captionLang = meta?.optString("captionLang", "Subtitle")
             ?: "Subtitle"
         val captionExt = meta?.optString("captionExt").orEmpty()

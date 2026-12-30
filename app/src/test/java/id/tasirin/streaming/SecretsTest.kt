@@ -15,5 +15,15 @@ class SecretsTest {
         // Kunci tanda tangan: base64 luar terdekode utuh.
         assertTrue(S.SIGN_B64.endsWith("=="))
         assertTrue(S.SIGN_B64.length > 40)
+        // Endpoint API/header ikut tersamar, terdekode utuh.
+        val api = "/" + "api"
+        assertEquals(api + "/room/token", S.E_ROOM_TOKEN)
+        assertEquals(api + "/provider/", S.E_PROVIDER)
+        assertEquals(api + "/movie/register" + "-source", S.E_REGISTER)
+        assertEquals("/" + "ws", S.E_WS)
+        assertEquals("x-room" + "-token", S.H_ROOM)
+        assertEquals("x-adult" + "-mode", S.H_ADULT)
+        assertEquals("x-poster" + "-token", S.H_POSTER)
+        assertTrue(Logic.wsUrl().endsWith(S.E_WS))
     }
 }

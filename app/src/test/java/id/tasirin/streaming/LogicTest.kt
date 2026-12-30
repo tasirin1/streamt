@@ -1597,4 +1597,86 @@ class LogicTest {
         assertEquals(300, Logic.volumeGainMb(150))
         assertEquals(600, Logic.volumeGainMb(200))
     }
+
+    @Test fun tokenPosterHanyaSuksesDanBentukWajar() {
+        val current = "token-lama-yang-valid-123456"
+        val fresh = "token-baru-yang-valid-654321"
+        assertEquals(fresh, Logic.acceptedPosterToken(200, fresh, current))
+        assertEquals(fresh, Logic.acceptedPosterToken(204, fresh, current))
+        // Error tidak menimpa dan tidak mengosongkan token berlaku.
+        assertEquals(current, Logic.acceptedPosterToken(401, fresh, current))
+        assertEquals(current, Logic.acceptedPosterToken(500, "", current))
+        assertEquals(current, Logic.acceptedPosterToken(200, "", current))
+        assertEquals(current, Logic.acceptedPosterToken(200, null, current))
+        // Bentuk aneh ditolak: pendek, spasi, kontrol, raksasa.
+        assertEquals(current, Logic.acceptedPosterToken(200, "pendek", current))
+        assertEquals(
+            current,
+            Logic.acceptedPosterToken(200, "ada spasi di token ini ya", current),
+        )
+        assertEquals(
+            current,
+            Logic.acceptedPosterToken(200, "a".repeat(600), current),
+        )
+    }
+
+    @Test fun providerPathAllowlistDanEncode() {
+        assertEquals("moviebox", Logic.providerPathSegment("moviebox"))
+        assertEquals("moviebox-web", Logic.providerPathSegment("moviebox-web"))
+        assertEquals("custom", Logic.providerPathSegment("custom"))
+        // Id asing / traversal / segmen sisipan ditolak mentah.
+        assertEquals(null, Logic.providerPathSegment("asing"))
+        assertEquals(null, Logic.providerPathSegment("../moviebox"))
+        assertEquals(null, Logic.providerPathSegment("moviebox/sections"))
+        assertEquals(null, Logic.providerPathSegment("moviebox?adult=1"))
+        assertEquals(null, Logic.providerPathSegment(""))
+        assertEquals("xnxx", Logic.knownProviderOr("xnxx", "moviebox"))
+        assertEquals("moviebox", Logic.knownProviderOr("asing", "moviebox"))
+    }
+
+    @Test fun urlMediaServerAllowlistHttpsProksiSendiri() {
+        val stream = S.E_STREAM + "abc123_-XYZ"
+        assertTrue(Logic.isAllowedServerMediaUrl(stream))
+        assertTrue(Logic.isAllowedServerMediaUrl(Logic.SERVER_BASE + stream))
+        assertEquals(stream, Logic.serverMediaPath(Logic.SERVER_BASE + stream))
+        assertTrue(Logic.isProxyStreamPath(stream))
+        // Asing, http, protocol-relative, userinfo, skema lain.
+        assertFalse(Logic.isAllowedServerMediaUrl("https://asing.example/x.mp4"))
+        assertFalse(
+            Logic.isAllowedServerMediaUrl(
+                Logic.SERVER_BASE.replaceFirst("https://", "http://") + stream,
+            ),
+        )
+        assertFalse(Logic.isAllowedServerMediaUrl("//asing.example/x.mp4"))
+        assertFalse(
+            Logic.isAllowedServerMediaUrl(
+                "https://pengguna@asing.example/x.mp4",
+            ),
+        )
+        assertFalse(Logic.isAllowedServerMediaUrl("data:video/mp4;base64,AAAA"))
+        assertFalse(Logic.isAllowedServerMediaUrl("file:///sdcard/x.mp4"))
+        assertFalse(Logic.isAllowedServerMediaUrl("/path/lain"))
+        assertFalse(Logic.isAllowedServerMediaUrl(""))
+        assertFalse(Logic.isProxyStreamPath(stream + "/segmen"))
+        assertFalse(Logic.isProxyStreamPath(stream + "?x=1"))
+    }
+
+    @Test fun chatBatas500DanJedaKirim() {
+        assertEquals(500, Logic.cleanChatInput("a".repeat(900)).length)
+        assertTrue(Logic.chatSendAllowed(0L, 10_000L))
+        assertFalse(Logic.chatSendAllowed(10_000L, 10_100L))
+        assertTrue(
+            Logic.chatSendAllowed(
+                10_000L, 10_000L + Logic.CHAT_MIN_INTERVAL_MS,
+            ),
+        )
+    }
+
+    @Test fun kunciIntiSyncTidakDitimpahDataTambahan() {
+        assertTrue(Logic.isSyncCoreKey("type"))
+        assertTrue(Logic.isSyncCoreKey("action"))
+        assertFalse(Logic.isSyncCoreKey("position"))
+        assertFalse(Logic.isSyncCoreKey("url"))
+        assertFalse(Logic.isSyncCoreKey("meta"))
+    }
 }
