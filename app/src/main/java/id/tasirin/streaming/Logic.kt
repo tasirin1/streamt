@@ -37,6 +37,7 @@ data class Caption(
 )
 
 object Logic {
+    private const val EP_CODE_BASE = 100
     // Satu-satunya alamat server aplikasi: asal Koyeb langsung
     // (keputusan pemilik 2026-12-29; alamat perantara dibuang total
     // sesudah terbukti timeout dari jaringan operator pemilik).
@@ -411,6 +412,7 @@ object Logic {
         // sama website. Satu-satunya varian tetap tampil.
         fun variantKey(s: PlaySource): String =
             "${normalizeDubLabel(s.label).lowercase()}|${s.quality}"
+
         fun isDeviceMp4(s: PlaySource): Boolean =
             s.origin == "browser" && s.ext.lowercase() == "mp4"
         val playableKeys = deduped.filter { !isDeviceMp4(it) }
@@ -420,7 +422,7 @@ object Logic {
         }.sortedWith(
             compareBy<PlaySource> { dubRank(it.label) }
                 .thenBy { formatRank(it) }
-                .thenByDescending { it.quality },
+                .thenByDescending { it.quality }
         )
     }
 
@@ -521,18 +523,20 @@ object Logic {
     /** Episode detector/resource cocok se/ep yang diminta. */
     fun episodeMatches(raw: String?, se: Int, ep: Int): Boolean {
         val text = raw?.trim().orEmpty()
-        val m = Regex(
-            "^s(\\d+)[\\s._-]*e(\\d+)$", RegexOption.IGNORE_CASE,
-        ).find(text)
+        val pattern = "^s(\\d+)[\\s._-]*e(\\d+)$"
+        val m = Regex(pattern, RegexOption.IGNORE_CASE).find(text)
         val code = text.toIntOrNull()
         return when {
             se == 0 && ep == 0 -> true
             text.isEmpty() -> true
-            m != null -> m.groupValues[1].toInt() == se &&
-                m.groupValues[2].toInt() == ep
+            m != null ->
+                m.groupValues[1].toInt() == se &&
+                    m.groupValues[2].toInt() == ep
             code == null -> false
-            else -> code == 0 || code == ep ||
-                code == se * 100 + ep || code == se * 10000 + ep
+            else ->
+                code == 0 || code == ep ||
+                    code == se * EP_CODE_BASE + ep ||
+                    code == se * EP_CODE_BASE * EP_CODE_BASE + ep
         }
     }
 

@@ -2657,7 +2657,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     adult = Logic.isAdultItem(detail.item),
                     provider = detail.item.provider,
                     detailPath = detail.item.detailPath,
-                    clientToken = api.clientToken(),
+                    clientToken = api.clientToken()
                 )
             }.getOrDefault(emptyList<PlaySource>() to emptyList())
         }
