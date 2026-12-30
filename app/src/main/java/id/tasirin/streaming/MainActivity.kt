@@ -1644,18 +1644,27 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             setOnSeekBarChangeListener(
                 object : android.widget.SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(
-                        bar: android.widget.SeekBar?, value: Int, fromUser: Boolean,
+                        bar: android.widget.SeekBar?,
+                        value: Int,
+                        fromUser: Boolean
                     ) {
-                        volumePercent = Logic.sanitizeVolumePercent(value + 100)
+                        volumePercent = Logic.sanitizeVolumePercent(
+                            value + Logic.VOLUME_MIN,
+                        )
                         volLabel.text = "$volumePercent%"
                         applyVolumeBoost()
                     }
-                    override fun onStartTrackingTouch(bar: android.widget.SeekBar?) {}
+                    @Suppress("EmptyFunctionBlock")
+                    override fun onStartTrackingTouch(
+                        bar: android.widget.SeekBar?,
+                    ) {
+                        // Tidak ada aksi saat mulai geser.
+                    }
                     override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {
                         getSharedPreferences("tasirin", MODE_PRIVATE).edit()
                             .putInt("volumePercent", volumePercent).apply()
                     }
-                },
+                }
             )
         }
         col.addView(volBar)
@@ -3663,7 +3672,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         runCatching {
             loudness?.release()
             loudness = android.media.audiofx.LoudnessEnhancer(
-                exo.audioSessionId,
+                exo.audioSessionId
             ).apply {
                 setTargetGain(Logic.volumeGainMb(volumePercent))
                 enabled = volumePercent > 100

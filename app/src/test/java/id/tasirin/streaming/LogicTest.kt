@@ -1141,8 +1141,8 @@ class LogicTest {
         assertFalse(Logic.preloadDue(-1.0, 3600.0))
         // Buffer awal lebih siap: warm 1 MB, mulai putar sesudah
         // buffer 1 detik, pulih rebuffer sesudah 2 detik.
-        assertEquals(1024 * 1024, Logic.PRELOAD_WARM_MANIFEST_BYTES)
-        assertEquals(1024 * 1024, Logic.PRELOAD_WARM_RANGE_BYTES)
+        assertEquals(2 * 1024 * 1024, Logic.PRELOAD_WARM_MANIFEST_BYTES)
+        assertEquals(4 * 1024 * 1024, Logic.PRELOAD_WARM_RANGE_BYTES)
         assertEquals(1000, Logic.BUFFER_FOR_PLAYBACK_MS)
         assertEquals(2000, Logic.BUFFER_AFTER_REBUFFER_MS)
         // Buffer minimum tidak dikurangi dari bawaan Media3:
