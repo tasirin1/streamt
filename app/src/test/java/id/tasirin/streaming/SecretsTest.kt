@@ -25,5 +25,15 @@ class SecretsTest {
         assertEquals("x-adult" + "-mode", S.H_ADULT)
         assertEquals("x-poster" + "-token", S.H_POSTER)
         assertTrue(Logic.wsUrl().endsWith(S.E_WS))
+        // Profil perangkat tersamar lewat S, terdekode utuh:
+        // nilai terbukti diterima upstream tidak berubah.
+        assertTrue(S.PR_MODEL.contains(" "))
+        assertEquals(2, S.PR_REGION.length)
+        assertEquals(2, S.PR_OS_VERSION.length)
+        assertTrue(S.PR_VERSION_CODE.toInt() > 0)
+        assertTrue(S.PR_TIMEZONE.contains("/"))
+        assertTrue(S.H_CLIENT_BUILD.startsWith("x-"))
+        assertTrue(S.HOST4.startsWith("https://"))
+        assertTrue(S.P_VISITOR.contains("visitor"))
     }
 }

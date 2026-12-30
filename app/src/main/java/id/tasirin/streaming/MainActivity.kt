@@ -74,7 +74,28 @@ import kotlin.math.abs
 class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private val api = Api()
-    private val mobile = MovieBoxMobile(api.http)
+
+    // Identitas klien MovieBox acak per instalasi: dibuat
+    // sekali, tersimpan lokal, dipakai ulang selama bentuknya
+    // sah. Bukan nilai tertanam yang sama untuk semua.
+    private val mobile: MovieBoxMobile by lazy {
+        val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
+        val gaid = Logic.resolveInstallValue(
+            prefs.getString("installGaid", null),
+            Logic::isValidGaid,
+            Logic::randomGaid,
+        )
+        val build = Logic.resolveInstallValue(
+            prefs.getString("installBuild", null),
+            Logic::isValidClientBuild,
+            Logic::randomClientBuild,
+        )
+        prefs.edit()
+            .putString("installGaid", gaid)
+            .putString("installBuild", build)
+            .apply()
+        MovieBoxMobile(api.http, gaid, build)
+    }
     private val io = Executors.newCachedThreadPool()
     private val main = Handler(Looper.getMainLooper())
 
@@ -510,7 +531,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // Hanya keluar room bila pengguna menutup aplikasi;
         // activity dihancurkan sistem (pindah aplikasi/recreate)
         // sesi tersimpan dipulihkan di onCreate berikutnya.
-        if (isFinishing) api.leaveRoom()
+        if (isFinishing) {
+            // Token visitor hanya memori: dibuang saat aplikasi
+            // ditutup pengguna, tidak persisten di disk.
+            mobile.clearTokens()
+            api.leaveRoom()
+        }
         // shutdown, bukan shutdownNow: thread io yang sedang
         // fetch tidak diinterupsi di tengah OkHttp; hasilnya
         // dibuang postUi karena destroyed. Submit baru
@@ -1269,6 +1295,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         adultSaved = false
         adultSessionConfirmed = false
         api.adultMode = false
+        // Keluar room: token visitor MovieBox dibuang, tidak
+        // diwariskan pengguna/room berikut di TV bersama.
+        mobile.clearTokens()
         val leaveEditor = getSharedPreferences("tasirin", MODE_PRIVATE)
             .edit().putBoolean("adultSaved", false)
         for (key in Logic.DETAIL_PREF_KEYS) leaveEditor.remove(key)
@@ -1800,6 +1829,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         searchGeneration++
         playGeneration++
         prefs.edit().putBoolean("adultSaved", on).apply()
+        // Ganti mode: token visitor mode lama dibuang; mode
+        // baru visitor-login ulang, token tidak menyeberang.
+        mobile.clearTokens()
         api.sendAdultMode(on)
         currentSection = Logic.sectionForMode(
             prefs.getString(Logic.browseSectionPrefKey(on), "") ?: "",

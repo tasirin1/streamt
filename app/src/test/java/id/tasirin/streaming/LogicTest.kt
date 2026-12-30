@@ -1680,4 +1680,104 @@ class LogicTest {
         assertFalse(Logic.isSyncCoreKey("url"))
         assertFalse(Logic.isSyncCoreKey("meta"))
     }
+
+    @Test fun identitasInstalasiAcakFormatSama() {
+        // Audit Alive 0.1.30: GAID/x-client-build tidak boleh
+        // nilai tertanam yang sama untuk semua instalasi.
+        val gaid1 = Logic.randomGaid()
+        val gaid2 = Logic.randomGaid()
+        assertTrue(Logic.isValidGaid(gaid1))
+        assertTrue(Logic.isValidGaid(gaid2))
+        assertFalse(gaid1 == gaid2)
+        assertEquals(36, gaid1.length)
+        val build1 = Logic.randomClientBuild()
+        val build2 = Logic.randomClientBuild()
+        assertTrue(Logic.isValidClientBuild(build1))
+        assertTrue(Logic.isValidClientBuild(build2))
+        assertFalse(build1 == build2)
+        assertEquals(52, build1.length)
+        // Bentuk rusak ditolak: bukan UUID versi 4 / bukan
+        // 19 digit + 32 hex.
+        assertFalse(Logic.isValidGaid(""))
+        assertFalse(Logic.isValidGaid("bukan-uuid"))
+        assertFalse(
+            Logic.isValidGaid(
+                "123e4567-e89b-12d3-a456-426614174000"
+            )
+        )
+        assertFalse(Logic.isValidClientBuild(""))
+        assertFalse(Logic.isValidClientBuild("123.abc"))
+        assertFalse(
+            Logic.isValidClientBuild(
+                "0123456789012345678." + "a".repeat(32)
+            )
+        )
+    }
+
+    @Test fun identitasTersimpanDipakaiUlangSekaliBuat() {
+        var generated = 0
+        val stored = Logic.randomGaid()
+        val reused = Logic.resolveInstallValue(
+            stored,
+            Logic::isValidGaid,
+        ) {
+            generated++
+            Logic.randomGaid()
+        }
+        assertEquals(stored, reused)
+        assertEquals(0, generated)
+        // Kosong/rusak = buat baru yang sah, bukan nilai lama.
+        for (bad in listOf<String?>(null, "", "rusak")) {
+            val fresh = Logic.resolveInstallValue(
+                bad,
+                Logic::isValidClientBuild,
+                Logic::randomClientBuild,
+            )
+            assertTrue(Logic.isValidClientBuild(fresh))
+        }
+    }
+
+    @Test fun gerbangTokenKosongTidakMengirim() {
+        // Token kosong selamanya: tunggu sampai batas lalu
+        // kosong, pemanggil wajib tidak mengirim request.
+        var now = 0L
+        var sleeps = 0
+        val empty = Logic.awaitRoomToken(
+            read = { "" },
+            nowMs = { now },
+            sleepMs = {
+                sleeps++
+                now += it
+            },
+            waitMs = 1000L,
+            pollMs = 100L,
+        )
+        assertEquals("", empty)
+        assertTrue(sleeps in 1..11)
+        // Token terbit di tengah tunggu: langsung dipakai.
+        now = 0L
+        var reads = 0
+        val token = Logic.awaitRoomToken(
+            read = {
+                reads++
+                if (reads >= 3) "token-room" else ""
+            },
+            nowMs = { now },
+            sleepMs = { now += it },
+            waitMs = 1000L,
+            pollMs = 100L,
+        )
+        assertEquals("token-room", token)
+        // Token sudah ada: tanpa menunggu sama sekali.
+        var slept = false
+        val ready = Logic.awaitRoomToken(
+            read = { "token-room" },
+            nowMs = { 0L },
+            sleepMs = { slept = true },
+            waitMs = 1000L,
+            pollMs = 100L,
+        )
+        assertEquals("token-room", ready)
+        assertFalse(slept)
+    }
 }

@@ -33,6 +33,14 @@ class Api {
 
     // Timeout sambung pendek supaya gagal cepat terasa; baca tetap
     // longgar untuk katalog/sumber yang lambat.
+    // TLS + verifikasi hostname bawaan OkHttp/Android apa
+    // adanya: tanpa TrustManager/HostnameVerifier khusus dan
+    // tanpa certificate pinning. Pinning sengaja tidak
+    // dipasang: host server wildcard di belakang Cloudflare/
+    // Koyeb, leaf berotasi 60-90 hari dan intermediate GTS
+    // berganti dalam hitungan minggu (bukti CT log di
+    // AGENTS.md); pin yang basi memutus STB sampai APK baru
+    // dipasang manual, risikonya lebih besar dari manfaatnya.
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
@@ -71,11 +79,32 @@ class Api {
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
-    private fun request(path: String): Request.Builder {
+    private fun request(path: String, token: String): Request.Builder {
         val b = Request.Builder().url(BASE + path)
-        if (roomToken.isNotEmpty()) b.header(S.H_ROOM, roomToken)
+        b.header(S.H_ROOM, token)
         if (adultMode) b.header(S.H_ADULT, "1")
         return b
+    }
+
+    /**
+     * Token room wajib sebelum API server sendiri dipanggil
+     * (katalog/detail/search/sumber/sections/client-token):
+     * token kosong menunggu token terbit (join/reconnect
+     * mengambil token baru dulu) sampai batas waktu, lalu
+     * RoomGateException. Request tidak pernah terkirim tanpa
+     * header token. Jalur MovieBox langsung dari perangkat
+     * tidak lewat sini dan tetap jalan dengan IP pengguna.
+     */
+    private fun requireRoomToken(): String {
+        val token = Logic.awaitRoomToken(
+            read = { roomToken },
+            nowMs = { System.currentTimeMillis() },
+            sleepMs = { Thread.sleep(it) },
+            waitMs = TOKEN_WAIT_MS,
+            pollMs = TOKEN_WAIT_POLL_MS,
+        )
+        if (token.isEmpty()) throw RoomGateException()
+        return token
     }
 
     /** Path provider: id wajib dikenal dan ter-encode satu segmen. */
@@ -117,8 +146,14 @@ class Api {
         }
     }
 
-    private fun get(path: String): JSONObject =
-        apiHttp.newCall(request(path).build()).execute().use { readJson(it) }
+    private fun get(path: String): JSONObject {
+        // Token tertangkap eksplisit: rejoin/keluar bersamaan
+        // yang mengosongkan roomToken tidak membuat request
+        // ini terkirim tanpa header token.
+        val token = requireRoomToken()
+        return apiHttp.newCall(request(path, token).build())
+            .execute().use { readJson(it) }
+    }
 
     fun sections(provider: String): List<Pair<String, String>> {
         val arr = get(providerPath(provider, S.E_SECTIONS)).optJSONArray("sections") ?: JSONArray()
@@ -296,15 +331,7 @@ class Api {
      * mengambil token baru dulu) sampai batas waktu.
      */
     fun registerSource(source: PlaySource): String {
-        val deadline = System.currentTimeMillis() + TOKEN_WAIT_MS
-        var token = roomToken
-        while (token.isEmpty()) {
-            if (System.currentTimeMillis() >= deadline) {
-                throw RoomGateException()
-            }
-            Thread.sleep(TOKEN_WAIT_POLL_MS)
-            token = roomToken
-        }
+        val token = requireRoomToken()
         val body = JSONObject()
             .put("url", source.url)
             .put("signCookie", source.signCookie)
@@ -314,8 +341,7 @@ class Api {
         // Token tertangkap eksplisit: rejoin/keluar bersamaan
         // yang mengosongkan roomToken tidak membuat request
         // ini terkirim tanpa header token.
-        val req = request(S.E_REGISTER).header(S.H_ROOM, token)
-            .post(body).build()
+        val req = request(S.E_REGISTER, token).post(body).build()
         val o = apiHttp.newCall(req).execute().use { readJson(it) }
         val url = o.optString("url")
         // Balasan hanya diterima bila path proksi opaque server.

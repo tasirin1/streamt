@@ -90,6 +90,55 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
 - allowBackup=false, cleartext mati, hanya MainActivity
   exported. Log tanpa URL bertanda tangan/token.
 
+## Pengerasan audit Alive v0.1.30 (0.1.31, 2026-12-31)
+
+- GAID + x-client-build acak per instalasi, format sama
+  nilai lama, dibuat sekali dan tersimpan lokal
+  (`installGaid`/`installBuild`); jangan kembalikan nilai
+  tertanam bersama. Profil perangkat (model/OS/region/dll)
+  nilainya tetap yang terbukti diterima upstream — mengacak
+  profil berisiko ditolak upstream tanpa bukti — tetapi
+  stringnya tersamar lewat `S.kt`.
+- Katalog/detail/search/sumber/sections/client-token ke
+  server sendiri wajib token room (`Api.requireRoomToken`):
+  token kosong menunggu lalu RoomGate, tidak pernah kirim
+  tanpa token. Server menjawab 401 tanpa token. Jalur
+  MovieBox langsung perangkat tetap, wajib IP pengguna.
+- Token visitor MovieBox hanya memori proses: tidak
+  persisten disk, tidak masuk log, dibersihkan
+  `clearTokens()` saat keluar room/ganti mode/tutup
+  aplikasi. Enkripsi memori sengaja tidak ditambah: tidak
+  memberi keamanan nyata melawan proses sendiri.
+- Host/endpoint/kunci tanda tangan di `S.kt` dipecah dua
+  potong tersamar seed acak, didekode sesaat per pakai,
+  array kunci dihapus sesudah tanda tangan. Batas jujur:
+  kunci signing adalah kunci aplikasi pihak ketiga yang
+  wajib ada di perangkat karena API mobile menolak IP
+  datacenter server; pemilik perangkat yang mahir tetap
+  bisa mengekstraknya saat runtime. Penyamaran menaikkan
+  biaya bongkar, bukan penyembunyian mutlak. Jangan tulis
+  nilai kunci/host/endpoint polos di repo/dokumen/log.
+- Certificate pinning TIDAK dipasang, keputusan berbasis
+  rantai nyata (CT log certspotter, dicek 2026-12-31):
+  sertifikat `*.cloud.mistral.run` wildcard di belakang
+  Cloudflare/Koyeb, leaf Google Trust Services berumur
+  60-90 hari (terbit 2026-12-03 s.d. 2027-03-03 dan
+  2026-12-28 s.d. 2027-02-26/03-28), intermediate berganti
+  cepat dan bersamaan (WE1 dan WR1 pada 2026-12-03, WE6 dan
+  WR1 pada 2026-12-28). Pin leaf dilarang (rotasi pendek);
+  pin intermediate terbukti basi dalam hitungan minggu;
+  pin root mengikat ke satu CA padahal penyedia di depan
+  Koyeb bisa berganti CA, dan kegagalannya memutus STB
+  total sampai APK baru dipasang manual (tidak ada jalan
+  pulih di aplikasi). TLS + verifikasi hostname bawaan
+  OkHttp/Android tetap apa adanya, tanpa TrustManager/
+  HostnameVerifier khusus. Nilai ulang hanya bila host
+  pindah ke domain sendiri dengan CA dan rotasi yang
+  dikendalikan pemilik.
+- Mode Dewasa klaim klien + token room dari code+name
+  tanpa password adalah desain produk; gerbang nyatanya
+  server (token wajib + header mode), bukan aplikasi.
+
 ## Signing, CI, Dependabot
 
 - Keystore permanen GitHub Secrets `RELEASE_KEYSTORE_*`;

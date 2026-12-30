@@ -32,55 +32,70 @@ data class SourceRequest(
     val hevcSupported: Boolean = true
 )
 
-class MovieBoxMobile(private val http: OkHttpClient) {
+class MovieBoxMobile(
+    private val http: OkHttpClient,
+    // Identitas acak per instalasi (dibuat sekali, tersimpan
+    // lokal oleh pemanggil); bukan nilai tertanam bersama.
+    private val gaid: String = Logic.randomGaid(),
+    private val clientBuild: String = Logic.randomClientBuild(),
+) {
 
     companion object {
         const val CALL_TIMEOUT_SEC = 30L
         private const val H5_TIMEOUT_SEC = 5L
-        private val HOSTS = listOf(
-            S.HOST0,
-            S.HOST1,
-            S.HOST2,
-            S.HOST3,
-            S.HOST4
-        )
-        // Kunci tanda tangan aplikasi MovieBox, sama dengan yang
-        // tertanam di klien web publik (bukan secret pemilik).
-        private val SIGN_KEY: ByteArray = Base64.decode(
-            String(
-                Base64.decode(
-                    S.SIGN_B64,
-                    Base64.DEFAULT,
-                ),
-            ),
-            Base64.DEFAULT,
-        )
+        private const val HOST_COUNT = 5
+    }
+
+    // Host didekode sesaat per request dari S (pecah dua
+    // potong), tidak disimpan terdekode seumur proses.
+    // Yang disimpan hanya indeks host terakhir yang jalan.
+    private fun hostAt(index: Int): String = when (index) {
+        0 -> S.HOST0
+        1 -> S.HOST1
+        2 -> S.HOST2
+        3 -> S.HOST3
+        else -> S.HOST4
     }
 
     private val deviceId = UUID.randomUUID().toString().replace("-", "")
+    // Profil perangkat nilainya tetap yang terbukti diterima
+    // upstream (mengacak profil berisiko ditolak), tetapi
+    // stringnya tersamar lewat S, tidak polos di APK.
     private val clientInfo = JSONObject()
         .put("package_name", S.PKG)
-        .put("version_name", "4.0.04.1112.03")
-        .put("version_code", 50020134)
-        .put("os", "android")
-        .put("os_version", "14")
+        .put("version_name", S.PR_VERSION_NAME)
+        .put("version_code", S.PR_VERSION_CODE.toInt())
+        .put("os", S.PR_OS)
+        .put("os_version", S.PR_OS_VERSION)
         .put("device_id", deviceId)
-        .put("install_store", "official")
-        .put("gaid", "1b2212c1-dadf-43c3-a0c8-bd6ce48ae22d")
-        .put("brand", "Google")
-        .put("model", "Pixel 8")
-        .put("system_language", "id")
-        .put("net", "NETWORK_WIFI")
-        .put("region", "ID")
-        .put("timezone", "Asia/Jakarta")
+        .put("install_store", S.PR_INSTALL_STORE)
+        .put("gaid", gaid)
+        .put("brand", S.PR_BRAND)
+        .put("model", S.PR_MODEL)
+        .put("system_language", S.PR_LANGUAGE)
+        .put("net", S.PR_NET)
+        .put("region", S.PR_REGION)
+        .put("timezone", S.PR_TIMEZONE)
         .put("sp_code", "")
         .toString()
 
     // Bearer normal dan dewasa terpisah, sama website: token
     // mode satu tidak dipakai mode lain.
+    // Token visitor hanya di memori proses: tidak pernah
+    // ditulis ke disk/SharedPreferences dan tidak masuk log.
+    // Dibersihkan saat keluar room dan ganti mode (lihat
+    // clearTokens); enkripsi memori tidak ditambah karena
+    // tidak memberi keamanan nyata melawan proses sendiri.
     @Volatile private var bearer: String = ""
     @Volatile private var bearerAdult: String = ""
-    @Volatile private var host: String = HOSTS[0]
+    @Volatile private var hostIndex: Int = 0
+
+    /** Buang semua token visitor (normal, dewasa, H5). */
+    fun clearTokens() {
+        bearer = ""
+        bearerAdult = ""
+        h5Bearer = ""
+    }
 
     private fun bearerOf(adult: Boolean): String =
         if (adult) bearerAdult else bearer
@@ -100,11 +115,28 @@ class MovieBoxMobile(private val http: OkHttpClient) {
             .joinToString("") { "%02x".format(it) }
 
     private fun hmacMd5Base64(msg: String): String {
-        val mac = Mac.getInstance("HmacMD5")
-        mac.init(SecretKeySpec(SIGN_KEY, "HmacMD5"))
-        return Base64.encodeToString(
-            mac.doFinal(msg.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP,
-        )
+        // Kunci tanda tangan aplikasi pihak ketiga: wajib ada
+        // di perangkat karena API mobile menolak IP datacenter
+        // server, jadi tidak bisa disembunyikan mutlak dari
+        // pemilik perangkat. Didekode sesaat per tanda tangan
+        // dari potongan tersamar S lalu array-nya dihapus,
+        // tidak disimpan terdekode seumur proses.
+        val outer = Base64.decode(S.SIGN_B64, Base64.DEFAULT)
+        val key = try {
+            Base64.decode(String(outer), Base64.DEFAULT)
+        } finally {
+            outer.fill(0)
+        }
+        try {
+            val mac = Mac.getInstance("HmacMD5")
+            mac.init(SecretKeySpec(key, "HmacMD5"))
+            return Base64.encodeToString(
+                mac.doFinal(msg.toByteArray(Charsets.UTF_8)),
+                Base64.NO_WRAP,
+            )
+        } finally {
+            key.fill(0)
+        }
     }
 
     private fun canonicalUrl(url: String): String {
@@ -138,9 +170,10 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         path: String, method: String = "GET", body: String? = null,
         authRetry: Boolean = true, adult: Boolean = false,
     ): JSONObject? {
-        val hosts = listOf(host) + HOSTS.filter { it != host }
-        for (h in hosts.take(3)) {
-            val url = h + path
+        val order = listOf(hostIndex) +
+            (0 until HOST_COUNT).filter { it != hostIndex }
+        for (index in order.take(3)) {
+            val url = hostAt(index) + path
             val ts = System.currentTimeMillis()
             val contentType =
                 if (body != null) "application/json; charset=utf-8" else "application/json"
@@ -163,7 +196,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                         header("X-Content-Mode", "0")
                     }
                 }
-                .header("x-client-build", "1790144723381916466.632cf3fe507b339bc757f117f85b4c4a")
+                .header(S.H_CLIENT_BUILD, clientBuild)
             val usedBearer = bearerOf(adult)
             if (usedBearer.isNotEmpty()) {
                 builder.header("Authorization", "Bearer $usedBearer")
@@ -188,7 +221,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
                         if (it.isNotEmpty()) setBearer(adult, it)
                     }
                     if (resp.isSuccessful && data != null) {
-                        host = h
+                        hostIndex = index
                         return data
                     }
                     val message = root.optString("message")

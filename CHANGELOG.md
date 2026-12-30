@@ -2,6 +2,40 @@
 
 ## [Unreleased]
 
+## [0.1.31] - 2026-12-31
+
+### Changed
+
+- Pengerasan tindak audit Alive v0.1.30: GAID dan
+  x-client-build acak per instalasi (format sama, dibuat
+  sekali, tersimpan lokal), tidak lagi nilai tertanam yang
+  sama untuk semua instalasi. String profil perangkat
+  tersamar lewat S; nilai profil yang terbukti diterima
+  upstream tidak diubah.
+- Host/endpoint MovieBox dan kunci tanda tangan dipecah dua
+  potong tersamar, didekode sesaat per request/tanda tangan
+  dan array kunci dihapus sesudah pakai; tidak disimpan
+  terdekode seumur proses. Batas jujur: kunci aplikasi
+  pihak ketiga wajib di perangkat (API mobile menolak IP
+  datacenter), penyamaran menaikkan biaya bongkar, bukan
+  penyembunyian mutlak.
+
+### Fixed
+
+- Katalog/detail/search/sumber/sections/client-token ke
+  server sendiri wajib token room: token kosong menunggu
+  token terbit lalu gagal sebagai gerbang room, request
+  tidak pernah terkirim tanpa token. Jalur MovieBox
+  langsung dari perangkat tetap (wajib IP pengguna).
+- Token visitor hanya di memori: tidak persisten di disk,
+  tidak masuk log, dibersihkan saat keluar room, ganti
+  Mode Dewasa, dan aplikasi ditutup.
+- Certificate pinning sengaja tidak dipasang (bukti rantai
+  sertifikat dan alasan di AGENTS.md): TLS + verifikasi
+  hostname bawaan tetap; pin leaf/intermediate host
+  wildcard Cloudflare/Koyeb yang berotasi cepat berisiko
+  memutus STB sampai APK baru dipasang manual.
+
 ## [0.1.30] - 2026-12-30
 
 ### Changed
