@@ -1166,11 +1166,7 @@ object Logic {
         minOf(sources.map { it.url }.distinct().size, MAX_AUTO_SOURCE_ATTEMPTS)
 
     /** Masih boleh lompat ke sumber otomatis berikut? */
-    fun shouldTryNextAutoSource(
-        attempts: Int,
-        sources: List<PlaySource>,
-        nextIndex: Int
-    ): Boolean =
+    fun shouldTryNextAutoSource(attempts: Int, sources: List<PlaySource>, nextIndex: Int): Boolean =
         nextIndex >= 0 && attempts < autoSourceAttemptLimit(sources)
 
     /**

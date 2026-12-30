@@ -2644,8 +2644,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         runIo {
             try {
                 val detail = api.detail(
-                    item.provider, item.detailPath,
-                    knownAdult = Logic.isAdultItem(item),
+                    item.provider,
+                    item.detailPath,
+                    knownAdult = Logic.isAdultItem(item)
                 )
                 val ep = historyEpisodeFor(detail, item)
                 val resolved = resolveAutoSources(detail, ep)
