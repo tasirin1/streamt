@@ -542,13 +542,14 @@ object Logic {
         val haystack = (item.title + " " + item.genre).lowercase()
         val tokens = titleTokens(haystack)
         val bebas = terms.isEmpty() || !isAdultProvider(item.provider)
-        return bebas || terms.any { term ->
+        val cocok = terms.any { term ->
             if (term.contains(" ")) {
                 haystack.contains(term)
             } else {
                 term in tokens
             }
         }
+        return bebas || cocok
     }
 
     fun filterAdultCategory(items: List<CatalogItem>, section: String): List<CatalogItem> =
