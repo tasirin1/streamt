@@ -440,9 +440,7 @@ object Logic {
         "custom"
     )
 
-    fun isKnownProvider(provider: String): Boolean {
-        return provider.trim() in KNOWN_PROVIDERS
-    }
+    fun isKnownProvider(provider: String): Boolean = provider.trim() in KNOWN_PROVIDERS
 
     /**
      * Segmen path provider: hanya id dikenal, di-encode sebagai
@@ -466,11 +464,7 @@ object Logic {
      * terbatas). Respons error/bentuk aneh tidak menimpa dan
      * tidak mengosongkan token yang sedang berlaku.
      */
-    fun acceptedPosterToken(
-        status: Int,
-        header: String?,
-        current: String
-    ): String {
+    fun acceptedPosterToken(status: Int, header: String?, current: String): String {
         if (status !in HTTP_SUCCESS_MIN..HTTP_SUCCESS_MAX) {
             return current
         }
@@ -501,9 +495,10 @@ object Logic {
         val serverHost = SERVER_BASE.substringAfter("://")
             .substringBefore("/").lowercase()
         val relativeOk = u.startsWith(S.E_API) &&
-            !u.contains("..") && u.all {
-            it.isLetterOrDigit() || it in "/_~.%+=&?;-"
-        }
+            !u.contains("..") &&
+            u.all {
+                it.isLetterOrDigit() || it in "/_~.%+=&?;-"
+            }
         val absoluteOk = u.lowercase().startsWith("https://") &&
             !authority.contains("@") &&
             host == serverHost &&
@@ -526,14 +521,11 @@ object Logic {
     /** Jeda minimum antar-kirim chat klien (anti spam/flood). */
     const val CHAT_MIN_INTERVAL_MS = 600L
 
-    fun chatSendAllowed(lastSentMs: Long, nowMs: Long): Boolean {
-        return lastSentMs <= 0L ||
-            nowMs - lastSentMs >= CHAT_MIN_INTERVAL_MS
-    }
+    fun chatSendAllowed(lastSentMs: Long, nowMs: Long): Boolean =
+        lastSentMs <= 0L || nowMs - lastSentMs >= CHAT_MIN_INTERVAL_MS
 
     /** Kunci inti frame sync; data tambahan tidak menimpanya. */
-    fun isSyncCoreKey(key: String): Boolean =
-        key == "type" || key == "action"
+    fun isSyncCoreKey(key: String): Boolean = key == "type" || key == "action"
 
     /**
      * Poster server sudah opaque dari proksi server; poster
@@ -912,8 +904,8 @@ object Logic {
         val id = p.removePrefix(S.E_STREAM)
         return id.isNotEmpty() &&
             id.all {
-            it.isLetterOrDigit() || it == '_' || it == '-'
-        }
+                it.isLetterOrDigit() || it == '_' || it == '-'
+            }
     }
 
     /**
