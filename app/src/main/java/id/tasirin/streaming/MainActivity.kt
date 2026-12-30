@@ -3323,15 +3323,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /** Baris indikator kecil "memuat sumber lain". */
     private fun sourcesLoadingRow(loadingText: TextView): LinearLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(10), 0, dp(4))
-            addView(
-                ProgressBar(this@MainActivity),
-                LinearLayout.LayoutParams(dp(18), dp(18))
-            )
-            addView(loadingText)
-        }
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, dp(10), 0, dp(4))
+        addView(
+            ProgressBar(this@MainActivity),
+            LinearLayout.LayoutParams(dp(18), dp(18))
+        )
+        addView(loadingText)
+    }
 
     private fun loadSources(detail: Api.Detail, ep: Episode, box: LinearLayout) {
         val instance = screenInstance
@@ -3460,10 +3460,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             restoreSourceFocus(previousShown, focusedKey, shown)
         }
 
-        fun applyPartial(sources: List<PlaySource>,
-            captions: List<Caption>,
-            collecting: Boolean
-        ) {
+        fun applyPartial(srcs: List<PlaySource>, caps: List<Caption>, collecting: Boolean) {
             postUi {
                 val current = Logic.shouldApplyAsync(
                     instance,
@@ -3474,11 +3471,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 if (!current || gateFailed) return@postUi
                 displayedSources = Logic.mergePartialSources(
                     displayedSources,
-                    sources,
+                    srcs,
                     hevcSupported
                 )
                 displayedCaptions = Logic.sortCaptions(
-                    displayedCaptions + captions
+                    displayedCaptions + caps
                 )
                 render(collecting)
             }
