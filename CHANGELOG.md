@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Dependabot: RecyclerView 1.4.0 ditolak (menuntut
+  compileSdk >=35 di checkDebugAarMetadata, repo 34
+  demi STB Android 6) dan dibatasi di Dependabot
+  supaya tidak dibuka ulang.
 - Dependabot: Kotlin Android 1.9.24 ke 1.9.25 dan
   ktlint Gradle plugin 12.1.2 ke 12.3.0 diterapkan;
   AGP 9.5.3 ditolak (menuntut Gradle >=9.6, repo 8.9)

@@ -28,6 +28,10 @@ updates:
         versions: [">=13.0.0"]
       - dependency-name: "com.android.application"
         versions: [">=9.0.0"]
+      # RecyclerView 1.4.0 menuntut compileSdk >=35
+      # (checkDebugAarMetadata); repo compileSdk 34.
+      - dependency-name: "androidx.recyclerview:recyclerview"
+        versions: [">=1.4.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
