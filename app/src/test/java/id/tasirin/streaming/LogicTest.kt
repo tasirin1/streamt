@@ -133,19 +133,21 @@ class LogicTest {
     @Test fun mp4PerangkatDisembunyikanBilaAdaDashSama() {
         // Tukang Ojek Pengkolan S1E1 (pemilik 2026-12-30):
         // website 7 sumber, aplikasi 2 mp4 yang ditolak 428.
-        val mp4 = PlaySource(
-            "https://x/a.mp4", "Original Audio", 480, "", "mp4", "browser",
-        )
-        val dash = PlaySource(
-            "https://x/b.mpd", "Original Audio", 480, "hevc", "mpd", "browser",
-        )
-        val mp4Sendiri = PlaySource(
-            "https://x/c.mp4", "Original Audio", 360, "", "mp4", "browser",
-        )
-        assertEquals(
-            listOf(dash, mp4Sendiri),
-            Logic.sortSources(listOf(mp4, dash, mp4Sendiri)),
-        )
+        val mp4 = PlaySource("https://x/a.mp4", "Original", 480, "", "mp4", "browser")
+        val dash = PlaySource("https://x/b.mpd", "Original", 480, "hevc", "mpd", "browser")
+        val sendiri = PlaySource("https://x/c.mp4", "Original", 360, "", "mp4", "browser")
+        val hasil = Logic.sortSources(listOf(mp4, dash, sendiri))
+        assertEquals(listOf(dash, sendiri), hasil)
+    }
+
+    @Test fun playerHanyaStreamProksiOpaque() {
+        assertTrue(Logic.isProxyStreamPath("/api/stream/abc-123_X"))
+        assertFalse(Logic.isProxyStreamPath("https://cdn.example/a.mp4"))
+        assertFalse(Logic.isProxyStreamPath(""))
+        assertTrue(Logic.episodeMatches("S01E01", 1, 1))
+        assertFalse(Logic.episodeMatches("S01E02", 1, 1))
+        assertTrue(Logic.episodeMatches("101", 1, 1))
+        assertTrue(Logic.episodeMatches(null, 1, 1))
     }
 
     @Test fun gabunganJudulSamaSatuKartu() {

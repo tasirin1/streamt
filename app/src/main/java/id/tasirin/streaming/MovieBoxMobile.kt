@@ -24,6 +24,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
 
     companion object {
         const val CALL_TIMEOUT_SEC = 30L
+        private const val H5_TIMEOUT_SEC = 5L
         private val HOSTS = listOf(
             "https://api.inmoviebox.com",
             "https://api7.aoneroom.com",
@@ -401,86 +402,293 @@ class MovieBoxMobile(private val http: OkHttpClient) {
     // Bearer H5 terpisah dari bearer mobile, sama website.
     @Volatile private var h5Bearer: String = ""
 
+    private fun h5Attempt(url: String, clientToken: String): List<JSONObject> {
+        val h5Client = http.newBuilder()
+            .connectTimeout(H5_TIMEOUT_SEC, TimeUnit.SECONDS)
+            .readTimeout(H5_TIMEOUT_SEC, TimeUnit.SECONDS)
+            .callTimeout(H5_TIMEOUT_SEC + 1, TimeUnit.SECONDS)
+            .build()
+        val builder = Request.Builder().url(url)
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json")
+            .header("X-Request-Lang", "id")
+            .header("X-Client-Info", "{\"timezone\":\"Asia/Kolkata\"}")
+            .header("X-No-High-Risk-Restrict", "1")
+        if (h5Bearer.isNotEmpty()) {
+            builder.header("Authorization", "Bearer $h5Bearer")
+        } else if (clientToken.isNotEmpty()) {
+            builder.header("X-Client-Token", clientToken)
+        }
+        var found = emptyList<JSONObject>()
+        try {
+            h5Client.newCall(builder.build()).execute().use { resp ->
+                resp.header("x-user")?.let { xUser ->
+                    try {
+                        val token = JSONObject(xUser).optString("token")
+                        if (token.isNotEmpty()) h5Bearer = token
+                    } catch (_: Exception) { /* abaikan */ }
+                }
+                val root = try {
+                    JSONObject(resp.peekBody(Api.MAX_BODY_BYTES).string())
+                } catch (_: Exception) { null }
+                val streams = root?.optJSONObject("data")
+                    ?.optJSONArray("streams")
+                if (streams != null) {
+                    found = (0 until streams.length())
+                        .mapNotNull { streams.optJSONObject(it) }
+                }
+            }
+        } catch (_: Exception) {
+            // coba host/endpoint berikut
+        }
+        return found
+    }
+
     /**
      * Jalur H5 website (playStreams): endpoint download/play
      * dari IP perangkat, cadangan bila play-info mobile tidak
      * memberi DASH. Klip bumper placeholder disaring addLocal.
      */
     private fun h5Streams(
-        dub: Dub, slug: String, se: Int, ep: Int, clientToken: String,
+        dub: Dub,
+        slug: String,
+        se: Int,
+        ep: Int,
+        clientToken: String,
     ): List<JSONObject> {
-        if (slug.isEmpty()) return emptyList()
-        val h5Client = http.newBuilder()
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(5, TimeUnit.SECONDS)
-            .callTimeout(6, TimeUnit.SECONDS)
-            .build()
         val q = "subjectId=${enc(dub.id)}&se=$se&ep=$ep" +
             "&detailPath=${enc(slug)}" +
             "&supportCodecs%5Bhevc%5D=1&supportCodecs%5Bh264%5D=1"
-        for (endpoint in listOf("download", "play")) {
-            for (h in listOf(
+        val urls = listOf("download", "play").flatMap { endpoint ->
+            listOf(
                 "https://moviebox01.com", "https://movie-box.co",
                 "https://h5-api.aoneroom.com",
-            )) {
-                for (signType in listOf(0, 1)) {
-                    val builder = Request.Builder()
-                        .url("$h/wefeed-h5api-bff/subject/$endpoint?$q&streamSignType=$signType")
-                        .header("Accept", "application/json")
-                        .header("Content-Type", "application/json")
-                        .header("X-Request-Lang", "id")
-                        .header(
-                            "X-Client-Info",
-                            "{\"timezone\":\"Asia/Kolkata\"}",
-                        )
-                        .header("X-No-High-Risk-Restrict", "1")
-                    if (h5Bearer.isNotEmpty()) {
-                        builder.header("Authorization", "Bearer $h5Bearer")
-                    } else if (clientToken.isNotEmpty()) {
-                        builder.header("X-Client-Token", clientToken)
-                    }
-                    try {
-                        h5Client.newCall(builder.build()).execute()
-                            .use { resp ->
-                                resp.header("x-user")?.let { xUser ->
-                                    try {
-                                        val token = JSONObject(xUser)
-                                            .optString("token")
-                                        if (token.isNotEmpty()) {
-                                            h5Bearer = token
-                                        }
-                                    } catch (_: Exception) { /* abaikan */ }
-                                }
-                                val text = resp.peekBody(Api.MAX_BODY_BYTES)
-                                    .string()
-                                val root = try {
-                                    JSONObject(text)
-                                } catch (_: Exception) { null }
-                                val data = root?.optJSONObject("data")
-                                val streams = data?.optJSONArray("streams")
-                                if (streams != null && streams.length() > 0) {
-                                    return (0 until streams.length())
-                                        .mapNotNull {
-                                            streams.optJSONObject(it)
-                                        }
-                                }
-                            }
-                    } catch (_: Exception) {
-                        // coba host/endpoint berikut
-                    }
+            ).flatMap { h ->
+                listOf(0, 1).map { signType ->
+                    "$h/wefeed-h5api-bff/subject/$endpoint?$q" +
+                        "&streamSignType=$signType"
                 }
             }
         }
-        return emptyList()
+        var found = emptyList<JSONObject>()
+        if (slug.isNotEmpty()) {
+            for (url in urls) {
+                found = h5Attempt(url, clientToken)
+                if (found.isNotEmpty()) break
+            }
+        }
+        return found
+    }
+
+    private fun addSource(
+        out: MutableList<PlaySource>,
+        url: String,
+        quality: Int,
+        label: String,
+        codec: String,
+        signCookie: String,
+        provider: String,
+    ) {
+        val lower = url.lowercase()
+        val blocked = lower.contains("placeholder") ||
+            lower.contains("anti_piracy") ||
+            lower.contains("macdn.aoneroom.com/other/")
+        if (Logic.isHttpUrl(url) && !blocked) {
+            val ext = lower.substringBefore("?")
+                .substringAfterLast(".", "")
+            out.add(
+                PlaySource(
+                    url, label, quality, codec, ext, "browser",
+                    signCookie, provider,
+                ),
+            )
+        }
+    }
+
+    private fun episodeOk(item: JSONObject, se: Int, ep: Int): Boolean {
+        val raw = item.opt("episode") ?: item.opt("ep")
+        val text = if (raw == null || raw == JSONObject.NULL) {
+            null
+        } else {
+            raw.toString()
+        }
+        return Logic.episodeMatches(text, se, ep)
+    }
+
+    /** Detector subject-api/get: resolusi lengkap di luar resource. */
+    private fun detectorSources(
+        dub: Dub,
+        se: Int,
+        ep: Int,
+        adult: Boolean,
+        provider: String,
+        out: MutableList<PlaySource>,
+    ) {
+        val det = request(
+            "/wefeed-mobile-bff/subject-api/get" +
+                "?subjectId=${enc(dub.id)}&detail=1",
+            adult = adult,
+        )
+        val detectors = det?.optJSONArray("resourceDetectors")
+        if (detectors != null) {
+            for (i in 0 until detectors.length()) {
+                val detector = detectors.optJSONObject(i) ?: continue
+                val resolutions = detector.optJSONArray("resolutionList")
+                if (resolutions != null) {
+                    for (j in 0 until resolutions.length()) {
+                        val res = resolutions.optJSONObject(j) ?: continue
+                        if (episodeOk(res, se, ep)) {
+                            addSource(
+                                out,
+                                res.optString("resourceLink")
+                                    .ifEmpty { res.optString("url") },
+                                res.optInt(
+                                    "resolution",
+                                    detector.optInt("resolution"),
+                                ),
+                                dub.label,
+                                res.optString("codecName"),
+                                "",
+                                provider,
+                            )
+                        }
+                    }
+                }
+                if (episodeOk(detector, se, ep)) {
+                    addSource(
+                        out, detector.optString("downloadUrl"),
+                        0, dub.label, "", "", provider,
+                    )
+                }
+            }
+        }
+    }
+
+    /** play-info/v2 DASH terbukti; true bila ada h264. */
+    private fun playInfoSources(
+        dub: Dub,
+        se: Int,
+        ep: Int,
+        adult: Boolean,
+        provider: String,
+        extra: String,
+        out: MutableList<PlaySource>,
+        caps: MutableList<Caption>,
+    ): Boolean {
+        val play = request(
+            "/wefeed-mobile-bff/subject-api/play-info/v2" +
+                "?subjectId=${enc(dub.id)}&se=$se&ep=$ep$extra",
+            adult = adult,
+        )
+        var h264 = false
+        val streams = play?.optJSONArray("streams")
+        if (streams != null) {
+            for (i in 0 until streams.length()) {
+                val stream = streams.optJSONObject(i) ?: continue
+                val qualities = stream.optString("resolutions").split(",")
+                    .mapNotNull { it.trim().toIntOrNull() }
+                    .filter { it > 0 }
+                for (q in qualities.ifEmpty { listOf(0) }) {
+                    addSource(
+                        out, stream.optString("url"), q, dub.label,
+                        stream.optString("codecName"),
+                        stream.optString("signCookie"), provider,
+                    )
+                }
+                val codec = stream.optString("codecName")
+                if (codec.contains("h264", true) ||
+                    codec.contains("avc", true)
+                ) h264 = true
+                addCaptions(stream.optJSONArray("extCaptions"), caps)
+            }
+        }
+        return h264
+    }
+
+    /** resource/v2 mp4 + extCaptions episode ini. */
+    private fun resourceSources(
+        dub: Dub,
+        se: Int,
+        ep: Int,
+        adult: Boolean,
+        provider: String,
+        out: MutableList<PlaySource>,
+        caps: MutableList<Caption>,
+    ) {
+        val res = request(
+            "/wefeed-mobile-bff/subject-api/resource/v2" +
+                "?subjectId=${enc(dub.id)}&se=$se&ep=$ep",
+            adult = adult,
+        )
+        val list = res?.optJSONArray("list")
+        if (list != null) {
+            for (i in 0 until list.length()) {
+                val item = list.optJSONObject(i) ?: continue
+                if (episodeOk(item, se, ep)) {
+                    addSource(
+                        out,
+                        item.optString("resourceLink")
+                            .ifEmpty { item.optString("url") },
+                        item.optInt("resolution"),
+                        dub.label, "", "", provider,
+                    )
+                    addCaptions(item.optJSONArray("extCaptions"), caps)
+                }
+            }
+        }
+    }
+
+    private fun dubSources(
+        dub: Dub,
+        se: Int,
+        ep: Int,
+        adult: Boolean,
+        provider: String,
+        detailPath: String,
+        clientToken: String,
+    ): Pair<List<PlaySource>, List<Caption>> {
+        val out = ArrayList<PlaySource>()
+        val caps = ArrayList<Caption>()
+        detectorSources(dub, se, ep, adult, provider, out)
+        if (!playInfoSources(dub, se, ep, adult, provider, "", out, caps)) {
+            playInfoSources(
+                dub, se, ep, adult, provider,
+                "&supportCodecs%5Bh264%5D=1&supportCodecs%5Bhevc%5D=0",
+                out, caps,
+            )
+        }
+        resourceSources(dub, se, ep, adult, provider, out, caps)
+        // H5 cadangan hanya bila belum ada jalur terbukti
+        // DASH/HLS: mp4 saja berarti ditolak 428 di proksi.
+        val hasProven = out.any {
+            it.ext.lowercase() == "mpd" || it.ext.lowercase() == "m3u8"
+        }
+        if (!hasProven) {
+            val slug = dub.detailPath.ifEmpty { detailPath }
+            val streams = h5Streams(dub, slug, se, ep, clientToken)
+            for (stream in streams) {
+                val qualities = stream.optString("resolutions").split(",")
+                    .mapNotNull { it.trim().toIntOrNull() }
+                    .filter { it > 0 }
+                for (q in qualities.ifEmpty { listOf(0) }) {
+                    addSource(
+                        out, stream.optString("url"), q, dub.label,
+                        stream.optString("codecName"),
+                        stream.optString("signCookie"), provider,
+                    )
+                }
+                addCaptions(stream.optJSONArray("extCaptions"), caps)
+            }
+        }
+        return out to caps
     }
 
     /**
      * Sumber semua dub dari perangkat, paritas website:
-     * detector subject-api/get + play-info/v2 (DASH terbukti,
-     * retry h264) + resource/v2 + H5 cadangan bila tanpa DASH.
+     * detector + play-info (retry h264) + resource + H5.
      * Dulu hanya play-info+resource: judul yang play-info-nya
-     * kosong tersisa 2 mp4 resource yang ditolak CDN 428,
-     * padahal website dapat 7 sumber (pemilik 2026-12-30).
+     * kosong tersisa 2 mp4 ditolak CDN 428, padahal website
+     * dapat 7 sumber (pemilik 2026-12-30).
      */
     fun sources(
         detailId: String,
@@ -493,172 +701,25 @@ class MovieBoxMobile(private val http: OkHttpClient) {
         clientToken: String = "",
     ): Pair<List<PlaySource>, List<Caption>> {
         ensureToken(adult)
-        // Semua dub tampil seperti website: potong 12 dulu
-        // membuang Original Audio pada judul banyak dub.
         val wanted = Logic.selectDubs(
-            dubs.ifEmpty { listOf(Dub(detailId, "Original Audio", detailPath)) },
+            dubs.ifEmpty {
+                listOf(Dub(detailId, "Original Audio", detailPath))
+            },
         )
-
-        val out = java.util.Collections.synchronizedList(ArrayList<PlaySource>())
-        val captions = java.util.Collections.synchronizedList(ArrayList<Caption>())
-        // Dub diproses paralel (4 jalur): serial puluhan dub x 2
-        // request membuat sumber lama sekali tampil.
         val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
         val futures = wanted.map { dub ->
-          pool.submit {
-            val localOut = ArrayList<PlaySource>()
-            val localCaps = ArrayList<Caption>()
-            fun addLocal(
-                url: String, quality: Int, label: String,
-                codec: String, signCookie: String = "",
-            ) {
-                if (!Logic.isHttpUrl(url)) return
-                val lower = url.lowercase()
-                if (lower.contains("placeholder") ||
-                    lower.contains("anti_piracy") ||
-                    lower.contains("macdn.aoneroom.com/other/")
-                ) return
-                val ext = lower.substringBefore("?")
-                    .substringAfterLast(".", "")
-                localOut.add(
-                    PlaySource(
-                        url, label, quality, codec, ext, "browser",
-                        signCookie, provider,
-                    ),
+            pool.submit<Pair<List<PlaySource>, List<Caption>>> {
+                dubSources(
+                    dub, se, ep, adult, provider, detailPath, clientToken,
                 )
             }
-            fun episodeOk(item: JSONObject): Boolean {
-                if (se == 0 && ep == 0) return true
-                val raw = item.opt("episode") ?: item.opt("ep")
-                if (raw == null || raw == JSONObject.NULL) return true
-                val text = raw.toString().trim()
-                if (text.isEmpty()) return true
-                val m = Regex("^s(\\d+)[\\s._-]*e(\\d+)$", RegexOption.IGNORE_CASE)
-                    .find(text)
-                if (m != null) {
-                    return m.groupValues[1].toInt() == se &&
-                        m.groupValues[2].toInt() == ep
-                }
-                val code = text.toIntOrNull() ?: return false
-                return code == 0 || code == ep ||
-                    code == se * 100 + ep || code == se * 10000 + ep
-            }
-            // Detector subject-api/get: resolusi mp4 lengkap
-            // (1080/720/...) yang tidak ada di resource/v2.
-            val det = request(
-                "/wefeed-mobile-bff/subject-api/get?subjectId=${enc(dub.id)}&detail=1",
-                adult = adult,
-            )
-            val detectors = det?.optJSONArray("resourceDetectors")
-            if (detectors != null) {
-                for (i in 0 until detectors.length()) {
-                    val detector = detectors.optJSONObject(i) ?: continue
-                    val resolutions = detector.optJSONArray("resolutionList")
-                    if (resolutions != null) {
-                        for (j in 0 until resolutions.length()) {
-                            val res = resolutions.optJSONObject(j) ?: continue
-                            if (!episodeOk(res)) continue
-                            addLocal(
-                                res.optString("resourceLink")
-                                    .ifEmpty { res.optString("url") },
-                                res.optInt(
-                                    "resolution",
-                                    detector.optInt("resolution"),
-                                ),
-                                dub.label,
-                                res.optString("codecName"),
-                            )
-                        }
-                    }
-                    if (episodeOk(detector)) {
-                        addLocal(
-                            detector.optString("downloadUrl"),
-                            0, dub.label, "",
-                        )
-                    }
-                }
-            }
-            // play-info/v2: DASH hevc + signCookie jalur terbukti;
-            // tanpa h264 minta varian h264 seperti website.
-            fun collectPlay(extra: String): Boolean {
-                val play = request(
-                    "/wefeed-mobile-bff/subject-api/play-info/v2?subjectId=${enc(dub.id)}&se=$se&ep=$ep$extra",
-                    adult = adult,
-                )
-                var h264 = false
-                val streams = play?.optJSONArray("streams")
-                if (streams != null) {
-                    for (i in 0 until streams.length()) {
-                        val s = streams.optJSONObject(i) ?: continue
-                        val url = s.optString("url")
-                        val qualities = s.optString("resolutions").split(",")
-                            .mapNotNull { it.trim().toIntOrNull() }
-                            .filter { it > 0 }
-                        for (q in qualities.ifEmpty { listOf(0) }) {
-                            addLocal(
-                                url, q, dub.label,
-                                s.optString("codecName"),
-                                s.optString("signCookie"),
-                            )
-                        }
-                        if (s.optString("codecName").contains("h264", true) ||
-                            s.optString("codecName").contains("avc", true)
-                        ) h264 = true
-                        addCaptions(s.optJSONArray("extCaptions"), localCaps)
-                    }
-                }
-                return h264
-            }
-            if (!collectPlay("")) {
-                collectPlay("&supportCodecs%5Bh264%5D=1&supportCodecs%5Bhevc%5D=0")
-            }
-            // resource/v2: mp4 + extCaptions episode ini.
-            val res = request(
-                "/wefeed-mobile-bff/subject-api/resource/v2?subjectId=${enc(dub.id)}&se=$se&ep=$ep",
-                adult = adult,
-            )
-            val list = res?.optJSONArray("list")
-            if (list != null) {
-                for (i in 0 until list.length()) {
-                    val item = list.optJSONObject(i) ?: continue
-                    if (!episodeOk(item)) continue
-                    addLocal(
-                        item.optString("resourceLink").ifEmpty { item.optString("url") },
-                        item.optInt("resolution"),
-                        dub.label,
-                        "",
-                    )
-                    addCaptions(item.optJSONArray("extCaptions"), localCaps)
-                }
-            }
-            // H5 cadangan hanya bila belum ada jalur terbukti
-            // DASH/HLS: mp4 saja berarti ditolak 428 di proksi.
-            val hasProven = localOut.any {
-                it.ext.lowercase() == "mpd" || it.ext.lowercase() == "m3u8"
-            }
-            if (!hasProven) {
-                val slug = dub.detailPath.ifEmpty { detailPath }
-                for (stream in h5Streams(dub, slug, se, ep, clientToken)) {
-                    val qualities = stream.optString("resolutions")
-                        .split(",")
-                        .mapNotNull { it.trim().toIntOrNull() }
-                        .filter { it > 0 }
-                    for (q in qualities.ifEmpty { listOf(0) }) {
-                        addLocal(
-                            stream.optString("url"), q, dub.label,
-                            stream.optString("codecName"),
-                            stream.optString("signCookie"),
-                        )
-                    }
-                    addCaptions(stream.optJSONArray("extCaptions"), localCaps)
-                }
-            }
-            synchronized(out) { out.addAll(localOut) }
-            synchronized(captions) { captions.addAll(localCaps) }
-          }
         }
-        futures.forEach { runCatching { it.get() } }
+        val results = futures.map {
+            runCatching { it.get() }
+                .getOrDefault(emptyList<PlaySource>() to emptyList())
+        }
         pool.shutdown()
-        return Logic.sortSources(out) to Logic.sortCaptions(captions)
+        return Logic.sortSources(results.flatMap { it.first }) to
+            Logic.sortCaptions(results.flatMap { it.second })
     }
 }

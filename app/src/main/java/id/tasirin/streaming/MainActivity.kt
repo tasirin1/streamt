@@ -2878,6 +2878,11 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
                 } else {
                     api.registerSource(source)
                 }
+                // Perantara website wajib: player hanya stream
+                // proksi opaque, tidak pernah URL CDN langsung.
+                if (!Logic.isProxyStreamPath(streamPath)) {
+                    throw IllegalStateException(Logic.GENERIC_ERROR)
+                }
                 // Subtitle mentah dari perangkat didaftarkan ke
                 // proksi room-bound dulu: URL CDN asli tidak
                 // disiarkan ke penonton dan tidak dimuat langsung

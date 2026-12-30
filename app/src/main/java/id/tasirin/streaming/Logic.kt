@@ -507,6 +507,35 @@ object Logic {
     fun captionNeedsRegister(url: String): Boolean =
         isHttpUrl(url) && !isServerUrl(url)
 
+    /**
+     * Player hanya menerima stream proksi opaque server
+     * (register-source/sumber server), tidak pernah URL CDN
+     * langsung: website sebagai perantara persis, signCookie
+     * hanya di server. Dugaan pemilik 2026-12-30 teruji log:
+     * aplikasi memang sudah register-source, yang ditolak
+     * 428 adalah IP server mengambil mp4 resource.
+     */
+    fun isProxyStreamPath(path: String): Boolean =
+        Regex("^/api/stream/[A-Za-z0-9_-]+$").matches(path.trim())
+
+    /** Episode detector/resource cocok se/ep yang diminta. */
+    fun episodeMatches(raw: String?, se: Int, ep: Int): Boolean {
+        val text = raw?.trim().orEmpty()
+        val m = Regex(
+            "^s(\\d+)[\\s._-]*e(\\d+)$", RegexOption.IGNORE_CASE,
+        ).find(text)
+        val code = text.toIntOrNull()
+        return when {
+            se == 0 && ep == 0 -> true
+            text.isEmpty() -> true
+            m != null -> m.groupValues[1].toInt() == se &&
+                m.groupValues[2].toInt() == ep
+            code == null -> false
+            else -> code == 0 || code == ep ||
+                code == se * 100 + ep || code == se * 10000 + ep
+        }
+    }
+
     fun providerInitial(provider: String): String = when (provider) {
         "moviebox" -> "MVB"
         "moviebox-web" -> "MVW"
