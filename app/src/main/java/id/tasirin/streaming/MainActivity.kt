@@ -3124,61 +3124,61 @@ return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
             val wasPlaying = exo.playWhenReady
             io.execute {
                 val pick = resolveViewerDirectMp4(meta)
-                main.post {
-                    if (player === exo && currentSyncUrl == syncUrl) {
-                        if (pick == null) {
-                            toast(
-                                "Film tidak bisa diputar. " +
-                                    "Coba sumber lain."
-                            )
-                        } else {
-                            applyingRemote = true
-                            currentSyncUrl = syncUrl
-                            startPlayer(
-                                pick.second,
-                                title,
-                                "mp4",
-                                positionSec = posSec,
-                                playing = wasPlaying
-                            )
-                            main.postDelayed(
-                                { applyingRemote = false },
-                                REMOTE_HOLD_MS
-                            )
-                        }
+            main.post {
+                if (player === exo && currentSyncUrl == syncUrl) {
+                    if (pick == null) {
+                        toast(
+                            "Film tidak bisa diputar. " +
+                                "Coba sumber lain."
+                        )
+                    } else {
+                        applyingRemote = true
+                        currentSyncUrl = syncUrl
+                        startPlayer(
+                            pick.second,
+                            title,
+                            "mp4",
+                            positionSec = posSec,
+                            playing = wasPlaying
+                        )
+                        main.postDelayed(
+                            { applyingRemote = false },
+                            REMOTE_HOLD_MS
+                        )
                     }
                 }
             }
         }
-        return eligible
     }
+    return eligible
+}
 
-    /** Resolve mp4 penonton sendiri; label/kualitas host didahulukan. */
-    private fun resolveViewerDirectMp4(meta: JSONObject): Pair<PlaySource, String>? = runCatching {
-            val provider = meta.optString("provider", "moviebox")
-            val detail = api.detail(
-                provider,
-                meta.optString("detailPath"),
-                knownAdult = meta.optBoolean("adult")
-            )
-            val ep = Episode(meta.optInt("se"), meta.optInt("ep"), "")
-            val label = Logic.normalizeDubLabel(meta.optString("label"))
-            val quality = meta.optInt("quality")
-            fetchSourcesFor(detail, ep).first
-                .map { it to Logic.directMp4Candidate(it) }
-                .filter { it.second.isNotEmpty() }
-                .sortedWith(
-                    compareBy<Pair<PlaySource, String>> {
-                        val sameLabel =
-                            Logic.normalizeDubLabel(it.first.label) == label
-                        if (sameLabel) 0 else 1
-                    }.thenBy {
-                        if (it.first.quality == quality) 0 else 1
-                    }.thenBy {
-                        kotlin.math.abs(it.first.quality - quality)
-                    }
-                ).firstOrNull()
-        }.getOrNull()
+/** Resolve mp4 penonton sendiri; label/kualitas host didahulukan. */
+private fun resolveViewerDirectMp4(meta: JSONObject): Pair<PlaySource, String>? = runCatching {
+        val provider = meta.optString("provider", "moviebox")
+        val detail = api.detail(
+            provider,
+            meta.optString("detailPath"),
+            knownAdult = meta.optBoolean("adult")
+        )
+        val ep = Episode(meta.optInt("se"), meta.optInt("ep"), "")
+        val label = Logic.normalizeDubLabel(meta.optString("label"))
+        val quality = meta.optInt("quality")
+        fetchSourcesFor(detail, ep).first
+            .map { it to Logic.directMp4Candidate(it) }
+            .filter { it.second.isNotEmpty() }
+            .sortedWith(
+                compareBy<Pair<PlaySource, String>> {
+                    val sameLabel =
+                        Logic.normalizeDubLabel(it.first.label) == label
+                    if (sameLabel) 0 else 1
+                }.thenBy {
+                    if (it.first.quality == quality) 0 else 1
+                }.thenBy {
+                    kotlin.math.abs(it.first.quality - quality)
+                }
+            ).firstOrNull()
+    }.getOrNull()
 
     private fun startPlayer(
         url: String, title: String, ext: String,
