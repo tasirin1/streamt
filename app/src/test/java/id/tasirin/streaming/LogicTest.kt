@@ -87,84 +87,59 @@ class LogicTest {
         // Saran pemilik 2026-12-30: klik Riwayat langsung putar
         // lanjut episode terakhir, bukan detail pilih manual.
         val episodes = listOf(
-            Episode(1, 1, "E1"), Episode(1, 2, "E2"),
-            Episode(2, 5, "E5"),
+            Episode(1, 1, "E1"),
+            Episode(1, 2, "E2"),
+            Episode(2, 5, "E5")
         )
         assertEquals(
             Episode(2, 5, "E5"),
-            Logic.historyEpisode(episodes, Episode(2, 5, "")),
+            Logic.historyEpisode(episodes, Episode(2, 5, ""))
         )
         // Episode riwayat sudah tidak ada / film tanpa episode:
         // episode pertama / Film, tidak kosong/crash.
         assertEquals(
             Episode(1, 1, "E1"),
-            Logic.historyEpisode(episodes, Episode(9, 9, "")),
+            Logic.historyEpisode(episodes, Episode(9, 9, ""))
         )
         assertEquals(
             Episode(1, 1, "E1"),
-            Logic.historyEpisode(episodes, null),
+            Logic.historyEpisode(episodes, null)
         )
         assertEquals(
             Episode(0, 0, "Film"),
-            Logic.historyEpisode(emptyList(), Episode(2, 5, "")),
+            Logic.historyEpisode(emptyList(), Episode(2, 5, ""))
         )
-        fun src(url: String, label: String) =
-            PlaySource(url, label, 720, "", "mpd", "browser")
+        fun src(url: String, label: String) = PlaySource(url, label, 720, "", "mpd", "browser")
         val dub = src("https://x/dub.mpd", "Indonesian Dub")
         val sub = src("https://x/sub.mpd", "Sub Indonesia")
         val original = src("https://x/ori.mpd", "Original Audio")
         // Sudah Dub Indonesia dari provider sendiri: langsung
         // putar, tidak menunggu provider lain.
-        assertFalse(
-            Logic.shouldCollectOtherProviders(
-                listOf(dub, sub), adultProvider = false,
-            ),
-        )
+        assertFalse(Logic.shouldCollectOtherProviders(listOf(dub, sub), adultProvider = false))
         // Baru Sub/Original/kosong: kumpulkan provider lain,
         // Dub Indonesia di sana harus menang urutan otomatis.
         assertTrue(
-            Logic.shouldCollectOtherProviders(
-                listOf(sub, original), adultProvider = false,
-            ),
+            Logic.shouldCollectOtherProviders(listOf(sub, original), adultProvider = false)
         )
-        assertTrue(
-            Logic.shouldCollectOtherProviders(
-                listOf(original), adultProvider = false,
-            ),
-        )
-        assertTrue(
-            Logic.shouldCollectOtherProviders(
-                emptyList(), adultProvider = false,
-            ),
-        )
+        assertTrue(Logic.shouldCollectOtherProviders(listOf(original), adultProvider = false))
+        assertTrue(Logic.shouldCollectOtherProviders(emptyList(), adultProvider = false))
         // Provider dewasa: sumber sendiri cukup (dub tidak ada),
         // kosong baru cari provider lain.
-        assertFalse(
-            Logic.shouldCollectOtherProviders(
-                listOf(original), adultProvider = true,
-            ),
-        )
-        assertTrue(
-            Logic.shouldCollectOtherProviders(
-                emptyList(), adultProvider = true,
-            ),
-        )
+        assertFalse(Logic.shouldCollectOtherProviders(listOf(original), adultProvider = true))
+        assertTrue(Logic.shouldCollectOtherProviders(emptyList(), adultProvider = true))
     }
 
     @Test fun sumberOtomatisBerikutDibatasiEmpat() {
         // Gagal otomatis sumber berikut, dibatasi 4 URL berbeda;
         // habis jatah = pilihan manual cadangan.
-        fun src(url: String, label: String) =
-            PlaySource(url, label, 720, "", "mpd", "browser")
+        fun src(url: String, label: String) = PlaySource(url, label, 720, "", "mpd", "browser")
         val dub = src("https://x/dub.mpd", "Indonesian Dub")
         val sub = src("https://x/sub.mpd", "Sub Indonesia")
         val banyak = (1..6).map { src("https://x/$it.mpd", "Original") }
         assertEquals(4, Logic.autoSourceAttemptLimit(banyak))
         assertEquals(
             2,
-            Logic.autoSourceAttemptLimit(
-                listOf(dub, dub.copy(quality = 480), sub),
-            ),
+            Logic.autoSourceAttemptLimit(listOf(dub, dub.copy(quality = 480), sub))
         )
         assertEquals(0, Logic.autoSourceAttemptLimit(emptyList()))
         assertTrue(Logic.shouldTryNextAutoSource(1, banyak, 1))
