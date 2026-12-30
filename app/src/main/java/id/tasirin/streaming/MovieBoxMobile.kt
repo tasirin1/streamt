@@ -664,9 +664,7 @@ class MovieBoxMobile(private val http: OkHttpClient) {
      * kosong tersisa 2 mp4 ditolak CDN 428, padahal website
      * dapat 7 sumber (pemilik 2026-12-30).
      */
-    fun sources(
-        request: SourceRequest
-    ): Pair<List<PlaySource>, List<Caption>> {
+    fun sources(request: SourceRequest): Pair<List<PlaySource>, List<Caption>> {
         ensureToken(request.adult)
         val fallback = listOf(
             Dub(request.detailId, "Original Audio", request.detailPath)
