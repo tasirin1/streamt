@@ -15,6 +15,9 @@
   terpilih tidak merah penuh, tombol tengah
   proporsional, bar atas/bawah dan waktu ringkas.
   Fokus D-pad tetap merah berbingkai putih jelas.
+  Ikon gear digambar ulang roda gigi berlubang
+  tengah (sebelumnya mirip matahari); ikon lain
+  diaudit seragam stroke 1,8 satu gaya.
 
 ## [0.1.28] - 2026-12-30
 

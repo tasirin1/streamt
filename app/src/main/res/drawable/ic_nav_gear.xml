@@ -1,12 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gear roda gigi berlubang tengah (pemilik 2026-12-30
+     18:00: ikon lama mirip matahari). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
     <path android:fillColor="#00000000"
         android:strokeColor="#FFFFFF" android:strokeWidth="1.8"
         android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M12,8.8 a3.2,3.2 0 1,0 0.01,0"/>
+        android:pathData="M12.00,4.60 L13.04,4.67 L14.39,2.70 L16.89,3.74 L16.44,6.08 L17.23,6.77 L17.92,7.56 L20.26,7.11 L21.30,9.61 L19.33,10.96 L19.40,12.00 L19.33,13.04 L21.30,14.39 L20.26,16.89 L17.92,16.44 L17.23,17.23 L16.44,17.92 L16.89,20.26 L14.39,21.30 L13.04,19.33 L12.00,19.40 L10.96,19.33 L9.61,21.30 L7.11,20.26 L7.56,17.92 L6.77,17.23 L6.08,16.44 L3.74,16.89 L2.70,14.39 L4.67,13.04 L4.60,12.00 L4.67,10.96 L2.70,9.61 L3.74,7.11 L6.08,7.56 L6.77,6.77 L7.56,6.08 L7.11,3.74 L9.61,2.70 L10.96,4.67 Z"/>
     <path android:fillColor="#00000000"
         android:strokeColor="#FFFFFF" android:strokeWidth="1.8"
         android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M12,3.5 L12,6 M12,18 L12,20.5 M3.5,12 L6,12 M18,12 L20.5,12 M6,6 L7.8,7.8 M16.2,16.2 L18,18 M18,6 L16.2,7.8 M7.8,16.2 L6,18"/>
+        android:pathData="M12,9.2 a2.8,2.8 0 1,0 0.01,0"/>
 </vector>
