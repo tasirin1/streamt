@@ -3025,19 +3025,22 @@ object Logic {
     fun pickCaptionIndex(
         captions: List<Caption>, prefLang: String, off: Boolean,
     ): Int {
-        if (captions.isEmpty() || off) return -1
         val pref = captions.indexOfFirst {
             prefLang.isNotEmpty() &&
                 it.lang.equals(prefLang, ignoreCase = true)
         }
-        if (pref >= 0) return pref
         // Tanpa pilihan manual yang cocok, yang muncul
         // Indonesia (pemilik 2026-12-31), bukan bahasa
         // lain yang kebetulan pertama di daftar mentah.
         val indo = captions.indexOfFirst {
             isIndonesianCaption(it.lang)
         }
-        return if (indo >= 0) indo else 0
+        return when {
+            captions.isEmpty() || off -> -1
+            pref >= 0 -> pref
+            indo >= 0 -> indo
+            else -> 0
+        }
     }
 
     /**

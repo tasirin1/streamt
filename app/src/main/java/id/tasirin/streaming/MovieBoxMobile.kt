@@ -671,14 +671,16 @@ class MovieBoxMobile(
         return found
     }
 
-    private fun addStream(req: Req, sink: Sink, stream: JSONObject) {
-        val streamId = stream.optString("id")
-            .ifEmpty { stream.opt("id")?.toString().orEmpty() }
-        if (streamId.isNotEmpty() && streamId != "null" &&
-            streamId !in sink.streamIds
-        ) {
-            sink.streamIds.add(streamId)
+    private fun rememberId(into: MutableList<String>, node: JSONObject) {
+        val id = node.optString("id")
+            .ifEmpty { node.opt("id")?.toString().orEmpty() }
+        if (id.isNotEmpty() && id != "null" && id !in into) {
+            into.add(id)
         }
+    }
+
+    private fun addStream(req: Req, sink: Sink, stream: JSONObject) {
+        rememberId(sink.streamIds, stream)
         val qualities = stream.optString("resolutions").split(",")
             .mapNotNull { it.trim().toIntOrNull() }
             .filter { it > 0 }
@@ -795,13 +797,7 @@ class MovieBoxMobile(
                         .ifEmpty { item.optString("url") }
                     addSource(req, sink, Raw(url, item.optInt("resolution"), "", ""))
                     addCaptions(item.optJSONArray("extCaptions"), sink.caps)
-                    val resourceId = item.optString("id")
-                        .ifEmpty { item.opt("id")?.toString().orEmpty() }
-                    if (resourceId.isNotEmpty() && resourceId != "null" &&
-                        resourceId !in sink.resourceIds
-                    ) {
-                        sink.resourceIds.add(resourceId)
-                    }
+                    rememberId(sink.resourceIds, item)
                 }
             }
         }
@@ -909,6 +905,17 @@ class MovieBoxMobile(
         return paths.distinct().take(MAX_HUNT_ATTEMPTS)
     }
 
+    /** Gabung hasil buruan; true bila Indonesia ketemu. */
+    private fun mergeHunted(
+        found: MutableList<Caption>,
+        caps: List<Caption>
+    ): Boolean {
+        for (cap in caps) {
+            if (found.none { it.url == cap.url }) found.add(cap)
+        }
+        return found.any { Logic.isIndonesianCaption(it.lang) }
+    }
+
     private fun huntCaptions(
         request: SourceRequest,
         results: List<DubResult>,
@@ -934,10 +941,7 @@ class MovieBoxMobile(
             for (future in futures) {
                 val caps = runCatching { future.get() }
                     .getOrDefault(emptyList())
-                for (cap in caps) {
-                    if (found.none { it.url == cap.url }) found.add(cap)
-                }
-                if (found.any { Logic.isIndonesianCaption(it.lang) }) {
+                if (mergeHunted(found, caps)) {
                     futures.forEach { it.cancel(true) }
                     break
                 }

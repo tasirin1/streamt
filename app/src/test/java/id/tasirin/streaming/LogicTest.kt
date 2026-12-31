@@ -1405,23 +1405,21 @@ class LogicTest {
         // 2026-12-31, versi Original Audio).
         val mentah = listOf(
             Caption("English", "/en", "srt"),
-            Caption("id-ID", "/id", "vtt"),
+            Caption("id-ID", "/id", "vtt")
         )
         assertEquals(1, Logic.pickCaptionIndex(mentah, "", off = false))
         assertEquals(1, Logic.pickCaptionIndex(mentah, "Arab", off = false))
-        assertEquals(
-            "id-ID",
-            Logic.sortCaptions(mentah).first().lang,
-        )
+        assertEquals("id-ID", Logic.sortCaptions(mentah).first().lang)
     }
 
     @Test fun buruCaptionIndonesiaOriginalAudio() {
         // Label Indonesia semua bentuk upstream dikenali;
         // bahasa lain tidak ikut terangkat.
-        for (lang in listOf(
+        val indoLangs = listOf(
             "Bahasa Indonesia", "Indonesian", "Indonesia",
-            "indo", "id", "ind", "in", "id-ID", "in_ID",
-        )) {
+            "indo", "id", "ind", "in", "id-ID", "in_ID"
+        )
+        for (lang in indoLangs) {
             assertTrue(lang, Logic.isIndonesianCaption(lang))
         }
         for (lang in listOf("English", "en", "Hindi", "Indian")) {
@@ -1431,16 +1429,10 @@ class LogicTest {
         // sumber jalan = buru menyusul; sudah ada Indonesia
         // atau tidak ada sumber = tidak berburu sia-sia.
         assertTrue(Logic.needsCaptionHunt(emptyList(), true))
-        assertTrue(
-            Logic.needsCaptionHunt(
-                listOf(Caption("English", "/en")), true,
-            ),
-        )
-        assertFalse(
-            Logic.needsCaptionHunt(
-                listOf(Caption("Indonesian", "/id")), true,
-            ),
-        )
+        val englishOnly = listOf(Caption("English", "/en"))
+        assertTrue(Logic.needsCaptionHunt(englishOnly, true))
+        val indoCap = listOf(Caption("Indonesian", "/id"))
+        assertFalse(Logic.needsCaptionHunt(indoCap, true))
         assertFalse(Logic.needsCaptionHunt(emptyList(), false))
         // Original Audio diburu dulu, lalu Sub/Dub Indonesia.
         assertEquals(0, Logic.captionHuntDubRank("Original Audio"))
