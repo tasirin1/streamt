@@ -177,7 +177,7 @@ class MovieBoxMobile(
     private fun request(
         path: String, method: String = "GET", body: String? = null,
         authRetry: Boolean = true, adult: Boolean = false,
-        normalModeHeader: Boolean = false,
+        modeValue: String = "",
     ): JSONObject? {
         val order = listOf(hostIndex) +
             (0 until HOST_COUNT).filter { it != hostIndex }
@@ -203,7 +203,7 @@ class MovieBoxMobile(
                     if (adult) {
                         header("X-Family-Mode", "0")
                         header("X-Content-Mode", "0")
-                    } else if (normalModeHeader) {
+                    } else if (modeValue.isNotEmpty()) {
                         // Pencarian mobile mode normal sama
                         // server web: mode 1. Tanpa header ini
                         // pencarian perangkat 2026-12-31 tidak
@@ -211,8 +211,8 @@ class MovieBoxMobile(
                         // (kartu 6.6 tetap wakil). Jalur sumber
                         // tetap tanpa header: mode 1 di sana
                         // terbukti hanya mp4 resource.
-                        header("X-Family-Mode", "1")
-                        header("X-Content-Mode", "1")
+                        header("X-Family-Mode", modeValue)
+                        header("X-Content-Mode", modeValue)
                     }
                 }
                 .header(S.H_CLIENT_BUILD, clientBuild)
@@ -261,7 +261,7 @@ class MovieBoxMobile(
                         return request(
                             path, method, body,
                             authRetry = false, adult = adult,
-                            normalModeHeader = normalModeHeader,
+                            modeValue = modeValue,
                         )
                     }
                     null
@@ -408,7 +408,7 @@ class MovieBoxMobile(
         val data = Logic.requireMobileData(
             request(
                 S.P_SEARCH, "POST", body, adult = false,
-                normalModeHeader = true,
+                modeValue = "1",
             )
         )
         return subjectItems(deepSubjects(data), provider, adult = false)

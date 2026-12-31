@@ -574,21 +574,20 @@ class LogicTest {
         // perangkat memuatnya, wakil kartu wajib subject itu
         // walau datang terakhir, dan diagnostik log server
         // menandai rentang season-nya.
-        fun item(title: String, type: String, year: String, rating: String) =
-            CatalogItem(
-                title + year, title, type, "", year, "", rating,
-                "d$title$year", "moviebox",
-            )
+        fun item(title: String, type: String, year: String, rating: String) = CatalogItem(
+            title + year, title, type, "", year, "", rating,
+            "d$title$year", "moviebox"
+        )
         val server = listOf(
             item("Attack on Titan [Indonesian]", "series", "2013", "6.6"),
-            item("Attack on Titan", "movie", "2015", "5.0"),
+            item("Attack on Titan", "movie", "2015", "5.0")
         )
         val device = listOf(
-            item("Attack on Titan S1-S6", "series", "2013", "9.1"),
+            item("Attack on Titan S1-S6", "series", "2013", "9.1")
         )
         assertEquals(
             "app-device,range-1,dub-0,series-1",
-            Logic.deviceSearchDiag(device),
+            Logic.deviceSearchDiag(device)
         )
         val merged = Logic.mergeCatalog(listOf(server, device))
         val ranked = Logic.rankSearchResults(merged, "attack on titan")

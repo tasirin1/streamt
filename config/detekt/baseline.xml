@@ -21,7 +21,7 @@
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun startPlayer( url: String, title: String, ext: String, positionSec: Double, playing: Boolean, )</ID>
     <ID>CyclomaticComplexMethod:MovieBoxMobile.kt$MovieBoxMobile$fun adultCatalog( page: Int, provider: String = "moviebox", ): List&lt;CatalogItem&gt;</ID>
     <ID>CyclomaticComplexMethod:MovieBoxMobile.kt$MovieBoxMobile$fun sources( detailId: String, dubs: List&lt;Dub&gt;, se: Int, ep: Int, adult: Boolean = false, provider: String = "moviebox", ): Pair&lt;List&lt;PlaySource&gt;, List&lt;Caption&gt;&gt;</ID>
-    <ID>CyclomaticComplexMethod:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
+    <ID>CyclomaticComplexMethod:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, modeValue: String = "", ): JSONObject?</ID>
     <ID>LargeClass:Logic.kt$Logic</ID>
     <ID>LargeClass:MovieBoxMobile.kt$MovieBoxMobile</ID>
     <ID>LargeClass:LogicTest.kt$LogicTest</ID>
@@ -42,9 +42,10 @@
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun showSearch()</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun showSettings()</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun startPlayer( url: String, title: String, ext: String, positionSec: Double, playing: Boolean, )</ID>
-    <ID>LongMethod:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
+    <ID>LongMethod:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, modeValue: String = "", ): JSONObject?</ID>
     <ID>LongParameterList:MainActivity.kt$MainActivity$( detail: Api.Detail, ep: Episode, source: PlaySource, captions: List&lt;Caption&gt;, sources: List&lt;PlaySource&gt; = listOf(source), startPositionSec: Double? = null, startPlaying: Boolean = true, )</ID>
     <ID>LongParameterList:Logic.kt$Logic$( titleA: String, yearA: String, titleB: String, yearB: String, typeA: String = "", typeB: String = "", )</ID>
+    <ID>LongParameterList:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, modeValue: String = "", ): JSONObject?</ID>
     <ID>LongParameterList:MovieBoxMobile.kt$MovieBoxMobile$( detailId: String, dubs: List&lt;Dub&gt;, se: Int, ep: Int, adult: Boolean = false, provider: String = "moviebox", )</ID>
     <ID>LoopWithTooManyJumpStatements:MovieBoxMobile.kt$MovieBoxMobile$for</ID>
     <ID>MagicNumber:Api.kt$Api$1000</ID>
@@ -192,8 +193,9 @@
     <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$7</ID>
     <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$8</ID>
     <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$9</ID>
+    <ID>NestedBlockDepth:MovieBoxMobile.kt$MovieBoxMobile$fun h5Search( query: String, page: Int, clientToken: String, ): List&lt;CatalogItem&gt;</ID>
     <ID>NestedBlockDepth:MovieBoxMobile.kt$MovieBoxMobile$fun adultCatalog( page: Int, provider: String = "moviebox", ): List&lt;CatalogItem&gt;</ID>
-    <ID>NestedBlockDepth:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
+    <ID>NestedBlockDepth:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, modeValue: String = "", ): JSONObject?</ID>
     <ID>ReturnCount:Api.kt$Api.&lt;no name provided&gt;$override fun onMessage(webSocket: WebSocket, text: String)</ID>
     <ID>ReturnCount:Logic.kt$Logic$fun canCrossMatch(detail: CatalogItem, match: CatalogItem): Boolean</ID>
     <ID>ReturnCount:Logic.kt$Logic$fun orderCatalog( items: List&lt;CatalogItem&gt;, adultMode: Boolean, ): List&lt;CatalogItem&gt;</ID>
@@ -202,7 +204,7 @@
     <ID>ReturnCount:MainActivity.kt$MainActivity$private fun flyDanmaku(msg: String)</ID>
     <ID>ReturnCount:MainActivity.kt$MainActivity$private fun maybeAutoNext()</ID>
     <ID>ReturnCount:MainActivity.kt$MainActivity$private fun playNextEpisodeNow()</ID>
-    <ID>ReturnCount:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
+    <ID>ReturnCount:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, modeValue: String = "", ): JSONObject?</ID>
     <ID>SwallowedException:LogicTest.kt$LogicTest$e: java.io.IOException</ID>
     <ID>SwallowedException:MainActivity.kt$MainActivity$e: Api.RoomGateException</ID>
     <ID>ThrowsCount:Api.kt$Api$private fun readJson(response: Response): JSONObject</ID>
