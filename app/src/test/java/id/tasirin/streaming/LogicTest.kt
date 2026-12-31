@@ -497,8 +497,7 @@ class LogicTest {
         // 08:43 tetap menyatu satu kartu bertanda Dub
         // Indonesia dan diangkat teratas. Urutan di bawah
         // meniru urutan mentah upstream itu.
-        fun item(title: String, type: String, year: String, rating: String) =
-            CatalogItem(
+        fun item(title: String, type: String, year: String, rating: String) = CatalogItem(
                 title + year,
                 title,
                 type,
@@ -637,6 +636,84 @@ class LogicTest {
         )
         // Tanpa kata cari urutan tidak disentuh ranking.
         assertEquals(merged, Logic.rankSearchResults(merged, ""))
+    }
+
+    @Test fun waralabaUrutanCeritaDanKartuMenyatu() {
+        // Chip waralaba ada, mode dewasa tidak memakainya.
+        assertTrue(Logic.FRANCHISE_CHIPS.any { it.second == "Marvel" })
+        assertTrue(Logic.FRANCHISE_CHIPS.any { it.second == "DC" })
+        assertEquals(
+            "franchise:marvel",
+            Logic.sectionForMode("franchise:marvel", adultMode = false)
+        )
+        assertEquals(
+            "adult:9",
+            Logic.sectionForMode("franchise:marvel", adultMode = true)
+        )
+        // Marvel urutan cerita, bukan rilis: First Avenger
+        // dan Captain Marvel sebelum Iron Man, Infinity War
+        // sebelum Endgame, Tokyo Drift sesudah Fast 6.
+        val marvel = Logic.franchiseTitles("franchise:marvel").map { it.first }
+        assertTrue(
+            marvel.indexOf("Captain America: The First Avenger") <
+                marvel.indexOf("Iron Man")
+        )
+        assertTrue(marvel.indexOf("Captain Marvel") < marvel.indexOf("Iron Man"))
+        assertTrue(
+            marvel.indexOf("Avengers: Infinity War") <
+                marvel.indexOf("Avengers: Endgame")
+        )
+        val dc = Logic.franchiseTitles("franchise:dc").map { it.first }
+        assertTrue(dc.indexOf("Wonder Woman") < dc.indexOf("Man of Steel"))
+        assertTrue(dc.indexOf("Man of Steel") < dc.indexOf("Justice League"))
+        val fast = Logic.franchiseTitles("franchise:fast-furious").map { it.first }
+        assertTrue(
+            fast.indexOf("Fast & Furious 6") <
+                fast.indexOf("The Fast and the Furious: Tokyo Drift")
+        )
+        assertTrue(
+            fast.indexOf("The Fast and the Furious: Tokyo Drift") <
+                fast.indexOf("Furious 7")
+        )
+        // Kartu dari hasil cari acak: varian [Indonesian]
+        // menyatu satu kartu bertanda Dub Indonesia, judul
+        // sama tahun beda dan spin-off tidak nyasar.
+        fun item(title: String, type: String, year: String) = CatalogItem(
+            title + year,
+            title,
+            type,
+            "",
+            year,
+            "",
+            "8.0",
+            "d$title$year",
+            "moviebox"
+        )
+        val card = Logic.franchiseCard(
+            listOf(
+                item("Iron Man 2", "movie", "2010"),
+                item("Iron Man", "movie", "2020"),
+                item("Iron Man [Indonesian]", "movie", "2008"),
+                item("Iron Man", "movie", "2008")
+            ),
+            "Iron Man",
+            "2008"
+        )
+        assertEquals("Iron Man", card?.let { Logic.cardTitle(it) })
+        assertEquals("Dub Indonesia", card?.let { Logic.cardDubLabel(it) })
+        // Judul tak ditemukan: null, bukan kartu mati.
+        assertEquals(
+            null,
+            Logic.franchiseCard(
+                listOf(item("Thor", "movie", "2011")),
+                "Iron Man",
+                "2008"
+            )
+        )
+        assertEquals(
+            "3 judul · urutan cerita",
+            Logic.catalogStatusLabel(3, false, "franchise:marvel")
+        )
     }
 
     @Test fun alamatServerTunggalAsalKoyeb() {

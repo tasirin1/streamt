@@ -26,6 +26,18 @@
   varian judul sama termasuk subject [Indonesian]
   provider lain dengan sumber Dub Indonesia teratas.
 
+### Added
+
+- Kategori waralaba Marvel, DC, Harry Potter,
+  Fast & Furious, Star Wars, dan The Lord of the Rings:
+  chip kategori di katalog, film tampil sesuai urutan
+  cerita/kronologi (mis. Captain America: The First
+  Avenger sebelum Iron Man, Tokyo Drift sesudah Fast 6),
+  klik kartu masuk detail judul sama dengan tanda Dub
+  Indonesia tetap, judul yang tidak ditemukan dilewati
+  bukan kartu mati. Tes regresi
+  waralabaUrutanCeritaDanKartuMenyatu.
+
 ## [0.1.33] - 2026-12-31
 
 ### Fixed

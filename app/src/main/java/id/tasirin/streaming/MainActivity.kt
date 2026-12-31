@@ -2169,6 +2169,38 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         Logic.filterAdultCategory(items, section)
                     }
                 }
+            } else if (Logic.isFranchiseSection(section)) {
+                // Waralaba: judul dicari satu-satu menurut
+                // urutan cerita, dikelompokkan 6 judul per
+                // pekerjaan supaya tidak membanjiri server.
+                // Server MVB + perangkat (varian [Indonesian]
+                // menyatu bertanda Dub Indonesia); judul tak
+                // ditemukan dilewati, bukan kartu mati.
+                for (chunk in Logic.franchiseTitles(section).chunked(6)) {
+                    jobs.add {
+                        val cards = ArrayList<CatalogItem>()
+                        for ((title, year) in chunk) {
+                            val server = runCatching {
+                                api.search("moviebox", title, 1)
+                            }
+                            val device = runCatching {
+                                mobile.deviceSearch(title, 1)
+                            }
+                            if (server.isFailure && device.isFailure) {
+                                throw server.exceptionOrNull()
+                                    ?: IllegalStateException("waralaba gagal")
+                            }
+                            val card = Logic.franchiseCard(
+                                server.getOrDefault(emptyList()) +
+                                    device.getOrDefault(emptyList()),
+                                title,
+                                year
+                            )
+                            if (card != null) cards.add(card)
+                        }
+                        cards
+                    }
+                }
             } else {
                 jobs.add { api.home("moviebox", section, page) }
                 if (section.isEmpty()) {
@@ -2211,9 +2243,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         }
                         scheduleRejoin(immediate = true)
                     }
-                    catalogEnded = merged.isEmpty() && !result.hadError
+                    catalogEnded = Logic.isFranchiseSection(section) ||
+                        (merged.isEmpty() && !result.hadError)
                     rawItems = merged
-                    adapter.submit(Logic.orderCatalog(merged, adult))
+                    adapter.submit(
+                        if (Logic.isFranchiseSection(section)) {
+                            merged
+                        } else {
+                            Logic.orderCatalog(merged, adult)
+                        }
+                    )
                     cachedCatalogItems = merged
                     cachedCatalogPage = 1
                     cachedCatalogEnded = catalogEnded
@@ -2305,7 +2344,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             catalogPage = maxOf(catalogPage, next)
                             rawItems = merged
                             adapter.submit(
-                                Logic.orderCatalog(merged, adult)
+                                if (Logic.isFranchiseSection(section)) {
+                                    merged
+                                } else {
+                                    Logic.orderCatalog(merged, adult)
+                                }
                             )
                             cachedCatalogItems = merged
                             cachedCatalogPage = catalogPage
@@ -2414,7 +2457,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
             }
         } else {
-            renderChips(listOf("" to "Semua"))
+            renderChips(listOf("" to "Semua") + Logic.FRANCHISE_CHIPS)
             runIo {
                 val sections = runCatching { api.sections("moviebox") }
                     .getOrDefault(emptyList())
@@ -2423,7 +2466,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         instance == screenInstance
                     ) {
                         renderChips(
-                            listOf("" to "Semua") + sections.take(20),
+                            listOf("" to "Semua") + Logic.FRANCHISE_CHIPS +
+                                sections.take(20)
                         )
                     }
                 }
@@ -2439,7 +2483,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             catalogEnded = cachedCatalogEnded
             catalogLoading = false
             rawItems = cachedCatalogItems
-            adapter.submit(Logic.orderCatalog(cachedCatalogItems, adultMode))
+            adapter.submit(
+                if (Logic.isFranchiseSection(cachedCatalogSection)) {
+                    cachedCatalogItems
+                } else {
+                    Logic.orderCatalog(cachedCatalogItems, adultMode)
+                }
+            )
             setStatus(
                 Logic.catalogStatusLabel(
                     cachedCatalogItems.size, adultMode, currentSection,
@@ -3362,7 +3412,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             emptyList()
                         } else {
                             mobile.adultSearch(
-                                Logic.cardTitle(detail.item), 1, provider
+                                Logic.cardTitle(detail.item),
+                                1,
+                                provider
                             )
                         }
                     } else {

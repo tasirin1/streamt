@@ -386,11 +386,7 @@ class MovieBoxMobile(
      * Indonesia. Kegagalan jalur pelengkap ini tidak
      * mengosongkan hasil server (ditangkap pemanggil).
      */
-    fun deviceSearch(
-        query: String,
-        page: Int,
-        provider: String = "moviebox"
-    ): List<CatalogItem> {
+    fun deviceSearch(query: String, page: Int, provider: String = "moviebox"): List<CatalogItem> {
         ensureToken(adult = false)
         val body = JSONObject()
             .put("page", page.coerceIn(1, 50))
