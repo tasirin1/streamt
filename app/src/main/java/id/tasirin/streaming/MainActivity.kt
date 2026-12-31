@@ -220,6 +220,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var searchGeneration = 0
     private var sourcesGeneration = 0
     private var detailGeneration = 0
+
     // Cache detail 5 menit: klik ulang poster yang sama
     // tampil seketika tanpa fetch ulang.
     private val detailCache =
@@ -322,6 +323,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var lastResumeSavedPos = -1.0
 
     private companion object {
+        const val DETAIL_CACHE_MS = 300_000L
         const val RESUME_SAVE_MIN_MOVE_SEC = 5.0
         const val NAV_RAIL_WIDTH_DP = 96
         const val NAV_RAIL_CELL_DP = 68
@@ -3019,6 +3021,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         )
     }
 
+    @Suppress("LongMethod")
     /** Kerangka detail seketika: poster/judul dari kartu. */
     private fun showDetailSkeleton(item: CatalogItem) {
         ++screenInstance
@@ -3110,7 +3113,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // detail penuh + sumber menyusul di latar.
         val generation = ++detailGeneration
         val cached = detailCache["${item.provider}|${item.detailPath}"]
-            ?.takeIf { System.currentTimeMillis() - it.first < 300_000 }
+            ?.takeIf { System.currentTimeMillis() - it.first < DETAIL_CACHE_MS }
             ?.second
         if (cached != null) {
             showDetail(cached)

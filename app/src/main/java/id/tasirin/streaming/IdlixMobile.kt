@@ -281,9 +281,7 @@ class IdlixMobile(private val http: OkHttpClient) {
     }
 
     fun sources(
-        detailPath: String,
-        se: Int,
-        ep: Int
+        detailPath: String, se: Int, ep: Int
     ): Pair<List<PlaySource>, List<Caption>> {
         // Gerbang kadang menolak claim pertama (pemilik
         // 2026-12-31: kadang sumber kosong sama sekali):
@@ -299,9 +297,7 @@ class IdlixMobile(private val http: OkHttpClient) {
     }
 
     private fun sourcesOnce(
-        detailPath: String,
-        se: Int,
-        ep: Int
+        detailPath: String, se: Int, ep: Int
     ): Pair<List<PlaySource>, List<Caption>> {
         val empty = emptyList<PlaySource>() to emptyList<Caption>()
         val (type, slug) = parseDetailPath(detailPath) ?: return empty
