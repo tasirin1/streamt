@@ -828,13 +828,51 @@ object Logic {
         }
     }
 
+    /**
+     * Caption Indonesia dikenali dari semua bentuk label
+     * upstream: "Bahasa Indonesia", "Indonesian", "indo",
+     * kode "id"/"ind"/"in" termasuk "id-ID"/"in_ID" (dulu
+     * kode berstrip lolos, subtitle bahasa lain teratas).
+     */
+    fun isIndonesianCaption(lang: String): Boolean {
+        val l = lang.trim().lowercase()
+        return l.contains("indo") || l.contains("bahasa") ||
+            Regex("(^|[^a-z])(id|ind|in)([^a-z]|$)").containsMatchIn(l)
+    }
+
+    /** Indonesia selalu teratas, bahasa lain urutan asal. */
     fun sortCaptions(captions: List<Caption>): List<Caption> =
         captions.distinctBy { it.url }.sortedBy {
-            val lang = it.lang.trim().lowercase()
-            if (lang.contains("indonesia") || lang.contains("bahasa") ||
-                lang in setOf("id", "ind", "indo", "in")
-            ) 0 else 1
+            if (isIndonesianCaption(it.lang)) 0 else 1
         }
+
+    /**
+     * Berburu subtitle menyusul (paritas caption hunt
+     * website, pemilik 2026-12-31: versi Original Audio
+     * tidak ada sumber subtitle Indonesia): extCaptions
+     * play-info/resource bisa kosong atau hanya bahasa
+     * lain padahal caption Indonesia ada di endpoint
+     * caption per-stream. Berburu hanya bila ada sumber
+     * yang bisa diputar dan belum ada caption Indonesia;
+     * caption bahasa lain saja tidak menghentikan buruan.
+     */
+    fun needsCaptionHunt(
+        captions: List<Caption>,
+        hasSources: Boolean,
+    ): Boolean =
+        hasSources && captions.none { isIndonesianCaption(it.lang) }
+
+    /**
+     * Urutan dub yang diburu caption-nya: Original Audio
+     * dulu (kasus pemilik), lalu Sub/Dub Indonesia, baru
+     * bahasa lain. Label kosong adalah Original Audio.
+     */
+    fun captionHuntDubRank(label: String): Int = when (dubRank(label)) {
+        2 -> 0
+        1 -> 1
+        0 -> 2
+        else -> 3
+    }
 
     /**
      * Fallback error melompat ke URL berbeda: manifest DASH yang
@@ -2982,16 +3020,24 @@ object Logic {
      * Pilihan subtitle pengguna dipertahankan antar-sumber
      * (fallback error), episode berikut (auto-next), dan
      * film host: Mati tetap mati, bahasa sama dipilih lagi,
-     * sisanya subtitle pertama (Indonesia teratas).
+     * sisanya subtitle Indonesia, bukan bahasa lain.
      */
     fun pickCaptionIndex(
         captions: List<Caption>, prefLang: String, off: Boolean,
-    ): Int = when {
-        captions.isEmpty() || off -> -1
-        prefLang.isEmpty() -> 0
-        else -> captions.indexOfFirst {
-            it.lang.equals(prefLang, ignoreCase = true)
-        }.takeIf { it >= 0 } ?: 0
+    ): Int {
+        if (captions.isEmpty() || off) return -1
+        val pref = captions.indexOfFirst {
+            prefLang.isNotEmpty() &&
+                it.lang.equals(prefLang, ignoreCase = true)
+        }
+        if (pref >= 0) return pref
+        // Tanpa pilihan manual yang cocok, yang muncul
+        // Indonesia (pemilik 2026-12-31), bukan bahasa
+        // lain yang kebetulan pertama di daftar mentah.
+        val indo = captions.indexOfFirst {
+            isIndonesianCaption(it.lang)
+        }
+        return if (indo >= 0) indo else 0
     }
 
     /**

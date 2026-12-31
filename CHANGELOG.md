@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.1.45] - 2026-12-31
+
+### Fixed
+
+- Subtitle Indonesia versi Original Audio hilang
+  (pemilik 18:06): aplikasi hanya mengambil
+  extCaptions play-info/resource, padahal website
+  berburu caption menyusul per-stream bila belum ada
+  Indonesia. Buruan kini paritas website lintas dub
+  (Original dulu, lalu Sub/Dub Indonesia) lewat
+  endpoint caption tersamar, berhenti begitu
+  Indonesia ketemu. Pilihan otomatis selalu Indonesia
+  (termasuk label id-ID/in_ID), bukan bahasa lain
+  yang kebetulan pertama; pilihan manual tetap
+  dipertahankan.
+
 ## [0.1.44] - 2026-12-31
 
 ### Removed

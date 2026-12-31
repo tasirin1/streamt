@@ -49,6 +49,8 @@ class MovieBoxMobile(
         private const val MAX_EPISODES = 5000
         private const val H5_TIMEOUT_SEC = 5L
         private const val HOST_COUNT = 5
+        private const val MAX_HUNT_STREAMS = 4
+        private const val MAX_HUNT_ATTEMPTS = 24
     }
 
     // Host didekode sesaat per request dari S (pecah dua
@@ -580,7 +582,20 @@ class MovieBoxMobile(
     private class Sink {
         val out = ArrayList<PlaySource>()
         val caps = ArrayList<Caption>()
+        // Id stream/resource episode ini untuk berburu
+        // caption menyusul bila extCaptions kosong/tanpa
+        // Indonesia (paritas caption hunt website).
+        val streamIds = ArrayList<String>()
+        val resourceIds = ArrayList<String>()
     }
+
+    private data class DubResult(
+        val dub: Dub,
+        val sources: List<PlaySource>,
+        val captions: List<Caption>,
+        val streamIds: List<String>,
+        val resourceIds: List<String>
+    )
 
     private fun h5Parse(resp: okhttp3.Response): List<JSONObject> {
         resp.header("x-user")?.let { xUser ->
@@ -657,6 +672,13 @@ class MovieBoxMobile(
     }
 
     private fun addStream(req: Req, sink: Sink, stream: JSONObject) {
+        val streamId = stream.optString("id")
+            .ifEmpty { stream.opt("id")?.toString().orEmpty() }
+        if (streamId.isNotEmpty() && streamId != "null" &&
+            streamId !in sink.streamIds
+        ) {
+            sink.streamIds.add(streamId)
+        }
         val qualities = stream.optString("resolutions").split(",")
             .mapNotNull { it.trim().toIntOrNull() }
             .filter { it > 0 }
@@ -773,6 +795,13 @@ class MovieBoxMobile(
                         .ifEmpty { item.optString("url") }
                     addSource(req, sink, Raw(url, item.optInt("resolution"), "", ""))
                     addCaptions(item.optJSONArray("extCaptions"), sink.caps)
+                    val resourceId = item.optString("id")
+                        .ifEmpty { item.opt("id")?.toString().orEmpty() }
+                    if (resourceId.isNotEmpty() && resourceId != "null" &&
+                        resourceId !in sink.resourceIds
+                    ) {
+                        sink.resourceIds.add(resourceId)
+                    }
                 }
             }
         }
@@ -781,7 +810,7 @@ class MovieBoxMobile(
     private fun dubSources(
         req: Req,
         onPartial: (List<PlaySource>, List<Caption>) -> Unit = { _, _ -> }
-    ): Pair<List<PlaySource>, List<Caption>> {
+    ): DubResult {
         val sink = Sink()
         // Delta tiap tahap selesai (detector/play-info/resource/
         // H5) langsung dilaporkan: sumber tampil satu-satu,
@@ -823,7 +852,100 @@ class MovieBoxMobile(
             }
             emit()
         }
-        return sink.out to sink.caps
+        return DubResult(
+            req.dub, sink.out, sink.caps,
+            sink.streamIds, sink.resourceIds
+        )
+    }
+
+    /**
+     * Berburu caption Indonesia menyusul, paritas caption
+     * hunt website (pemilik 2026-12-31: Original Audio
+     * tidak ada sumber subtitle): extCaptions play-info/
+     * resource kosong atau hanya bahasa lain, caption
+     * Indonesia diambil dari endpoint caption per-stream
+     * lintas dub (Original dulu). Berhenti begitu
+     * Indonesia ketemu; percobaan dibatasi supaya judul
+     * tanpa subtitle sama sekali tidak menggantung.
+     */
+    private fun huntPaths(
+        request: SourceRequest,
+        results: List<DubResult>
+    ): List<String> {
+        val ordered = results.sortedBy {
+            Logic.captionHuntDubRank(it.dub.label)
+        }
+        val paths = ArrayList<String>()
+        for (result in ordered) {
+            for (streamId in result.streamIds.take(MAX_HUNT_STREAMS)) {
+                paths.add(
+                    S.P_CAP_STREAM + "?subjectId=${enc(result.dub.id)}" +
+                        "&streamId=${enc(streamId)}"
+                )
+                paths.add(
+                    S.P_CAP_EXT + "?subjectId=${enc(result.dub.id)}" +
+                        "&resourceId=${enc(streamId)}"
+                )
+                paths.add(
+                    S.P_CAP_EXT + "?subjectId=${enc(result.dub.id)}" +
+                        "&resourceId=${enc(streamId)}" +
+                        "&episode=${request.ep}"
+                )
+            }
+        }
+        for (result in ordered) {
+            for (resourceId in result.resourceIds.take(MAX_HUNT_STREAMS)) {
+                paths.add(
+                    S.P_CAP_EXT + "?subjectId=${enc(result.dub.id)}" +
+                        "&resourceId=${enc(resourceId)}"
+                )
+                paths.add(
+                    S.P_CAP_EXT + "?subjectId=${enc(result.dub.id)}" +
+                        "&resourceId=${enc(resourceId)}" +
+                        "&episode=${request.ep}"
+                )
+            }
+        }
+        return paths.distinct().take(MAX_HUNT_ATTEMPTS)
+    }
+
+    private fun huntCaptions(
+        request: SourceRequest,
+        results: List<DubResult>,
+        existing: List<Caption>
+    ): List<Caption> {
+        val attempts = huntPaths(request, results)
+        if (attempts.isEmpty()) return emptyList()
+        val found = ArrayList<Caption>()
+        found.addAll(existing)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val futures = attempts.map { path ->
+                pool.submit<List<Caption>> {
+                    val caps = ArrayList<Caption>()
+                    val data = request(path, adult = request.adult)
+                    if (data != null) {
+                        addCaptions(data.optJSONArray("extCaptions"), caps)
+                        addCaptions(data.optJSONArray("captions"), caps)
+                    }
+                    caps
+                }
+            }
+            for (future in futures) {
+                val caps = runCatching { future.get() }
+                    .getOrDefault(emptyList())
+                for (cap in caps) {
+                    if (found.none { it.url == cap.url }) found.add(cap)
+                }
+                if (found.any { Logic.isIndonesianCaption(it.lang) }) {
+                    futures.forEach { it.cancel(true) }
+                    break
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+        return found.drop(existing.size)
     }
 
     data class DeviceDetail(
@@ -981,7 +1103,7 @@ class MovieBoxMobile(
         val wanted = Logic.selectDubs(request.dubs.ifEmpty { fallback })
         val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
         val futures = wanted.map { dub ->
-            pool.submit<Pair<List<PlaySource>, List<Caption>>> {
+            pool.submit<DubResult> {
                 val req = Req(
                     dub,
                     request.se,
@@ -994,12 +1116,25 @@ class MovieBoxMobile(
                 dubSources(req, onPartial)
             }
         }
-        val results = futures.map {
-            runCatching { it.get() }
-                .getOrDefault(emptyList<PlaySource>() to emptyList())
+        val results = futures.mapNotNull {
+            runCatching { it.get() }.getOrNull()
         }
         pool.shutdown()
-        return Logic.sortSources(results.flatMap { it.first }, request.hevcSupported) to
-            Logic.sortCaptions(results.flatMap { it.second })
+        val sources = results.flatMap { it.sources }
+        var captions = results.flatMap { it.captions }
+        // Caption Indonesia belum ada padahal sumber jalan
+        // (kasus Original Audio pemilik): buru menyusul
+        // lintas dub sebelum hasil akhir dinyatakan.
+        if (Logic.needsCaptionHunt(captions, sources.isNotEmpty())) {
+            val hunted = runCatching {
+                huntCaptions(request, results, captions)
+            }.getOrDefault(emptyList())
+            if (hunted.isNotEmpty()) {
+                captions = captions + hunted
+                onPartial(emptyList(), hunted)
+            }
+        }
+        return Logic.sortSources(sources, request.hevcSupported) to
+            Logic.sortCaptions(captions)
     }
 }

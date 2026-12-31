@@ -1400,6 +1400,54 @@ class LogicTest {
         assertEquals(0, Logic.pickCaptionIndex(caps, "Arab", off = false))
         assertEquals(0, Logic.pickCaptionIndex(caps, "", off = false))
         assertEquals(-1, Logic.pickCaptionIndex(emptyList(), "", off = false))
+        // Daftar mentah bahasa lain duluan: yang muncul
+        // tetap Indonesia, bukan bahasa lain (pemilik
+        // 2026-12-31, versi Original Audio).
+        val mentah = listOf(
+            Caption("English", "/en", "srt"),
+            Caption("id-ID", "/id", "vtt"),
+        )
+        assertEquals(1, Logic.pickCaptionIndex(mentah, "", off = false))
+        assertEquals(1, Logic.pickCaptionIndex(mentah, "Arab", off = false))
+        assertEquals(
+            "id-ID",
+            Logic.sortCaptions(mentah).first().lang,
+        )
+    }
+
+    @Test fun buruCaptionIndonesiaOriginalAudio() {
+        // Label Indonesia semua bentuk upstream dikenali;
+        // bahasa lain tidak ikut terangkat.
+        for (lang in listOf(
+            "Bahasa Indonesia", "Indonesian", "Indonesia",
+            "indo", "id", "ind", "in", "id-ID", "in_ID",
+        )) {
+            assertTrue(lang, Logic.isIndonesianCaption(lang))
+        }
+        for (lang in listOf("English", "en", "Hindi", "Indian")) {
+            assertFalse(lang, Logic.isIndonesianCaption(lang))
+        }
+        // extCaptions kosong atau hanya bahasa lain dengan
+        // sumber jalan = buru menyusul; sudah ada Indonesia
+        // atau tidak ada sumber = tidak berburu sia-sia.
+        assertTrue(Logic.needsCaptionHunt(emptyList(), true))
+        assertTrue(
+            Logic.needsCaptionHunt(
+                listOf(Caption("English", "/en")), true,
+            ),
+        )
+        assertFalse(
+            Logic.needsCaptionHunt(
+                listOf(Caption("Indonesian", "/id")), true,
+            ),
+        )
+        assertFalse(Logic.needsCaptionHunt(emptyList(), false))
+        // Original Audio diburu dulu, lalu Sub/Dub Indonesia.
+        assertEquals(0, Logic.captionHuntDubRank("Original Audio"))
+        assertEquals(0, Logic.captionHuntDubRank(""))
+        assertEquals(1, Logic.captionHuntDubRank("Indonesian sub"))
+        assertEquals(2, Logic.captionHuntDubRank("Indonesian dub"))
+        assertEquals(3, Logic.captionHuntDubRank("Spanish dub"))
     }
 
     @Test fun indeksResumeDibatasiTerbaru() {
