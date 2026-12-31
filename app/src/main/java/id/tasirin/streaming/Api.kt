@@ -245,8 +245,8 @@ class Api {
         }
     }
 
-    fun search(provider: String, query: String, page: Int = 1): List<CatalogItem> {
-        return parseItems(
+    fun search(provider: String, query: String, page: Int = 1): List<CatalogItem> =
+        parseItems(
             get(
                 providerPath(
                     provider,
@@ -255,7 +255,6 @@ class Api {
             ).optJSONArray("items"),
             provider
         )
-    }
 
     data class Detail(
         val item: CatalogItem,
