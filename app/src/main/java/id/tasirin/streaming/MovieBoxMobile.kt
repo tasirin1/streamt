@@ -116,11 +116,7 @@ class MovieBoxMobile(
         h5Bearer = ""
     }
 
-    private fun setBearerIfCurrent(
-        adult: Boolean,
-        token: String,
-        generation: Int
-    ) {
+    private fun setBearerIfCurrent(adult: Boolean, token: String, generation: Int) {
         if (generation == tokenGeneration) setBearer(adult, token)
     }
 
@@ -543,10 +539,7 @@ class MovieBoxMobile(
         }
     }
 
-    private fun h5SearchParse(
-        resp: okhttp3.Response,
-        generation: Int
-    ): List<CatalogItem>? {
+    private fun h5SearchParse(resp: okhttp3.Response, generation: Int): List<CatalogItem>? {
         resp.header("x-user")?.let { xUser ->
             val token = runCatching {
                 JSONObject(xUser).optString("token")
@@ -679,15 +672,12 @@ class MovieBoxMobile(
         val resourceIds: List<String>
     )
 
-    private fun h5Parse(
-        resp: okhttp3.Response,
-        generation: Int
-    ): List<JSONObject> {
+    private fun h5Parse(resp: okhttp3.Response, generation: Int): List<JSONObject> {
         resp.header("x-user")?.let { xUser ->
             try {
                 val token = JSONObject(xUser).optString("token")
-                if (token.isNotEmpty() &&
-                    generation == tokenGeneration
+                if (token.isNotEmpty()
+                    && generation == tokenGeneration
                 ) {
                     h5Bearer = token
                 }
@@ -793,8 +783,8 @@ class MovieBoxMobile(
         val blocked = lower.contains("placeholder") ||
             lower.contains("anti_piracy") ||
             lower.contains(S.CDN_BLOCK)
-        if (sink.out.size < MAX_SOURCES_PER_DUB &&
-            Logic.isHttpUrl(raw.url) && !blocked
+        if (sink.out.size < MAX_SOURCES_PER_DUB
+            && Logic.isHttpUrl(raw.url) && !blocked
         ) {
             val ext = lower.substringBefore("?").substringAfterLast(".", "")
             sink.out.add(

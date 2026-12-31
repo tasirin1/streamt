@@ -570,47 +570,55 @@ object Logic {
      * tetap hanya lewat aturan directMp4 yang sudah terbukti.
      */
     fun isAllowedServerMediaUrl(url: String): Boolean {
-        val u = url.trim()
-        if (u.isEmpty() || u.any { it.isWhitespace() || it == '\\' }) {
-            return false
-        }
-        // Path absolut wajib path API yang sama dengan relatif:
-        // dulu host server sendiri boleh path apa pun, jadi
-        // URL sumber/subtitle/sync bisa menunjuk endpoint
-        // server lain dan diputar berheader token room.
-        val path = if (u.startsWith(S.E_API)) {
-            u
-        } else if (u.lowercase().startsWith("https://")) {
-            val authority = u.substringAfter("://")
-                .substringBefore("/").substringBefore("?")
-                .substringBefore("#")
-            val host = authority.substringBefore(":").lowercase()
-                .trimEnd('.')
-            val port = authority.substringAfter(":", "")
-            val serverHost = SERVER_BASE.substringAfter("://")
-                .substringBefore("/").lowercase()
-            val slash = u.indexOf('/', "https://".length)
-            if (authority.contains("@") || host != serverHost ||
-                (port.isNotEmpty() && port != HTTPS_PORT) || slash < 0
-            ) {
-                return false
-            }
-            u.substring(slash)
-        } else {
-            return false
-        }
+        val path = serverMediaPathCandidate(url.trim())
+        return path.isNotEmpty() && isSafeServerMediaPath(path)
+    }
+
+    private fun serverMediaPathCandidate(u: String): String = when {
+        u.isEmpty() || u.any { it.isWhitespace() || it == '\\' } -> ""
+        u.startsWith(S.E_API) -> u
+        u.lowercase().startsWith("https://") ->
+            absoluteServerMediaPath(u)
+        else -> ""
+    }
+
+    // Path absolut wajib path API yang sama dengan relatif:
+    // dulu host server sendiri boleh path apa pun, jadi
+    // URL sumber/subtitle/sync bisa menunjuk endpoint
+    // server lain dan diputar berheader token room.
+    private fun absoluteServerMediaPath(u: String): String {
+        val authority = u.substringAfter("://")
+            .substringBefore("/").substringBefore("?")
+            .substringBefore("#")
+        val host = authority.substringBefore(":").lowercase()
+            .trimEnd('.')
+        val port = authority.substringAfter(":", "")
+        val serverHost = SERVER_BASE.substringAfter("://")
+            .substringBefore("/").lowercase()
+        val slash = u.indexOf('/', "https://".length)
+        val authorityOk = listOf(
+            !authority.contains("@"),
+            host == serverHost,
+            port.isEmpty() || port == HTTPS_PORT,
+            slash >= 0
+        ).all { it }
+        return if (authorityOk) u.substring(slash) else ""
+    }
+
+    private fun isSafeServerMediaPath(path: String): Boolean {
         val lowerPath = path.lowercase()
-        return path.startsWith(S.E_API) &&
-            !lowerPath.contains("..") &&
-            !lowerPath.contains("%2e") &&
-            !lowerPath.contains("%2f") &&
-            !lowerPath.contains("%5c") &&
+        return listOf(
+            path.startsWith(S.E_API),
+            !lowerPath.contains(".."),
+            !lowerPath.contains("%2e"),
+            !lowerPath.contains("%2f"),
+            !lowerPath.contains("%5c"),
             path.all {
                 it.isLetterOrDigit() || it in "/_~.%+=&?;-"
             }
+        ).all { it }
     }
 
-    /** URL absolut server sendiri dinormalisasi jadi path relatif. */
     fun serverMediaPath(url: String): String {
         val u = url.trim()
         if (!isAllowedServerMediaUrl(u) || u.startsWith(S.E_API)) {
@@ -886,13 +894,13 @@ object Logic {
         // jadi Indonesia, buruan caption Indonesia berhenti
         // dan pilihan otomatis memutar Melayu.
         val malayWords = listOf("melayu", "malaysia", "malay")
-        val malay = malayWords.any { l.contains(it) } &&
-            !l.contains("indonesia")
+        val malay = malayWords.any { l.contains(it) }
+            && !l.contains("indonesia")
         // "Bahasa" saja bukan penanda Indonesia: "Bahasa
         // Arab"/"Bahasa Inggris" dulu terangkat Indonesia
         // dan buruan caption Indonesia berhenti.
-        val indo = l.contains("indo") || l == "bahasa" ||
-            code.containsMatchIn(l)
+        val indo = l.contains("indo") || l == "bahasa"
+            || code.containsMatchIn(l)
         return indo && !malay
     }
 
@@ -1161,58 +1169,72 @@ object Logic {
         return if (eligible) url else ""
     }
 
-    private fun isPublicHost(host: String): Boolean {
-        val namedPrivate = host == "localhost" ||
-            host.endsWith(".local") ||
-            host.endsWith(".internal") ||
-            host.endsWith(".home") ||
-            host.endsWith(".lan")
-        // Host wajib FQDN label wajar: bentuk angka tunggal/
-        // heksa (2130706433, 0x7f000001) yang ditafsir
-        // resolver sebagai 127.0.0.1 tidak lolos.
-        val fqdnOk = host.contains(".") &&
-            host.split(".").all { label ->
-                label.isNotEmpty() && label.length <= HOST_LABEL_MAX &&
-                    label.all { it.isLetterOrDigit() || it == '-' } &&
-                    !label.startsWith("-") && !label.endsWith("-")
-            }
-        val numeric = host.all { it.isDigit() || it == '.' }
+    private fun isPublicHost(host: String): Boolean =
+        !isNamedPrivateHost(host)
+            && isFqdnHost(host)
+            && isPublicNumericHost(host)
+
+    private fun isNamedPrivateHost(host: String): Boolean =
+        listOf("localhost", "local", "internal", "home", "lan")
+            .any { host == it || host.endsWith(".$it") }
+
+    // Host wajib FQDN label wajar: bentuk angka tunggal/
+    // heksa (2130706433, 0x7f000001) yang ditafsir
+    // resolver sebagai 127.0.0.1 tidak lolos.
+    private fun isFqdnHost(host: String): Boolean =
+        host.contains(".")
+            && host.split(".").all { isHostLabel(it) }
+
+    private fun isHostLabel(label: String): Boolean = listOf(
+        label.isNotEmpty(),
+        label.length <= HOST_LABEL_MAX,
+        label.all { it.isLetterOrDigit() || it == '-' },
+        !label.startsWith("-"),
+        !label.endsWith("-")
+    ).all { it }
+
+    private fun isPublicNumericHost(host: String): Boolean {
+        if (!host.all { it.isDigit() || it == '.' }) return true
         // IP literal wajib dotted-decimal persis: oktal
         // (0177.0.0.1) dan bentuk pendek ditolak.
         val parts = host.split(".")
         val octets = parts.map { it.toIntOrNull() }
-        val shapeOk = !numeric || (
-            parts.size == IPV4_PARTS &&
-                parts.all { it == "0" || !it.startsWith("0") } &&
-                octets.all { it != null && it in 0..IPV4_OCTET_MAX }
-            )
-        val a = octets.getOrNull(0) ?: -1
-        val b = octets.getOrNull(1) ?: -1
-        val c = octets.getOrNull(2) ?: -1
-        val privateIp = numeric && shapeOk && listOf(
-            a == 0,
-            a == IP_A_PRIVATE_10,
-            a == IP_A_LOOPBACK,
-            a >= IP_A_MULTICAST,
-            a == IP_A_LINK_LOCAL && b == IP_B_LINK_LOCAL,
-            a == IP_A_PRIVATE_172 &&
-                b in IP_B_PRIVATE_172_MIN..IP_B_PRIVATE_172_MAX,
-            a == IP_A_PRIVATE_192 && b == IP_B_PRIVATE_192,
-            a == IP_A_PRIVATE_192 && b == IP_B_DOC_192,
-            a == IP_A_PRIVATE_192 && b == IP_B_192_88 &&
-                c == IP_C_192_88,
-            a == IP_A_BENCHMARK &&
-                b in IP_B_BENCHMARK_MIN..IP_B_BENCHMARK_MAX,
-            a == IP_A_CGNAT && b in IP_B_CGNAT_MIN..IP_B_CGNAT_MAX,
-            a == IP_A_PRIVATE_192 && b == IP_B_DOC_192 &&
-                c == IP_C_DOC_192,
-            a == IP_A_BENCHMARK && b == IP_B_DOC_198 &&
-                c == IP_C_DOC_198,
-            a == IP_A_DOC_203 && b == IP_B_DOC_192 &&
-                c == IP_C_DOC_203
-        ).any { it }
-        return !namedPrivate && fqdnOk && shapeOk && !privateIp
+        val shapeOk = listOf(
+            parts.size == IPV4_PARTS,
+            parts.all { it == "0" || !it.startsWith("0") },
+            octets.all { it != null && it in 0..IPV4_OCTET_MAX }
+        ).all { it }
+        return shapeOk && !isPrivateIp(
+            octets.getOrNull(0) ?: -1,
+            octets.getOrNull(1) ?: -1,
+            octets.getOrNull(2) ?: -1
+        )
     }
+
+    private fun isPrivateIp(a: Int, b: Int, c: Int): Boolean =
+        when (a) {
+            0, IP_A_PRIVATE_10, IP_A_LOOPBACK -> true
+            in IP_A_MULTICAST..IPV4_OCTET_MAX -> true
+            IP_A_LINK_LOCAL -> b == IP_B_LINK_LOCAL
+            IP_A_PRIVATE_172 ->
+                b in IP_B_PRIVATE_172_MIN..IP_B_PRIVATE_172_MAX
+            IP_A_PRIVATE_192 -> isPrivate192(b, c)
+            IP_A_BENCHMARK -> isBenchmark198(b, c)
+            IP_A_CGNAT -> b in IP_B_CGNAT_MIN..IP_B_CGNAT_MAX
+            IP_A_DOC_203 -> b == IP_B_DOC_192 && c == IP_C_DOC_203
+            else -> false
+        }
+
+    private fun isPrivate192(b: Int, c: Int): Boolean =
+        when (b) {
+            IP_B_PRIVATE_192, IP_B_DOC_192 -> true
+            IP_B_192_88 -> c == IP_C_192_88
+            else -> false
+        }
+
+    private fun isBenchmark198(b: Int, c: Int): Boolean =
+        b in IP_B_BENCHMARK_MIN..IP_B_BENCHMARK_MAX
+            || (b == IP_B_DOC_198 && c == IP_C_DOC_198)
 
     /**
      * Langsung hanya bila daftar ini tidak punya varian
@@ -1819,6 +1841,7 @@ object Logic {
     ): String =
         items.take(30).joinToString("\n") { item ->
             val ep = episodes[historyKey(item)]
+
             // Semua kolom dibersihkan pemisah: tab/baris baru
             // di detailPath/poster/id dari upstream dulu
             // menggeser kolom dan flag dewasa/episode salah baca.
@@ -2056,12 +2079,13 @@ object Logic {
     ): Boolean {
         val yearClicked = clicked.year.trim().take(4)
         val yearCached = cached.year.trim().take(4)
-        val yearOk = yearClicked.isEmpty() || yearCached.isEmpty() ||
-            yearClicked == yearCached
+        val yearOk = yearClicked.isEmpty() || yearCached.isEmpty()
+            || yearClicked == yearCached
         val key = variantTitleKey(clicked.title)
-        return yearOk &&
-            !(isAdultItem(cached) && !adultMode) &&
-            key.length >= 2 && key == variantTitleKey(cached.title)
+        return yearOk
+            && !(isAdultItem(cached) && !adultMode)
+            && key.length >= 2
+            && key == variantTitleKey(cached.title)
     }
 
     /**
@@ -2070,8 +2094,8 @@ object Logic {
      * tidak bocor ke penonton mode biasa/banner katalog.
      */
     fun remoteAdult(metaAdult: Boolean, provider: String, title: String): Boolean =
-        metaAdult || isAdultProvider(provider) ||
-            isAdultSubject(title, "")
+        metaAdult || isAdultProvider(provider)
+            || isAdultSubject(title, "")
 
     fun episodeLabel(episode: Episode): String =
         if (episode.se > 0) "S${episode.se} E${episode.ep}" else "Film"
@@ -2400,18 +2424,23 @@ object Logic {
      * 60: dub urutan bawah hilang). Original Audio selalu
      * dipertahankan walau dub sangat banyak.
      */
-    fun selectDubs(dubs: List<Dub>, max: Int = MAX_SOURCES_SHOWN): List<Dub> {
-        if (max <= 0) return emptyList()
-        val sorted = dubs.sortedBy { dubRank(it.label) }
-            .distinctBy { it.id }
-        if (sorted.size <= max) return sorted
-        val kept = sorted.take(max - 1).toMutableList()
-        val original = sorted.firstOrNull {
-            dubRank(it.label) == 2 && it !in kept
+    fun selectDubs(dubs: List<Dub>, max: Int = MAX_SOURCES_SHOWN): List<Dub> =
+        if (max <= 0) {
+            emptyList()
+        } else {
+            val sorted = dubs.sortedBy { dubRank(it.label) }
+                .distinctBy { it.id }
+            if (sorted.size <= max) {
+                sorted
+            } else {
+                val kept = sorted.take(max - 1).toMutableList()
+                val original = sorted.firstOrNull {
+                    dubRank(it.label) == 2 && it !in kept
+                }
+                kept.add(original ?: sorted[max - 1])
+                kept
+            }
         }
-        kept.add(original ?: sorted[max - 1])
-        return kept
-    }
 
     /**
      * Detail server episode/dub kosong (Attack on Titan
@@ -2901,10 +2930,10 @@ object Logic {
     }
 
     /** Potong per code point: emoji di batas tidak terbelah. */
-    fun takeCodePoints(text: String, max: Int): String {
-        if (max <= 0) return ""
-        if (text.codePointCount(0, text.length) <= max) return text
-        return text.substring(0, text.offsetByCodePoints(0, max))
+    fun takeCodePoints(text: String, max: Int): String = when {
+        max <= 0 -> ""
+        text.codePointCount(0, text.length) <= max -> text
+        else -> text.substring(0, text.offsetByCodePoints(0, max))
     }
 
     /** Pesan chat dipotong 500 karakter sebelum dikirim. */

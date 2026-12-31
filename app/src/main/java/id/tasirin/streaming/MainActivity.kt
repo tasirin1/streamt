@@ -6731,9 +6731,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     .putString("room", roomCode).apply()
             }
             val arr = json.optJSONArray("members")
-            members = if (arr == null) emptyList()
-            else (0 until arr.length().coerceAtMost(Api.MAX_ROOM_LIST)).map {
-                Logic.cleanName(arr.optString(it))
+            members = if (arr == null) {
+                emptyList()
+            } else {
+                (0 until arr.length().coerceAtMost(Api.MAX_ROOM_LIST)).map {
+                    Logic.cleanName(arr.optString(it))
+                }
             }
             membersView?.text = "Room $roomCode · ${members.size} orang"
             settingsMembersView?.text = membersLabel()

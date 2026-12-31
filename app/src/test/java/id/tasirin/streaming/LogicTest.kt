@@ -2581,8 +2581,12 @@ class LogicTest {
         )
         // Mp4 langsung: userinfo/IP privat bentuk lain ditolak.
         val mp4 = PlaySource(
-            "https://cdn.example.com/a.mp4", "Original Audio",
-            480, "h264", "mp4", "browser"
+            "https://cdn.example.com/a.mp4",
+            "Original Audio",
+            480,
+            "h264",
+            "mp4",
+            "browser"
         )
         for (url in listOf(
             "https://x@127.0.0.1/a.mp4",
@@ -2624,7 +2628,12 @@ class LogicTest {
         // Sumber otomatis kualitas tak diketahui tidak
         // mengalahkan kualitas dikenal di dalam cap.
         fun src(label: String, quality: Int) = PlaySource(
-            "https://x/$label$quality", label, quality, "", "mpd", "browser"
+            "https://x/$label$quality",
+            label,
+            quality,
+            "",
+            "mpd",
+            "browser"
         )
         val sources = listOf(src("Original", 0), src("Original", 720))
         assertEquals(720, Logic.preferredAutoSource(sources, 720)?.quality)
@@ -2633,19 +2642,30 @@ class LogicTest {
     @Test fun auditCacheDetailDanFilmRoomDewasa() {
         // Cache detail terpisah id/mode + validasi tahun/dewasa.
         val clicked = CatalogItem(
-            "1", "Avengers", "movie", "", "2012", "", "", "avengers",
+            "1",
+            "Avengers",
+            "movie",
+            "",
+            "2012",
+            "",
+            "",
+            "avengers",
             "moviebox"
         )
         val cachedOld = clicked.copy(id = "2", year = "1998")
         assertFalse(Logic.cachedDetailMatches(clicked, cachedOld, false))
         assertTrue(
             Logic.cachedDetailMatches(
-                clicked, clicked.copy(id = "9"), false
+                clicked,
+                clicked.copy(id = "9"),
+                false
             )
         )
         assertFalse(
             Logic.cachedDetailMatches(
-                clicked, clicked.copy(genre = "Ecchi"), false
+                clicked,
+                clicked.copy(genre = "Ecchi"),
+                false
             )
         )
         assertTrue(

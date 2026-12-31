@@ -29,6 +29,7 @@ class Api {
         const val WS_PING_SEC = 20L
         const val TOKEN_WAIT_MS = 20_000L
         const val TOKEN_WAIT_POLL_MS = 100L
+
         // Batas daftar dari server: respons 4 MB berisi
         // ribuan item tidak membengkakkan UI/memori STB.
         const val MAX_SECTIONS = 60
@@ -448,6 +449,7 @@ class Api {
         private set
     @Volatile private var ws: WebSocket? = null
     private val wsLock = Any()
+
     @Volatile private var joinGeneration = 0
 
     /**
@@ -531,7 +533,7 @@ class Api {
         if (adultMode) reqBuilder.header(S.H_ADULT, "1")
         val req = reqBuilder.build()
         var joinedOnce = false
-        val socket = http.newWebSocket(req, object : WebSocketListener() {
+        val listener = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (generation != joinGeneration) return
                 webSocket.send(
@@ -643,7 +645,8 @@ class Api {
                     listener.onError(Logic.NETWORK_ERROR)
                 }
             }
-        })
+        }
+        val socket = http.newWebSocket(req, listener)
         // Keluar/ganti room selagi socket dibuat: socket lama
         // ditutup, tidak tertinggal terbuka dan tidak dipakai
         // sendChat/sendSync sesudah leaveRoom.
