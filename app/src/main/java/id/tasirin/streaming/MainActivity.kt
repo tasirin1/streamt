@@ -2965,10 +2965,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     // Detail perangkat cadangan; provider dewasa atau
     // perangkat gagal = error asal diteruskan.
-    private fun deviceDetailFallback(
-        item: CatalogItem,
-        cause: Exception
-    ): Api.Detail {
+    private fun deviceDetailFallback(item: CatalogItem, cause: Exception): Api.Detail {
         if (Logic.isAdultProvider(item.provider)) throw cause
         val device = runCatching {
             mobile.deviceDetail(item.id, Logic.isAdultItem(item))

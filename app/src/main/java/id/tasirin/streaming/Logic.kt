@@ -2284,9 +2284,9 @@ object Logic {
      */
     fun cardRepresentativeScore(item: CatalogItem): Double =
         seasonRangeSpan(item.title) * CARD_RANGE_WEIGHT +
-        (item.rating.toDoubleOrNull() ?: 0.0) * CARD_RATING_WEIGHT +
-        (if (isIndonesianVariant(item.title)) 0.0 else CARD_PLAIN_TITLE_BONUS) +
-        (if (item.poster.isNotEmpty()) 1.0 else 0.0)
+            (item.rating.toDoubleOrNull() ?: 0.0) * CARD_RATING_WEIGHT +
+            (if (isIndonesianVariant(item.title)) 0.0 else CARD_PLAIN_TITLE_BONUS) +
+            (if (item.poster.isNotEmpty()) 1.0 else 0.0)
 
     /**
      * Kandidat adalah varian judul yang sama dengan
@@ -2393,8 +2393,8 @@ object Logic {
     // Nama episode asli mengalahkan nama generik.
     private fun betterEpisodeName(current: Episode, candidate: Episode): Boolean =
         genericEpisodeRegex.matches(current.name.trim()) &&
-        candidate.name.isNotBlank() &&
-        !genericEpisodeRegex.matches(candidate.name.trim())
+            candidate.name.isNotBlank() &&
+            !genericEpisodeRegex.matches(candidate.name.trim())
 
     /**
      * Gabung episode semua varian: distinct season+episode,

@@ -2124,15 +2124,6 @@ class LogicTest {
     }
 
     @Test fun detailGabunganAttackOnTitanS4SajaJadiS1SampaiS4() {
-        // Bug pemilik 2026-12-31 10:10: detail "Attack on
-        // Titan [Indonesian]" hanya S4 E1 (16 episode season
-        // 4), sumber kosong, "bukan ini loh". Bukti probe
-        // server live: subject 5767902122117418256 itu
-        // dub-nya "Indonesian sub" (bukan Dub), sumber
-        // se4/ep1, se1/ep1, se0, se4/ep16 semua count 0.
-        // Series benar S1-S4 mulai S1 ada di varian judul
-        // sama lain: detail wajib digabung semua varian,
-        // bukan detail sendiri saja.
         fun item(id: String, title: String, type: String = "series", year: String = "2013") =
             CatalogItem(
                 id, title, type, "", year, "", "9.0", "d$id", "moviebox",
@@ -2169,11 +2160,7 @@ class LogicTest {
                 Dub("dubid", "Indonesian Dub", "ddubid")
             )
         )
-        // Series ber-episode+dub tetap wajib gabung varian:
-        // dulu enrichDetail hanya jalan bila episode/dub
-        // kosong, S4-only lolos apa adanya.
         assertTrue(Logic.needsVariantMerge(s4Saja.item, s4Saja.episodes, s4Saja.dubs))
-        // Film sehat ber-dub tidak memicu pencarian varian.
         assertFalse(
             Logic.needsVariantMerge(
                 item("film", "Film Sehat", type = "movie", year = "2024"),
@@ -2182,29 +2169,21 @@ class LogicTest {
             )
         )
         val merged = Logic.mergedDetailParts(listOf(s4Saja, utama))
-        // Episode gabungan urut season, mulai S1, S4 tidak dobel.
         assertEquals(listOf(1, 2, 3, 4), merged.episodes.map { it.se }.distinct())
         assertEquals(1, merged.episodes.first().se)
         assertEquals(1, merged.episodes.first().ep)
         assertEquals("To You, in 2000 Years", merged.episodes.first().name)
         assertEquals(52, merged.episodes.size)
-        // Wakil metadata detail terlengkap mulai S1, judul
-        // tampil tanpa tag varian.
         assertEquals("utama", merged.item.id)
         assertEquals("Attack on Titan", merged.item.title)
         assertEquals("series", merged.item.type)
         assertEquals("Deskripsi series utama.", merged.description)
-        // Dub gabungan semua varian, distinct id: subject
-        // per-season ikut supaya sumber season benar terisi.
         assertEquals(
             setOf("5767902122117418256", "utama", "dubid"),
             merged.dubs.map { it.id }.toSet()
         )
-        // Ada dub rank0 nyata: tanda Dub Indonesia sah.
         assertTrue(merged.item.indonesianDub)
         assertEquals("Dub Indonesia", Logic.detailDubLabel(merged.item, merged.dubs))
-        // Tanpa dub nyata, "Indonesian sub" tidak boleh
-        // dilabeli Dub Indonesia di detail/riwayat.
         val subSaja = Logic.mergedDetailParts(
             listOf(
                 s4Saja,
@@ -2247,8 +2226,6 @@ class LogicTest {
             )
         )
         val merged = Logic.mergedDetailParts(listOf(s4Saja, utama))
-        // Label generik "Indonesian" dari detail lain tidak
-        // menaikkan subject yang terbukti sub jadi dub.
         val labelKonflik = Logic.mergeVariantDubs(
             listOf(
                 listOf(Dub("x", "Indonesian", "")),
@@ -2258,8 +2235,6 @@ class LogicTest {
         assertEquals(1, labelKonflik.size)
         assertEquals("Indonesian sub", labelKonflik.first().label)
         assertEquals("dx", labelKonflik.first().detailPath)
-        // Varian cocok: subject rentang season S1-S4 judul
-        // sama; film 2015 dan Junior High bukan varian.
         assertTrue(Logic.isVariantOf(s4Saja.item, item("rentang", "Attack on Titan S1-S4")))
         assertTrue(Logic.isVariantOf(s4Saja.item, utama.item))
         assertFalse(
@@ -2274,8 +2249,6 @@ class LogicTest {
                 item("junior", "Attack on Titan: Junior High", year = "2015")
             )
         )
-        // Pilihan varian: yang sudah tercakup (id detail/dub
-        // gabungan) tidak dicari ulang untuk sumber kosong.
         val pilihan = Logic.selectVariantMatches(
             merged.item,
             listOf(
