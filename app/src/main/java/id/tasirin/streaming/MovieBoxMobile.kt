@@ -177,7 +177,7 @@ class MovieBoxMobile(
     private fun request(
         path: String, method: String = "GET", body: String? = null,
         authRetry: Boolean = true, adult: Boolean = false,
-        modeValue: String = "",
+        modeValue: String = ""
     ): JSONObject? {
         val order = listOf(hostIndex) +
             (0 until HOST_COUNT).filter { it != hostIndex }
@@ -261,7 +261,7 @@ class MovieBoxMobile(
                         return request(
                             path, method, body,
                             authRetry = false, adult = adult,
-                            modeValue = modeValue,
+                            modeValue = modeValue
                         )
                     }
                     null
@@ -407,8 +407,11 @@ class MovieBoxMobile(
             .toString()
         val data = Logic.requireMobileData(
             request(
-                S.P_SEARCH, "POST", body, adult = false,
-                modeValue = "1",
+                S.P_SEARCH,
+                "POST",
+                body,
+                adult = false,
+                modeValue = "1"
             )
         )
         return subjectItems(deepSubjects(data), provider, adult = false)
@@ -422,9 +425,7 @@ class MovieBoxMobile(
      * header H5 sama jalur sumber. Pencarian mobile saja
      * tidak mengembalikan subject series utama di aplikasi.
      */
-    fun h5Search(
-        query: String, page: Int, clientToken: String,
-    ): List<CatalogItem> {
+    fun h5Search(query: String, page: Int, clientToken: String): List<CatalogItem> {
         val body = JSONObject()
             .put("keyword", query.take(100))
             .put("page", page.coerceIn(1, 50))
@@ -437,7 +438,7 @@ class MovieBoxMobile(
                 .header("X-Request-Lang", "id")
                 .header(
                     "X-Client-Info",
-                    "{\"timezone\":\"Asia/Kolkata\"}",
+                    "{\"timezone\":\"Asia/Kolkata\"}"
                 )
                 .header("X-No-High-Risk-Restrict", "1")
             if (h5Bearer.isNotEmpty()) {
@@ -467,12 +468,14 @@ class MovieBoxMobile(
                         null
                     }
                     val data = root?.optJSONObject("data")
-                    if (resp.isSuccessful && root?.optInt("code") == 0 &&
+                    if (resp.isSuccessful &&
+                        root?.optInt("code") == 0 &&
                         data != null
                     ) {
                         return subjectItems(
-                            deepSubjects(data), "moviebox",
-                            adult = false,
+                            deepSubjects(data),
+                            "moviebox",
+                            adult = false
                         )
                     }
                 }

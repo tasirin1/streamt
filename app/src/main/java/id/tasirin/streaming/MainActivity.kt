@@ -947,9 +947,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     // status/jumlah/penanda rentang saja, tanpa kata cari
     // atau judul. Gagal jalur ini senyap, hasil server tetap,
     // tetapi sebabnya kini terbaca di log server.
-    private fun deviceSearchLogged(
-        query: String, page: Int,
-    ): List<CatalogItem> {
+    private fun deviceSearchLogged(query: String, page: Int): List<CatalogItem> {
         // Samakan website terbukti: pencarian H5 perangkat
         // + pencarian mobile, hasilnya digabung wakil kartu.
         val h5 = runCatching {
@@ -961,7 +959,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 Logic.mergeCatalog(
                     listOf(
                         h5.getOrElse { emptyList() },
-                        mob.getOrElse { emptyList() },
+                        mob.getOrElse { emptyList() }
                     )
                 )
             )
@@ -976,7 +974,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 else -> "ok"
             },
             count = list.size,
-            bentuk = Logic.deviceSearchDiag(list),
+            bentuk = Logic.deviceSearchDiag(list)
         )
         return list
     }
