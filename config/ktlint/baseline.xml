@@ -913,13 +913,13 @@
         <error line="1838" column="67" source="standard:trailing-comma-on-call-site" />
     </file>
     <file name="src/main/java/id/tasirin/streaming/IdlixMobile.kt">
-        <error line="54" column="9" source="standard:parameter-list-wrapping" />
-        <error line="55" column="9" source="standard:parameter-list-wrapping" />
-        <error line="56" column="9" source="standard:parameter-list-wrapping" />
-        <error line="56" column="28" source="standard:parameter-list-wrapping" />
-        <error line="272" column="9" source="standard:parameter-list-wrapping" />
-        <error line="273" column="9" source="standard:parameter-list-wrapping" />
-        <error line="274" column="9" source="standard:parameter-list-wrapping" />
-        <error line="274" column="16" source="standard:parameter-list-wrapping" />
+        <error line="54" column="9" source="standard:function-signature" />
+        <error line="55" column="9" source="standard:function-signature" />
+        <error line="56" column="9" source="standard:function-signature" />
+        <error line="56" column="28" source="standard:function-signature" />
+        <error line="272" column="9" source="standard:function-signature" />
+        <error line="273" column="9" source="standard:function-signature" />
+        <error line="274" column="9" source="standard:function-signature" />
+        <error line="274" column="16" source="standard:function-signature" />
     </file>
 </baseline>
