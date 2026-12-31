@@ -5523,8 +5523,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     format.height != lastVideoHeight
                 ) {
                     reportArtifact(
-                        "kualitas-berubah", format.height,
-                        format.width, format.height
+                        "kualitas-berubah",
+                        format.height,
+                        format.width,
+                        format.height
                     )
                 }
                 if (format.height > 0) {
@@ -5553,8 +5555,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     )
                     val f = player?.videoFormat
                     reportArtifact(
-                        "frame-drop", f?.height ?: 0,
-                        f?.width ?: 0, f?.height ?: 0, droppedFrames
+                        "frame-drop",
+                        f?.height ?: 0,
+                        f?.width ?: 0,
+                        f?.height ?: 0,
+                        droppedFrames
                     )
                 }
             }
@@ -5592,11 +5597,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun lockCurrentTrack(exo: ExoPlayer) {
         val metrics = resources.displayMetrics
         val size = Logic.maxVideoSizePx(
-            metrics.widthPixels, metrics.heightPixels
+            metrics.widthPixels,
+            metrics.heightPixels
         )
         val target = Logic.autoLockHeight(
             currentVideoTrackSizes(),
-            size.first, size.second, resolutionChoice
+            size.first,
+            size.second,
+            resolutionChoice
         )
         if (target != null && exo.videoFormat?.height != target) {
             lockAdaptiveTrack(target)
@@ -5626,10 +5634,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * yang tidak terbaca.
      */
     private fun reportArtifact(
-        sebab: String,
-        ke: Int,
-        width: Int,
-        height: Int,
+        sebab: String, ke: Int, width: Int, height: Int,
         dropped: Int = 0
     ) {
         val now = System.currentTimeMillis()
