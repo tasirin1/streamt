@@ -245,16 +245,15 @@ class Api {
         }
     }
 
-    fun search(provider: String, query: String, page: Int = 1): List<CatalogItem> =
-        parseItems(
-            get(
-                providerPath(
-                    provider,
-                    S.E_SEARCH + "?q=${enc(query)}&page=$page"
-                )
-            ).optJSONArray("items"),
-            provider
-        )
+    fun search(provider: String, query: String, page: Int = 1): List<CatalogItem> = parseItems(
+        get(
+            providerPath(
+                provider,
+                S.E_SEARCH + "?q=${enc(query)}&page=$page"
+            )
+        ).optJSONArray("items"),
+        provider
+    )
 
     data class Detail(
         val item: CatalogItem,
