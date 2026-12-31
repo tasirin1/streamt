@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+## [0.1.46] - 2026-12-31
+
+### Fixed
+
+- Caption "Bahasa Melayu"/"Bahasa Malaysia" dikenali
+  sebagai Indonesia hanya karena kata "bahasa": buruan
+  subtitle Indonesia berhenti dan pilihan otomatis bisa
+  memutar Melayu. Melayu kini bahasa lain biasa, buruan
+  Original Audio tetap jalan sampai Indonesia ketemu.
+- Buruan caption menyusul tidak lagi tanpa batas waktu:
+  total dibatasi 12 detik dan hasil yang selesai duluan
+  dipanen duluan, jadi jaringan lambat tidak menahan
+  hasil akhir sumber/putar otomatis riwayat ber
+  menit-menit. Jalur resource per dub juga tidak lagi
+  terpotong cap percobaan oleh jalur stream dub lain.
+- Register subtitle ke proksi room paralel terbatas 4
+  (urutan dipertahankan): judul banyak bahasa tidak
+  menahan mulai putar selama register berurutan.
+- Residu sesi dibersihkan tuntas: cache detail/varian
+  (termasuk dewasa) dibuang saat keluar room dan ganti
+  Mode Dewasa serta dibatasi ukurannya, efek volume
+  tambahan dilepas bersama player, dan frame error
+  room sebelum joined tidak meninggalkan keadaan
+  "sedang gabung" yang menahan sambung ulang.
+
 ## [0.1.45] - 2026-12-31
 
 ### Fixed

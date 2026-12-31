@@ -571,11 +571,18 @@ class Api {
                             hostId,
                         )
                     }
-                    "error" -> listener.onError(
-                        Logic.friendlyMessage(
-                            m.optString("error", "Gagal gabung room"),
-                        ),
-                    )
+                    "error" -> {
+                        // Frame error sebelum joined = percobaan
+                        // gabung selesai gagal: joinInFlight yang
+                        // tertinggal true membuat scheduleRejoin
+                        // menunggu join yang tidak akan selesai.
+                        joinInFlight = false
+                        listener.onError(
+                            Logic.friendlyMessage(
+                                m.optString("error", "Gagal gabung room"),
+                            ),
+                        )
+                    }
                 }
             }
 

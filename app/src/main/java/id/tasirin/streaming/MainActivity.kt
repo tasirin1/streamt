@@ -1398,6 +1398,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         cachedCatalogSection = ""
         cachedCatalogAdult = false
         cachedCatalogScroll = 0
+        // Cache detail/varian (termasuk dewasa) juga residu:
+        // pengguna/room berikut di TV bersama tidak mewarisi
+        // detail judul lama dari cache 5 menit.
+        detailCache.clear()
+        synchronized(variantCache) { variantCache.clear() }
         currentSection = ""
         captionPrefLang = ""
         captionOff = false
@@ -1908,6 +1913,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         catalogGeneration++
         searchGeneration++
         playGeneration++
+        // Cache detail/varian mode lama tidak dipakai mode
+        // baru: detail dewasa tidak menyeberang ke mode biasa
+        // (dan sebaliknya) lewat cache 5 menit.
+        detailCache.clear()
+        synchronized(variantCache) { variantCache.clear() }
         prefs.edit().putBoolean("adultSaved", on).apply()
         // Ganti mode: token visitor mode lama dibuang; mode
         // baru visitor-login ulang, token tidak menyeberang.
@@ -3131,6 +3141,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         runIo {
             try {
                 val detail = fetchDetail(item)
+                // Cache dibatasi seperti variantCache: sesi
+                // panjang membuka banyak judul tidak membengkak.
+                if (detailCache.size >= 24) detailCache.clear()
                 detailCache["${item.provider}|${item.detailPath}"] =
                     System.currentTimeMillis() to detail
                 postUi {
@@ -6581,6 +6594,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         player?.release()
         player = null
+        // Efek volume tambahan ikut dilepas: sesi audio
+        // player lama tidak ditahan sampai putar berikutnya.
+        runCatching { loudness?.release() }
+        loudness = null
         if (!keepView) {
             playerView = null
             playerTitleView = null
