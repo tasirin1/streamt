@@ -34,22 +34,22 @@
         <error line="444" column="5" source="standard:spacing-between-declarations-with-comments" />
         <error line="446" column="1" source="standard:spacing-between-declarations-with-annotations" />
         <error line="448" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="453" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="545" column="36" source="standard:trailing-comma-on-call-site" />
-        <error line="553" column="31" source="standard:statement-wrapping" />
-        <error line="553" column="48" source="standard:statement-wrapping" />
-        <error line="553" column="73" source="standard:statement-wrapping" />
-        <error line="553" column="80" source="standard:statement-wrapping" />
-        <error line="561" column="45" source="standard:argument-list-wrapping" />
-        <error line="561" column="49" source="standard:argument-list-wrapping" />
-        <error line="561" column="75" source="standard:trailing-comma-on-call-site" />
-        <error line="589" column="53" source="standard:trailing-comma-on-call-site" />
-        <error line="599" column="35" source="standard:trailing-comma-on-call-site" />
-        <error line="607" column="35" source="standard:trailing-comma-on-call-site" />
-        <error line="618" column="74" source="standard:trailing-comma-on-call-site" />
-        <error line="619" column="30" source="standard:trailing-comma-on-call-site" />
-        <error line="667" column="28" source="standard:trailing-comma-on-call-site" />
-        <error line="707" column="66" source="standard:trailing-comma-on-call-site" />
+        <error line="454" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="546" column="36" source="standard:trailing-comma-on-call-site" />
+        <error line="554" column="31" source="standard:statement-wrapping" />
+        <error line="554" column="48" source="standard:statement-wrapping" />
+        <error line="554" column="73" source="standard:statement-wrapping" />
+        <error line="554" column="80" source="standard:statement-wrapping" />
+        <error line="562" column="45" source="standard:argument-list-wrapping" />
+        <error line="562" column="49" source="standard:argument-list-wrapping" />
+        <error line="562" column="75" source="standard:trailing-comma-on-call-site" />
+        <error line="590" column="53" source="standard:trailing-comma-on-call-site" />
+        <error line="600" column="35" source="standard:trailing-comma-on-call-site" />
+        <error line="608" column="35" source="standard:trailing-comma-on-call-site" />
+        <error line="619" column="74" source="standard:trailing-comma-on-call-site" />
+        <error line="620" column="30" source="standard:trailing-comma-on-call-site" />
+        <error line="668" column="28" source="standard:trailing-comma-on-call-site" />
+        <error line="708" column="66" source="standard:trailing-comma-on-call-site" />
     </file>
     <file name="src/main/java/id/tasirin/streaming/Logic.kt">
         <error line="53" column="38" source="standard:trailing-comma-on-declaration-site" />
@@ -97,63 +97,63 @@
         <error line="703" column="32" source="standard:trailing-comma-on-call-site" />
         <error line="707" column="32" source="standard:trailing-comma-on-call-site" />
         <error line="749" column="50" source="standard:function-signature" />
-        <error line="960" column="38" source="standard:trailing-comma-on-declaration-site" />
-        <error line="981" column="27" source="standard:multiline-if-else" />
-        <error line="981" column="34" source="standard:multiline-if-else" />
-        <error line="986" column="76" source="standard:trailing-comma-on-call-site" />
-        <error line="988" column="26" source="standard:trailing-comma-on-call-site" />
-        <error line="1087" column="35" source="standard:trailing-comma-on-declaration-site" />
-        <error line="1114" column="53" source="standard:function-signature" />
-        <error line="1291" column="9" source="standard:function-signature" />
-        <error line="1291" column="27" source="standard:parameter-list-wrapping" />
-        <error line="1291" column="39" source="standard:parameter-list-wrapping" />
-        <error line="1291" column="57" source="standard:parameter-list-wrapping" />
-        <error line="1291" column="71" source="standard:trailing-comma-on-declaration-site" />
-        <error line="1291" column="72" source="standard:function-signature" />
-        <error line="1292" column="18" source="standard:function-signature" />
-        <error line="1298" column="64" source="standard:function-signature" />
-        <error line="1303" column="38" source="standard:parameter-list-wrapping" />
-        <error line="1303" column="38" source="standard:function-signature" />
-        <error line="1303" column="68" source="standard:trailing-comma-on-declaration-site" />
-        <error line="1315" column="9" source="standard:function-signature" />
-        <error line="1315" column="35" source="standard:parameter-list-wrapping" />
-        <error line="1315" column="53" source="standard:trailing-comma-on-declaration-site" />
-        <error line="1315" column="54" source="standard:function-signature" />
-        <error line="1331" column="9" source="standard:function-signature" />
-        <error line="1331" column="21" source="standard:parameter-list-wrapping" />
-        <error line="1331" column="41" source="standard:parameter-list-wrapping" />
-        <error line="1331" column="61" source="standard:trailing-comma-on-declaration-site" />
-        <error line="1331" column="62" source="standard:function-signature" />
-        <error line="1353" column="65" source="standard:function-signature" />
-        <error line="1375" column="57" source="standard:trailing-comma-on-call-site" />
-        <error line="1380" column="9" source="standard:function-signature" />
-        <error line="1380" column="53" source="standard:trailing-comma-on-declaration-site" />
-        <error line="1380" column="54" source="standard:function-signature" />
-        <error line="1390" column="52" source="standard:function-signature" />
-        <error line="1557" column="49" source="standard:function-signature" />
-        <error line="1558" column="56" source="standard:multiline-if-else" />
-        <error line="1559" column="14" source="standard:multiline-if-else" />
-        <error line="1817" column="70" source="standard:function-signature" />
-        <error line="1831" column="15" source="standard:multiline-if-else" />
-        <error line="1831" column="23" source="standard:multiline-if-else" />
-        <error line="1840" column="52" source="standard:trailing-comma-on-declaration-site" />
-        <error line="1841" column="16" source="standard:function-signature" />
-        <error line="1866" column="48" source="standard:function-signature" />
-        <error line="1869" column="67" source="standard:function-signature" />
-        <error line="1885" column="56" source="standard:function-signature" />
-        <error line="1913" column="9" source="standard:function-signature" />
-        <error line="1913" column="38" source="standard:parameter-list-wrapping" />
-        <error line="1913" column="55" source="standard:trailing-comma-on-declaration-site" />
-        <error line="1913" column="56" source="standard:function-signature" />
-        <error line="1915" column="10" source="standard:wrapping" />
-        <error line="1917" column="9" source="standard:wrapping" />
-        <error line="1924" column="53" source="standard:function-signature" />
-        <error line="1992" column="50" source="standard:function-signature" />
-        <error line="2044" column="56" source="standard:function-signature" />
-        <error line="2053" column="9" source="standard:function-signature" />
-        <error line="2053" column="35" source="standard:parameter-list-wrapping" />
-        <error line="2053" column="53" source="standard:trailing-comma-on-declaration-site" />
-        <error line="2053" column="54" source="standard:function-signature" />
+        <error line="961" column="38" source="standard:trailing-comma-on-declaration-site" />
+        <error line="982" column="27" source="standard:multiline-if-else" />
+        <error line="982" column="34" source="standard:multiline-if-else" />
+        <error line="987" column="76" source="standard:trailing-comma-on-call-site" />
+        <error line="989" column="26" source="standard:trailing-comma-on-call-site" />
+        <error line="1088" column="35" source="standard:trailing-comma-on-declaration-site" />
+        <error line="1115" column="53" source="standard:function-signature" />
+        <error line="1289" column="9" source="standard:function-signature" />
+        <error line="1289" column="27" source="standard:parameter-list-wrapping" />
+        <error line="1289" column="39" source="standard:parameter-list-wrapping" />
+        <error line="1289" column="57" source="standard:parameter-list-wrapping" />
+        <error line="1289" column="71" source="standard:trailing-comma-on-declaration-site" />
+        <error line="1289" column="72" source="standard:function-signature" />
+        <error line="1290" column="18" source="standard:function-signature" />
+        <error line="1296" column="64" source="standard:function-signature" />
+        <error line="1301" column="38" source="standard:parameter-list-wrapping" />
+        <error line="1301" column="38" source="standard:function-signature" />
+        <error line="1301" column="68" source="standard:trailing-comma-on-declaration-site" />
+        <error line="1313" column="9" source="standard:function-signature" />
+        <error line="1313" column="35" source="standard:parameter-list-wrapping" />
+        <error line="1313" column="53" source="standard:trailing-comma-on-declaration-site" />
+        <error line="1313" column="54" source="standard:function-signature" />
+        <error line="1329" column="9" source="standard:function-signature" />
+        <error line="1329" column="21" source="standard:parameter-list-wrapping" />
+        <error line="1329" column="41" source="standard:parameter-list-wrapping" />
+        <error line="1329" column="61" source="standard:trailing-comma-on-declaration-site" />
+        <error line="1329" column="62" source="standard:function-signature" />
+        <error line="1351" column="65" source="standard:function-signature" />
+        <error line="1373" column="57" source="standard:trailing-comma-on-call-site" />
+        <error line="1378" column="9" source="standard:function-signature" />
+        <error line="1378" column="53" source="standard:trailing-comma-on-declaration-site" />
+        <error line="1378" column="54" source="standard:function-signature" />
+        <error line="1388" column="52" source="standard:function-signature" />
+        <error line="1555" column="49" source="standard:function-signature" />
+        <error line="1556" column="56" source="standard:multiline-if-else" />
+        <error line="1557" column="14" source="standard:multiline-if-else" />
+        <error line="1815" column="70" source="standard:function-signature" />
+        <error line="1829" column="15" source="standard:multiline-if-else" />
+        <error line="1829" column="23" source="standard:multiline-if-else" />
+        <error line="1838" column="52" source="standard:trailing-comma-on-declaration-site" />
+        <error line="1839" column="16" source="standard:function-signature" />
+        <error line="1864" column="48" source="standard:function-signature" />
+        <error line="1867" column="67" source="standard:function-signature" />
+        <error line="1883" column="56" source="standard:function-signature" />
+        <error line="1911" column="9" source="standard:function-signature" />
+        <error line="1911" column="38" source="standard:parameter-list-wrapping" />
+        <error line="1911" column="55" source="standard:trailing-comma-on-declaration-site" />
+        <error line="1911" column="56" source="standard:function-signature" />
+        <error line="1913" column="10" source="standard:wrapping" />
+        <error line="1915" column="9" source="standard:wrapping" />
+        <error line="1922" column="53" source="standard:function-signature" />
+        <error line="1990" column="50" source="standard:function-signature" />
+        <error line="2042" column="56" source="standard:function-signature" />
+        <error line="2051" column="9" source="standard:function-signature" />
+        <error line="2051" column="35" source="standard:parameter-list-wrapping" />
+        <error line="2051" column="53" source="standard:trailing-comma-on-declaration-site" />
+        <error line="2051" column="54" source="standard:function-signature" />
         <error line="2166" column="34" source="standard:parameter-list-wrapping" />
         <error line="2166" column="34" source="standard:function-signature" />
         <error line="2166" column="53" source="standard:trailing-comma-on-declaration-site" />
@@ -171,63 +171,63 @@
         <error line="2406" column="29" source="standard:parameter-list-wrapping" />
         <error line="2406" column="29" source="standard:function-signature" />
         <error line="2406" column="47" source="standard:trailing-comma-on-declaration-site" />
+        <error line="2453" column="9" source="standard:function-signature" />
         <error line="2454" column="9" source="standard:function-signature" />
         <error line="2455" column="9" source="standard:function-signature" />
-        <error line="2456" column="9" source="standard:function-signature" />
-        <error line="2456" column="24" source="standard:trailing-comma-on-declaration-site" />
-        <error line="2456" column="25" source="standard:function-signature" />
-        <error line="2460" column="14" source="standard:wrapping" />
-        <error line="2460" column="36" source="standard:condition-wrapping" />
-        <error line="2462" column="13" source="standard:wrapping" />
-        <error line="2921" column="31" source="standard:argument-list-wrapping" />
-        <error line="2921" column="44" source="standard:argument-list-wrapping" />
-        <error line="2921" column="57" source="standard:argument-list-wrapping" />
-        <error line="2922" column="30" source="standard:argument-list-wrapping" />
-        <error line="2922" column="40" source="standard:trailing-comma-on-call-site" />
-        <error line="2924" column="11" source="standard:multiline-if-else" />
-        <error line="2927" column="11" source="standard:multiline-if-else" />
-        <error line="2940" column="47" source="standard:function-signature" />
-        <error line="2972" column="70" source="standard:function-signature" />
-        <error line="2982" column="32" source="standard:parameter-list-wrapping" />
-        <error line="2982" column="32" source="standard:function-signature" />
-        <error line="2983" column="26" source="standard:parameter-list-wrapping" />
-        <error line="2983" column="26" source="standard:function-signature" />
-        <error line="2983" column="48" source="standard:trailing-comma-on-declaration-site" />
-        <error line="2992" column="75" source="standard:function-signature" />
-        <error line="3007" column="21" source="standard:argument-list-wrapping" />
-        <error line="3007" column="36" source="standard:argument-list-wrapping" />
-        <error line="3007" column="50" source="standard:argument-list-wrapping" />
-        <error line="3008" column="23" source="standard:argument-list-wrapping" />
-        <error line="3008" column="39" source="standard:argument-list-wrapping" />
-        <error line="3008" column="53" source="standard:argument-list-wrapping" />
-        <error line="3008" column="66" source="standard:trailing-comma-on-call-site" />
-        <error line="3016" column="56" source="standard:function-signature" />
-        <error line="3018" column="32" source="standard:condition-wrapping" />
-        <error line="3019" column="45" source="standard:condition-wrapping" />
-        <error line="3041" column="44" source="standard:multiline-if-else" />
-        <error line="3067" column="35" source="standard:trailing-comma-on-declaration-site" />
-        <error line="3081" column="9" source="standard:function-signature" />
-        <error line="3081" column="30" source="standard:parameter-list-wrapping" />
-        <error line="3081" column="55" source="standard:trailing-comma-on-declaration-site" />
-        <error line="3081" column="56" source="standard:function-signature" />
-        <error line="3082" column="18" source="standard:function-signature" />
-        <error line="3092" column="73" source="standard:function-signature" />
-        <error line="3106" column="27" source="standard:multiline-if-else" />
-        <error line="3107" column="14" source="standard:multiline-if-else" />
-        <error line="3115" column="60" source="standard:function-signature" />
-        <error line="3289" column="9" source="standard:function-signature" />
-        <error line="3289" column="34" source="standard:parameter-list-wrapping" />
-        <error line="3289" column="52" source="standard:parameter-list-wrapping" />
-        <error line="3289" column="64" source="standard:trailing-comma-on-declaration-site" />
-        <error line="3289" column="65" source="standard:function-signature" />
-        <error line="3314" column="53" source="standard:function-signature" />
-        <error line="3323" column="44" source="standard:multiline-if-else" />
-        <error line="3380" column="30" source="standard:parameter-list-wrapping" />
-        <error line="3380" column="30" source="standard:function-signature" />
-        <error line="3380" column="52" source="standard:parameter-list-wrapping" />
-        <error line="3380" column="52" source="standard:function-signature" />
-        <error line="3380" column="67" source="standard:trailing-comma-on-declaration-site" />
-        <error line="3407" column="48" source="standard:function-signature" />
+        <error line="2455" column="24" source="standard:trailing-comma-on-declaration-site" />
+        <error line="2455" column="25" source="standard:function-signature" />
+        <error line="2459" column="14" source="standard:wrapping" />
+        <error line="2459" column="36" source="standard:condition-wrapping" />
+        <error line="2461" column="13" source="standard:wrapping" />
+        <error line="2920" column="31" source="standard:argument-list-wrapping" />
+        <error line="2920" column="44" source="standard:argument-list-wrapping" />
+        <error line="2920" column="57" source="standard:argument-list-wrapping" />
+        <error line="2921" column="30" source="standard:argument-list-wrapping" />
+        <error line="2921" column="40" source="standard:trailing-comma-on-call-site" />
+        <error line="2923" column="11" source="standard:multiline-if-else" />
+        <error line="2926" column="11" source="standard:multiline-if-else" />
+        <error line="2939" column="47" source="standard:function-signature" />
+        <error line="2971" column="70" source="standard:function-signature" />
+        <error line="2981" column="32" source="standard:parameter-list-wrapping" />
+        <error line="2981" column="32" source="standard:function-signature" />
+        <error line="2982" column="26" source="standard:parameter-list-wrapping" />
+        <error line="2982" column="26" source="standard:function-signature" />
+        <error line="2982" column="48" source="standard:trailing-comma-on-declaration-site" />
+        <error line="2991" column="75" source="standard:function-signature" />
+        <error line="3006" column="21" source="standard:argument-list-wrapping" />
+        <error line="3006" column="36" source="standard:argument-list-wrapping" />
+        <error line="3006" column="50" source="standard:argument-list-wrapping" />
+        <error line="3007" column="23" source="standard:argument-list-wrapping" />
+        <error line="3007" column="39" source="standard:argument-list-wrapping" />
+        <error line="3007" column="53" source="standard:argument-list-wrapping" />
+        <error line="3007" column="66" source="standard:trailing-comma-on-call-site" />
+        <error line="3015" column="56" source="standard:function-signature" />
+        <error line="3017" column="32" source="standard:condition-wrapping" />
+        <error line="3018" column="45" source="standard:condition-wrapping" />
+        <error line="3040" column="44" source="standard:multiline-if-else" />
+        <error line="3066" column="35" source="standard:trailing-comma-on-declaration-site" />
+        <error line="3080" column="9" source="standard:function-signature" />
+        <error line="3080" column="30" source="standard:parameter-list-wrapping" />
+        <error line="3080" column="55" source="standard:trailing-comma-on-declaration-site" />
+        <error line="3080" column="56" source="standard:function-signature" />
+        <error line="3081" column="18" source="standard:function-signature" />
+        <error line="3091" column="73" source="standard:function-signature" />
+        <error line="3105" column="27" source="standard:multiline-if-else" />
+        <error line="3106" column="14" source="standard:multiline-if-else" />
+        <error line="3114" column="60" source="standard:function-signature" />
+        <error line="3288" column="9" source="standard:function-signature" />
+        <error line="3288" column="34" source="standard:parameter-list-wrapping" />
+        <error line="3288" column="52" source="standard:parameter-list-wrapping" />
+        <error line="3288" column="64" source="standard:trailing-comma-on-declaration-site" />
+        <error line="3288" column="65" source="standard:function-signature" />
+        <error line="3313" column="53" source="standard:function-signature" />
+        <error line="3322" column="44" source="standard:multiline-if-else" />
+        <error line="3379" column="30" source="standard:parameter-list-wrapping" />
+        <error line="3379" column="30" source="standard:function-signature" />
+        <error line="3379" column="52" source="standard:parameter-list-wrapping" />
+        <error line="3379" column="52" source="standard:function-signature" />
+        <error line="3379" column="67" source="standard:trailing-comma-on-declaration-site" />
+        <error line="3406" column="48" source="standard:function-signature" />
     </file>
     <file name="src/main/java/id/tasirin/streaming/MainActivity.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -710,45 +710,45 @@
         <error line="610" column="35" source="standard:argument-list-wrapping" />
         <error line="610" column="47" source="standard:trailing-comma-on-call-site" />
         <error line="660" column="9" source="standard:spacing-between-declarations-with-comments" />
-        <error line="936" column="22" source="standard:argument-list-wrapping" />
-        <error line="936" column="32" source="standard:argument-list-wrapping" />
-        <error line="937" column="29" source="standard:argument-list-wrapping" />
-        <error line="952" column="9" source="standard:function-signature" />
+        <error line="937" column="22" source="standard:argument-list-wrapping" />
+        <error line="937" column="32" source="standard:argument-list-wrapping" />
+        <error line="938" column="29" source="standard:argument-list-wrapping" />
         <error line="953" column="9" source="standard:function-signature" />
-        <error line="953" column="33" source="standard:function-signature" />
-        <error line="996" column="9" source="standard:function-signature" />
+        <error line="954" column="9" source="standard:function-signature" />
+        <error line="954" column="33" source="standard:function-signature" />
         <error line="997" column="9" source="standard:function-signature" />
-        <error line="997" column="28" source="standard:function-signature" />
-        <error line="1006" column="9" source="standard:function-signature" />
+        <error line="998" column="9" source="standard:function-signature" />
+        <error line="998" column="28" source="standard:function-signature" />
         <error line="1007" column="9" source="standard:function-signature" />
-        <error line="1007" column="21" source="standard:function-signature" />
-        <error line="1067" column="9" source="standard:class-signature" />
+        <error line="1008" column="9" source="standard:function-signature" />
+        <error line="1008" column="21" source="standard:function-signature" />
         <error line="1068" column="9" source="standard:class-signature" />
         <error line="1069" column="9" source="standard:class-signature" />
-        <error line="1069" column="28" source="standard:trailing-comma-on-declaration-site" />
-        <error line="1069" column="29" source="standard:class-signature" />
-        <error line="1095" column="9" source="standard:function-signature" />
+        <error line="1070" column="9" source="standard:class-signature" />
+        <error line="1070" column="28" source="standard:trailing-comma-on-declaration-site" />
+        <error line="1070" column="29" source="standard:class-signature" />
         <error line="1096" column="9" source="standard:function-signature" />
-        <error line="1096" column="35" source="standard:trailing-comma-on-declaration-site" />
-        <error line="1096" column="36" source="standard:function-signature" />
-        <error line="1110" column="9" source="standard:function-signature" />
+        <error line="1097" column="9" source="standard:function-signature" />
+        <error line="1097" column="35" source="standard:trailing-comma-on-declaration-site" />
+        <error line="1097" column="36" source="standard:function-signature" />
         <error line="1111" column="9" source="standard:function-signature" />
         <error line="1112" column="9" source="standard:function-signature" />
-        <error line="1112" column="35" source="standard:trailing-comma-on-declaration-site" />
-        <error line="1112" column="36" source="standard:function-signature" />
-        <error line="1116" column="26" source="standard:trailing-comma-on-call-site" />
-        <error line="1131" column="24" source="standard:trailing-comma-on-declaration-site" />
-        <error line="1158" column="9" source="standard:function-signature" />
+        <error line="1113" column="9" source="standard:function-signature" />
+        <error line="1113" column="35" source="standard:trailing-comma-on-declaration-site" />
+        <error line="1113" column="36" source="standard:function-signature" />
+        <error line="1117" column="26" source="standard:trailing-comma-on-call-site" />
+        <error line="1132" column="24" source="standard:trailing-comma-on-declaration-site" />
         <error line="1159" column="9" source="standard:function-signature" />
-        <error line="1159" column="23" source="standard:trailing-comma-on-declaration-site" />
-        <error line="1159" column="24" source="standard:function-signature" />
-        <error line="1168" column="30" source="standard:trailing-comma-on-call-site" />
-        <error line="1177" column="31" source="standard:argument-list-wrapping" />
-        <error line="1177" column="38" source="standard:argument-list-wrapping" />
-        <error line="1177" column="48" source="standard:argument-list-wrapping" />
-        <error line="1177" column="61" source="standard:argument-list-wrapping" />
-        <error line="1177" column="65" source="standard:trailing-comma-on-call-site" />
-        <error line="1186" column="25" source="standard:trailing-comma-on-call-site" />
+        <error line="1160" column="9" source="standard:function-signature" />
+        <error line="1160" column="23" source="standard:trailing-comma-on-declaration-site" />
+        <error line="1160" column="24" source="standard:function-signature" />
+        <error line="1169" column="30" source="standard:trailing-comma-on-call-site" />
+        <error line="1178" column="31" source="standard:argument-list-wrapping" />
+        <error line="1178" column="38" source="standard:argument-list-wrapping" />
+        <error line="1178" column="48" source="standard:argument-list-wrapping" />
+        <error line="1178" column="61" source="standard:argument-list-wrapping" />
+        <error line="1178" column="65" source="standard:trailing-comma-on-call-site" />
+        <error line="1187" column="25" source="standard:trailing-comma-on-call-site" />
     </file>
     <file name="src/test/java/id/tasirin/streaming/LogicTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />

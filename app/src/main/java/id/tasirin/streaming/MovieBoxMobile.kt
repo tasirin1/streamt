@@ -676,8 +676,8 @@ class MovieBoxMobile(
         resp.header("x-user")?.let { xUser ->
             try {
                 val token = JSONObject(xUser).optString("token")
-                if (token.isNotEmpty()
-                    && generation == tokenGeneration
+                if (token.isNotEmpty() &&
+                    generation == tokenGeneration
                 ) {
                     h5Bearer = token
                 }
@@ -783,8 +783,9 @@ class MovieBoxMobile(
         val blocked = lower.contains("placeholder") ||
             lower.contains("anti_piracy") ||
             lower.contains(S.CDN_BLOCK)
-        if (sink.out.size < MAX_SOURCES_PER_DUB
-            && Logic.isHttpUrl(raw.url) && !blocked
+        if (sink.out.size < MAX_SOURCES_PER_DUB &&
+            Logic.isHttpUrl(raw.url) &&
+            !blocked
         ) {
             val ext = lower.substringBefore("?").substringAfterLast(".", "")
             sink.out.add(

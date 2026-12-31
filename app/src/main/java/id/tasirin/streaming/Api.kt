@@ -447,6 +447,7 @@ class Api {
         private set
     @Volatile var lastPongAtMs: Long = 0
         private set
+
     @Volatile private var ws: WebSocket? = null
     private val wsLock = Any()
 
@@ -533,7 +534,7 @@ class Api {
         if (adultMode) reqBuilder.header(S.H_ADULT, "1")
         val req = reqBuilder.build()
         var joinedOnce = false
-        val listener = object : WebSocketListener() {
+        val roomListener = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (generation != joinGeneration) return
                 webSocket.send(
@@ -646,7 +647,7 @@ class Api {
                 }
             }
         }
-        val socket = http.newWebSocket(req, listener)
+        val socket = http.newWebSocket(req, roomListener)
         // Keluar/ganti room selagi socket dibuat: socket lama
         // ditutup, tidak tertinggal terbuka dan tidak dipakai
         // sendChat/sendSync sesudah leaveRoom.

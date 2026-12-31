@@ -894,13 +894,14 @@ object Logic {
         // jadi Indonesia, buruan caption Indonesia berhenti
         // dan pilihan otomatis memutar Melayu.
         val malayWords = listOf("melayu", "malaysia", "malay")
-        val malay = malayWords.any { l.contains(it) }
-            && !l.contains("indonesia")
+        val malay = malayWords.any { l.contains(it) } &&
+            !l.contains("indonesia")
         // "Bahasa" saja bukan penanda Indonesia: "Bahasa
         // Arab"/"Bahasa Inggris" dulu terangkat Indonesia
         // dan buruan caption Indonesia berhenti.
-        val indo = l.contains("indo") || l == "bahasa"
-            || code.containsMatchIn(l)
+        val indo = l.contains("indo") ||
+            l == "bahasa" ||
+            code.containsMatchIn(l)
         return indo && !malay
     }
 
@@ -1169,10 +1170,9 @@ object Logic {
         return if (eligible) url else ""
     }
 
-    private fun isPublicHost(host: String): Boolean =
-        !isNamedPrivateHost(host)
-            && isFqdnHost(host)
-            && isPublicNumericHost(host)
+    private fun isPublicHost(host: String): Boolean = !isNamedPrivateHost(host) &&
+        isFqdnHost(host) &&
+        isPublicNumericHost(host)
 
     private fun isNamedPrivateHost(host: String): Boolean =
         listOf("localhost", "local", "internal", "home", "lan")
@@ -1181,9 +1181,8 @@ object Logic {
     // Host wajib FQDN label wajar: bentuk angka tunggal/
     // heksa (2130706433, 0x7f000001) yang ditafsir
     // resolver sebagai 127.0.0.1 tidak lolos.
-    private fun isFqdnHost(host: String): Boolean =
-        host.contains(".")
-            && host.split(".").all { isHostLabel(it) }
+    private fun isFqdnHost(host: String): Boolean = host.contains(".") &&
+        host.split(".").all { isHostLabel(it) }
 
     private fun isHostLabel(label: String): Boolean = listOf(
         label.isNotEmpty(),
@@ -1204,37 +1203,36 @@ object Logic {
             parts.all { it == "0" || !it.startsWith("0") },
             octets.all { it != null && it in 0..IPV4_OCTET_MAX }
         ).all { it }
-        return shapeOk && !isPrivateIp(
+        return shapeOk &&
+            !isPrivateIp(
             octets.getOrNull(0) ?: -1,
             octets.getOrNull(1) ?: -1,
             octets.getOrNull(2) ?: -1
         )
     }
 
-    private fun isPrivateIp(a: Int, b: Int, c: Int): Boolean =
-        when (a) {
-            0, IP_A_PRIVATE_10, IP_A_LOOPBACK -> true
-            in IP_A_MULTICAST..IPV4_OCTET_MAX -> true
-            IP_A_LINK_LOCAL -> b == IP_B_LINK_LOCAL
-            IP_A_PRIVATE_172 ->
-                b in IP_B_PRIVATE_172_MIN..IP_B_PRIVATE_172_MAX
-            IP_A_PRIVATE_192 -> isPrivate192(b, c)
-            IP_A_BENCHMARK -> isBenchmark198(b, c)
-            IP_A_CGNAT -> b in IP_B_CGNAT_MIN..IP_B_CGNAT_MAX
-            IP_A_DOC_203 -> b == IP_B_DOC_192 && c == IP_C_DOC_203
-            else -> false
-        }
+    private fun isPrivateIp(a: Int, b: Int, c: Int): Boolean = when (a) {
+        0, IP_A_PRIVATE_10, IP_A_LOOPBACK -> true
+        in IP_A_MULTICAST..IPV4_OCTET_MAX -> true
+        IP_A_LINK_LOCAL -> b == IP_B_LINK_LOCAL
+        IP_A_PRIVATE_172 ->
+            b in IP_B_PRIVATE_172_MIN..IP_B_PRIVATE_172_MAX
+        IP_A_PRIVATE_192 -> isPrivate192(b, c)
+        IP_A_BENCHMARK -> isBenchmark198(b, c)
+        IP_A_CGNAT -> b in IP_B_CGNAT_MIN..IP_B_CGNAT_MAX
+        IP_A_DOC_203 -> b == IP_B_DOC_192 && c == IP_C_DOC_203
+        else -> false
+    }
 
-    private fun isPrivate192(b: Int, c: Int): Boolean =
-        when (b) {
-            IP_B_PRIVATE_192, IP_B_DOC_192 -> true
-            IP_B_192_88 -> c == IP_C_192_88
-            else -> false
-        }
+    private fun isPrivate192(b: Int, c: Int): Boolean = when (b) {
+        IP_B_PRIVATE_192, IP_B_DOC_192 -> true
+        IP_B_192_88 -> c == IP_C_192_88
+        else -> false
+    }
 
     private fun isBenchmark198(b: Int, c: Int): Boolean =
-        b in IP_B_BENCHMARK_MIN..IP_B_BENCHMARK_MAX
-            || (b == IP_B_DOC_198 && c == IP_C_DOC_198)
+        b in IP_B_BENCHMARK_MIN..IP_B_BENCHMARK_MAX ||
+            (b == IP_B_DOC_198 && c == IP_C_DOC_198)
 
     /**
      * Langsung hanya bila daftar ini tidak punya varian
@@ -2079,13 +2077,14 @@ object Logic {
     ): Boolean {
         val yearClicked = clicked.year.trim().take(4)
         val yearCached = cached.year.trim().take(4)
-        val yearOk = yearClicked.isEmpty() || yearCached.isEmpty()
-            || yearClicked == yearCached
+        val yearOk = yearClicked.isEmpty() ||
+            yearCached.isEmpty() ||
+            yearClicked == yearCached
         val key = variantTitleKey(clicked.title)
-        return yearOk
-            && !(isAdultItem(cached) && !adultMode)
-            && key.length >= 2
-            && key == variantTitleKey(cached.title)
+        return yearOk &&
+            !(isAdultItem(cached) && !adultMode) &&
+            key.length >= 2 &&
+            key == variantTitleKey(cached.title)
     }
 
     /**
@@ -2094,8 +2093,9 @@ object Logic {
      * tidak bocor ke penonton mode biasa/banner katalog.
      */
     fun remoteAdult(metaAdult: Boolean, provider: String, title: String): Boolean =
-        metaAdult || isAdultProvider(provider)
-            || isAdultSubject(title, "")
+        metaAdult ||
+            isAdultProvider(provider) ||
+            isAdultSubject(title, "")
 
     fun episodeLabel(episode: Episode): String =
         if (episode.se > 0) "S${episode.se} E${episode.ep}" else "Film"
@@ -2424,23 +2424,22 @@ object Logic {
      * 60: dub urutan bawah hilang). Original Audio selalu
      * dipertahankan walau dub sangat banyak.
      */
-    fun selectDubs(dubs: List<Dub>, max: Int = MAX_SOURCES_SHOWN): List<Dub> =
-        if (max <= 0) {
-            emptyList()
+    fun selectDubs(dubs: List<Dub>, max: Int = MAX_SOURCES_SHOWN): List<Dub> = if (max <= 0) {
+        emptyList()
+    } else {
+        val sorted = dubs.sortedBy { dubRank(it.label) }
+            .distinctBy { it.id }
+        if (sorted.size <= max) {
+            sorted
         } else {
-            val sorted = dubs.sortedBy { dubRank(it.label) }
-                .distinctBy { it.id }
-            if (sorted.size <= max) {
-                sorted
-            } else {
-                val kept = sorted.take(max - 1).toMutableList()
-                val original = sorted.firstOrNull {
-                    dubRank(it.label) == 2 && it !in kept
-                }
-                kept.add(original ?: sorted[max - 1])
-                kept
+            val kept = sorted.take(max - 1).toMutableList()
+            val original = sorted.firstOrNull {
+                dubRank(it.label) == 2 && it !in kept
             }
+            kept.add(original ?: sorted[max - 1])
+            kept
         }
+    }
 
     /**
      * Detail server episode/dub kosong (Attack on Titan
