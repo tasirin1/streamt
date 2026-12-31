@@ -486,6 +486,33 @@ object Logic {
     const val POSTER_TOKEN_MIN_LENGTH = 16
     const val POSTER_TOKEN_MAX_LENGTH = 512
     const val HTTPS_PORT = "443"
+    const val HOST_LABEL_MAX = 63
+    const val IPV4_PARTS = 4
+    const val IPV4_OCTET_MAX = 255
+    const val IP_A_PRIVATE_10 = 10
+    const val IP_A_LOOPBACK = 127
+    const val IP_A_MULTICAST = 224
+    const val IP_A_LINK_LOCAL = 169
+    const val IP_B_LINK_LOCAL = 254
+    const val IP_A_PRIVATE_172 = 172
+    const val IP_B_PRIVATE_172_MIN = 16
+    const val IP_B_PRIVATE_172_MAX = 31
+    const val IP_A_PRIVATE_192 = 192
+    const val IP_B_PRIVATE_192 = 168
+    const val IP_B_192_88 = 88
+    const val IP_C_192_88 = 99
+    const val IP_A_BENCHMARK = 198
+    const val IP_B_BENCHMARK_MIN = 18
+    const val IP_B_BENCHMARK_MAX = 19
+    const val IP_A_CGNAT = 100
+    const val IP_B_CGNAT_MIN = 64
+    const val IP_B_CGNAT_MAX = 127
+    const val IP_B_DOC_192 = 0
+    const val IP_C_DOC_192 = 2
+    const val IP_B_DOC_198 = 51
+    const val IP_C_DOC_198 = 100
+    const val IP_A_DOC_203 = 203
+    const val IP_C_DOC_203 = 113
 
     /** Provider yang dikenal aplikasi; di luar ini ditolak. */
     val KNOWN_PROVIDERS = setOf(
@@ -544,36 +571,53 @@ object Logic {
      */
     fun isAllowedServerMediaUrl(url: String): Boolean {
         val u = url.trim()
-        val authority = u.substringAfter("://", "")
-            .substringBefore("/").substringBefore("?")
-            .substringBefore("#")
-        val host = authority.substringBefore(":").lowercase()
-            .trimEnd('.')
-        val port = authority.substringAfter(":", "")
-        val serverHost = SERVER_BASE.substringAfter("://")
-            .substringBefore("/").lowercase()
-        val relativeOk = u.startsWith(S.E_API) &&
-            !u.contains("..") &&
-            u.all {
+        if (u.isEmpty() || u.any { it.isWhitespace() || it == '\\' }) {
+            return false
+        }
+        // Path absolut wajib path API yang sama dengan relatif:
+        // dulu host server sendiri boleh path apa pun, jadi
+        // URL sumber/subtitle/sync bisa menunjuk endpoint
+        // server lain dan diputar berheader token room.
+        val path = if (u.startsWith(S.E_API)) {
+            u
+        } else if (u.lowercase().startsWith("https://")) {
+            val authority = u.substringAfter("://")
+                .substringBefore("/").substringBefore("?")
+                .substringBefore("#")
+            val host = authority.substringBefore(":").lowercase()
+                .trimEnd('.')
+            val port = authority.substringAfter(":", "")
+            val serverHost = SERVER_BASE.substringAfter("://")
+                .substringBefore("/").lowercase()
+            val slash = u.indexOf('/', "https://".length)
+            if (authority.contains("@") || host != serverHost ||
+                (port.isNotEmpty() && port != HTTPS_PORT) || slash < 0
+            ) {
+                return false
+            }
+            u.substring(slash)
+        } else {
+            return false
+        }
+        val lowerPath = path.lowercase()
+        return path.startsWith(S.E_API) &&
+            !lowerPath.contains("..") &&
+            !lowerPath.contains("%2e") &&
+            !lowerPath.contains("%2f") &&
+            !lowerPath.contains("%5c") &&
+            path.all {
                 it.isLetterOrDigit() || it in "/_~.%+=&?;-"
             }
-        val absoluteOk = u.lowercase().startsWith("https://") &&
-            !authority.contains("@") &&
-            host == serverHost &&
-            (port.isEmpty() || port == HTTPS_PORT)
-        return u.isNotEmpty() &&
-            u.none { it.isWhitespace() || it == '\\' } &&
-            (relativeOk || absoluteOk)
     }
 
     /** URL absolut server sendiri dinormalisasi jadi path relatif. */
     fun serverMediaPath(url: String): String {
         val u = url.trim()
-        return if (u.startsWith("$SERVER_BASE/")) {
-            u.removePrefix(SERVER_BASE)
-        } else {
-            u
+        if (!isAllowedServerMediaUrl(u) || u.startsWith(S.E_API)) {
+            return u
         }
+        val slash = u.indexOf('/', "https://".length)
+        return if (slash >= 0) u.substring(slash) else u
     }
 
     /** Jeda minimum antar-kirim chat klien (anti spam/flood). */
@@ -844,7 +888,10 @@ object Logic {
         val malayWords = listOf("melayu", "malaysia", "malay")
         val malay = malayWords.any { l.contains(it) } &&
             !l.contains("indonesia")
-        val indo = l.contains("indo") || l.contains("bahasa") ||
+        // "Bahasa" saja bukan penanda Indonesia: "Bahasa
+        // Arab"/"Bahasa Inggris" dulu terangkat Indonesia
+        // dan buruan caption Indonesia berhenti.
+        val indo = l.contains("indo") || l == "bahasa" ||
             code.containsMatchIn(l)
         return indo && !malay
     }
@@ -1088,8 +1135,19 @@ object Logic {
      */
     fun directMp4Candidate(source: PlaySource): String {
         val url = source.url.trim()
-        val host = url.substringAfter("://").substringBefore("/")
-            .substringBefore(":").lowercase().trimEnd('.')
+        val authority = url.substringAfter("://", "")
+            .substringBefore("/").substringBefore("?")
+            .substringBefore("#")
+        // Userinfo/port asing: "https://x@127.0.0.1/a.mp4"
+        // dulu lolos karena host terbaca "x@127.0.0.1" dan
+        // player menembak localhost perangkat sendiri.
+        val port = authority.substringAfter(":", "")
+        val authorityOk = !authority.contains("@") &&
+            !authority.contains("%") &&
+            !authority.startsWith("[") &&
+            (port.isEmpty() || port == HTTPS_PORT)
+        val host = authority.substringBefore(":").lowercase()
+            .trimEnd('.')
         val providerOk = source.provider in
             setOf("moviebox", "moviebox-web")
         val formatOk = source.ext.lowercase() == "mp4"
@@ -1098,34 +1156,62 @@ object Logic {
             source.signCookie.isEmpty() &&
             formatOk &&
             url.lowercase().startsWith("https://") &&
+            authorityOk &&
             isPublicHost(host)
         return if (eligible) url else ""
     }
 
     private fun isPublicHost(host: String): Boolean {
-        val privatePrefixes = listOf(
-            "0.",
-            "127.",
-            "10.",
-            "192.168.",
-            "169.254."
-        )
-        val privatePatterns = listOf(
-            Regex("^172\\.(1[6-9]|2\\d|3[01])\\."),
-            Regex("^100\\.(6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.")
-        )
         val namedPrivate = host == "localhost" ||
             host.endsWith(".local") ||
-            host.endsWith(".internal")
-        val prefixPrivate = privatePrefixes.any { host.startsWith(it) }
-        val patternPrivate = privatePatterns.any {
-            it.containsMatchIn(host)
-        }
-        return host.isNotEmpty() &&
-            !namedPrivate &&
-            !host.contains(":") &&
-            !prefixPrivate &&
-            !patternPrivate
+            host.endsWith(".internal") ||
+            host.endsWith(".home") ||
+            host.endsWith(".lan")
+        // Host wajib FQDN label wajar: bentuk angka tunggal/
+        // heksa (2130706433, 0x7f000001) yang ditafsir
+        // resolver sebagai 127.0.0.1 tidak lolos.
+        val fqdnOk = host.contains(".") &&
+            host.split(".").all { label ->
+                label.isNotEmpty() && label.length <= HOST_LABEL_MAX &&
+                    label.all { it.isLetterOrDigit() || it == '-' } &&
+                    !label.startsWith("-") && !label.endsWith("-")
+            }
+        val numeric = host.all { it.isDigit() || it == '.' }
+        // IP literal wajib dotted-decimal persis: oktal
+        // (0177.0.0.1) dan bentuk pendek ditolak.
+        val parts = host.split(".")
+        val octets = parts.map { it.toIntOrNull() }
+        val shapeOk = !numeric || (
+            parts.size == IPV4_PARTS &&
+                parts.all { it == "0" || !it.startsWith("0") } &&
+                octets.all { it != null && it in 0..IPV4_OCTET_MAX }
+            )
+        val a = octets.getOrNull(0) ?: -1
+        val b = octets.getOrNull(1) ?: -1
+        val c = octets.getOrNull(2) ?: -1
+        val privateIp = numeric && shapeOk && listOf(
+            a == 0,
+            a == IP_A_PRIVATE_10,
+            a == IP_A_LOOPBACK,
+            a >= IP_A_MULTICAST,
+            a == IP_A_LINK_LOCAL && b == IP_B_LINK_LOCAL,
+            a == IP_A_PRIVATE_172 &&
+                b in IP_B_PRIVATE_172_MIN..IP_B_PRIVATE_172_MAX,
+            a == IP_A_PRIVATE_192 && b == IP_B_PRIVATE_192,
+            a == IP_A_PRIVATE_192 && b == IP_B_DOC_192,
+            a == IP_A_PRIVATE_192 && b == IP_B_192_88 &&
+                c == IP_C_192_88,
+            a == IP_A_BENCHMARK &&
+                b in IP_B_BENCHMARK_MIN..IP_B_BENCHMARK_MAX,
+            a == IP_A_CGNAT && b in IP_B_CGNAT_MIN..IP_B_CGNAT_MAX,
+            a == IP_A_PRIVATE_192 && b == IP_B_DOC_192 &&
+                c == IP_C_DOC_192,
+            a == IP_A_BENCHMARK && b == IP_B_DOC_198 &&
+                c == IP_C_DOC_198,
+            a == IP_A_DOC_203 && b == IP_B_DOC_192 &&
+                c == IP_C_DOC_203
+        ).any { it }
+        return !namedPrivate && fqdnOk && shapeOk && !privateIp
     }
 
     /**
@@ -1151,8 +1237,8 @@ object Logic {
             se == 0 && ep == 0 -> true
             text.isEmpty() -> true
             m != null -> {
-                val sameSe = m.groupValues[1].toInt() == se
-                val sameEp = m.groupValues[2].toInt() == ep
+                val sameSe = m.groupValues[1].toIntOrNull() == se
+                val sameEp = m.groupValues[2].toIntOrNull() == ep
                 sameSe && sameEp
             }
             code == null -> false
@@ -1733,17 +1819,23 @@ object Logic {
     ): String =
         items.take(30).joinToString("\n") { item ->
             val ep = episodes[historyKey(item)]
+            // Semua kolom dibersihkan pemisah: tab/baris baru
+            // di detailPath/poster/id dari upstream dulu
+            // menggeser kolom dan flag dewasa/episode salah baca.
+            fun clean(value: String): String = value
+                .replace("\t", " ").replace("\n", " ")
+                .replace("\r", " ")
             listOf(
-                item.provider,
-                item.detailPath,
-                item.id,
-                item.title.replace("\t", " ").replace("\n", " "),
-                item.poster,
-                item.year,
+                clean(item.provider),
+                clean(item.detailPath),
+                clean(item.id),
+                clean(item.title),
+                clean(item.poster),
+                clean(item.year),
                 if (isAdultItem(item)) "1" else "0",
                 (ep?.se ?: 0).toString(),
                 (ep?.ep ?: 0).toString(),
-                item.type,
+                clean(item.type),
                 if (hasIndonesianDub(item)) "1" else "0"
             ).joinToString("\t")
         }
@@ -1942,6 +2034,44 @@ object Logic {
     /** Kategori dewasa dibersihkan saat mode dimatikan. */
     fun sectionAfterAdultOff(section: String): String =
         if (section.startsWith("adult:") || section == "midnight") "" else section
+
+    /**
+     * Kunci cache detail: provider+path saja dulu membuat
+     * kartu id/tahun lain ber-slug sama dan detail Mode
+     * Dewasa menyeberang ke mode biasa dari cache.
+     */
+    fun detailCacheKey(item: CatalogItem, adultMode: Boolean): String =
+        item.provider + "|" + item.detailPath + "|" + item.id +
+            "|" + if (adultMode) "1" else "0"
+
+    /**
+     * Cache detail hanya dipakai bila judul varian sama,
+     * tahun tidak bertentangan, dan gerbang dewasa mode
+     * biasa tetap tertutup (wakil gabungan boleh id lain).
+     */
+    fun cachedDetailMatches(
+        clicked: CatalogItem,
+        cached: CatalogItem,
+        adultMode: Boolean
+    ): Boolean {
+        val yearClicked = clicked.year.trim().take(4)
+        val yearCached = cached.year.trim().take(4)
+        val yearOk = yearClicked.isEmpty() || yearCached.isEmpty() ||
+            yearClicked == yearCached
+        val key = variantTitleKey(clicked.title)
+        return yearOk &&
+            !(isAdultItem(cached) && !adultMode) &&
+            key.length >= 2 && key == variantTitleKey(cached.title)
+    }
+
+    /**
+     * Film room terdeteksi dewasa walau meta host tidak
+     * menandai: provider dewasa atau judul hentai/ecchi
+     * tidak bocor ke penonton mode biasa/banner katalog.
+     */
+    fun remoteAdult(metaAdult: Boolean, provider: String, title: String): Boolean =
+        metaAdult || isAdultProvider(provider) ||
+            isAdultSubject(title, "")
 
     fun episodeLabel(episode: Episode): String =
         if (episode.se > 0) "S${episode.se} E${episode.ep}" else "Film"
@@ -2271,6 +2401,7 @@ object Logic {
      * dipertahankan walau dub sangat banyak.
      */
     fun selectDubs(dubs: List<Dub>, max: Int = MAX_SOURCES_SHOWN): List<Dub> {
+        if (max <= 0) return emptyList()
         val sorted = dubs.sortedBy { dubRank(it.label) }
             .distinctBy { it.id }
         if (sorted.size <= max) return sorted
@@ -2771,6 +2902,7 @@ object Logic {
 
     /** Potong per code point: emoji di batas tidak terbelah. */
     fun takeCodePoints(text: String, max: Int): String {
+        if (max <= 0) return ""
         if (text.codePointCount(0, text.length) <= max) return text
         return text.substring(0, text.offsetByCodePoints(0, max))
     }
@@ -3104,7 +3236,7 @@ object Logic {
         val cap = sanitizeResolutionChoice(choice)
         return when {
             first == null -> null
-            cap <= 0 || first.quality <= cap -> first
+            cap <= 0 || first.quality in 1..cap -> first
             else -> {
                 val dub = normalizeDubLabel(first.label)
                 val sameDub = sources.filter {

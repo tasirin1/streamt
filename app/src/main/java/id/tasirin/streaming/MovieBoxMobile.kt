@@ -51,6 +51,8 @@ class MovieBoxMobile(
         private const val HOST_COUNT = 5
         private const val MAX_HUNT_STREAMS = 4
         private const val MAX_HUNT_ATTEMPTS = 24
+        private const val MAX_SOURCES_PER_DUB = 200
+        private const val MAX_CAPTIONS = 100
     }
 
     // Host didekode sesaat per request dari S (pecah dua
@@ -100,11 +102,26 @@ class MovieBoxMobile(
 
     @Volatile private var hostIndex: Int = 0
 
+    // Generasi token: request yang masih jalan saat
+    // clearTokens (keluar room/ganti mode/retry sumber
+    // kosong) tidak boleh menghidupkan token lama lagi
+    // dari header x-user respons yang tiba belakangan.
+    @Volatile private var tokenGeneration = 0
+
     /** Buang semua token visitor (normal, dewasa, H5). */
     fun clearTokens() {
+        tokenGeneration++
         bearer = ""
         bearerAdult = ""
         h5Bearer = ""
+    }
+
+    private fun setBearerIfCurrent(
+        adult: Boolean,
+        token: String,
+        generation: Int
+    ) {
+        if (generation == tokenGeneration) setBearer(adult, token)
     }
 
     private fun bearerOf(adult: Boolean): String =
@@ -180,6 +197,7 @@ class MovieBoxMobile(
         path: String, method: String = "GET", body: String? = null,
         authRetry: Boolean = true, adult: Boolean = false,
     ): JSONObject? {
+        val generation = tokenGeneration
         val order = listOf(hostIndex) +
             (0 until HOST_COUNT).filter { it != hostIndex }
         for (index in order.take(3)) {
@@ -229,7 +247,9 @@ class MovieBoxMobile(
                     resp.header("x-user")?.let { xUser ->
                         try {
                             val token = JSONObject(xUser).optString("token")
-                            if (token.isNotEmpty()) setBearer(adult, token)
+                            if (token.isNotEmpty()) {
+                                setBearerIfCurrent(adult, token, generation)
+                            }
                         } catch (_: Exception) { /* abaikan */ }
                     }
                     val text = resp.peekBody(Api.MAX_BODY_BYTES).string()
@@ -238,7 +258,9 @@ class MovieBoxMobile(
                         ?: return@use null
                     val data = root.optJSONObject("data")
                     data?.optString("token")?.let {
-                        if (it.isNotEmpty()) setBearer(adult, it)
+                        if (it.isNotEmpty()) {
+                            setBearerIfCurrent(adult, it, generation)
+                        }
                     }
                     if (resp.isSuccessful && data != null) {
                         hostIndex = index
@@ -292,6 +314,7 @@ class MovieBoxMobile(
     private fun addCaptions(arr: JSONArray?, out: MutableList<Caption>) {
         if (arr == null) return
         for (i in 0 until arr.length()) {
+            if (out.size >= MAX_CAPTIONS) return
             val c = arr.optJSONObject(i) ?: continue
             val url = c.optString("url")
             if (!Logic.isHttpUrl(url)) continue
@@ -498,6 +521,7 @@ class MovieBoxMobile(
         body: String,
         clientToken: String
     ): List<CatalogItem>? {
+        val generation = tokenGeneration
         val builder = Request.Builder().url(host + S.P_H5_SEARCH)
             .header("Accept", "application/json")
             .header("Content-Type", "application/json")
@@ -512,19 +536,24 @@ class MovieBoxMobile(
         builder.post(body.toRequestBody("application/json".toMediaType()))
         return try {
             client.newCall(builder.build()).execute().use { resp ->
-                h5SearchParse(resp)
+                h5SearchParse(resp, generation)
             }
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun h5SearchParse(resp: okhttp3.Response): List<CatalogItem>? {
+    private fun h5SearchParse(
+        resp: okhttp3.Response,
+        generation: Int
+    ): List<CatalogItem>? {
         resp.header("x-user")?.let { xUser ->
             val token = runCatching {
                 JSONObject(xUser).optString("token")
             }.getOrDefault("")
-            if (token.isNotEmpty()) h5Bearer = token
+            if (token.isNotEmpty() && generation == tokenGeneration) {
+                h5Bearer = token
+            }
         }
         val root = runCatching {
             JSONObject(resp.peekBody(Api.MAX_BODY_BYTES).string())
@@ -650,11 +679,18 @@ class MovieBoxMobile(
         val resourceIds: List<String>
     )
 
-    private fun h5Parse(resp: okhttp3.Response): List<JSONObject> {
+    private fun h5Parse(
+        resp: okhttp3.Response,
+        generation: Int
+    ): List<JSONObject> {
         resp.header("x-user")?.let { xUser ->
             try {
                 val token = JSONObject(xUser).optString("token")
-                if (token.isNotEmpty()) h5Bearer = token
+                if (token.isNotEmpty() &&
+                    generation == tokenGeneration
+                ) {
+                    h5Bearer = token
+                }
             } catch (_: Exception) {
                 // abaikan
             }
@@ -673,6 +709,7 @@ class MovieBoxMobile(
     }
 
     private fun h5Attempt(url: String, clientToken: String): List<JSONObject> {
+        val generation = tokenGeneration
         val h5Client = http.newBuilder()
             .connectTimeout(H5_TIMEOUT_SEC, TimeUnit.SECONDS)
             .readTimeout(H5_TIMEOUT_SEC, TimeUnit.SECONDS)
@@ -692,7 +729,7 @@ class MovieBoxMobile(
         var found = emptyList<JSONObject>()
         try {
             h5Client.newCall(builder.build()).execute().use { resp ->
-                found = h5Parse(resp)
+                found = h5Parse(resp, generation)
             }
         } catch (_: Exception) {
             // coba host/endpoint berikut
@@ -736,7 +773,9 @@ class MovieBoxMobile(
         rememberId(sink.streamIds, stream)
         val qualities = stream.optString("resolutions").split(",")
             .mapNotNull { it.trim().toIntOrNull() }
-            .filter { it > 0 }
+            .filter { it in 1..Logic.MAX_RES }
+            .distinct()
+            .take(20)
         for (q in qualities.ifEmpty { listOf(0) }) {
             val raw = Raw(
                 stream.optString("url"),
@@ -754,7 +793,9 @@ class MovieBoxMobile(
         val blocked = lower.contains("placeholder") ||
             lower.contains("anti_piracy") ||
             lower.contains(S.CDN_BLOCK)
-        if (Logic.isHttpUrl(raw.url) && !blocked) {
+        if (sink.out.size < MAX_SOURCES_PER_DUB &&
+            Logic.isHttpUrl(raw.url) && !blocked
+        ) {
             val ext = lower.substringBefore("?").substringAfterLast(".", "")
             sink.out.add(
                 PlaySource(
@@ -1067,10 +1108,10 @@ class MovieBoxMobile(
         val se = season.optInt("se", 1).coerceIn(0, MAX_SEASONS)
         val maxEp = season.optInt("maxEp", 0)
             .coerceIn(0, MAX_EP_PER_SEASON)
+        val known = into.map { it.se to it.ep }.toHashSet()
         for (ep in 1..maxEp) {
-            if (into.size < MAX_EPISODES) {
-                val item = Episode(se, ep, "S$se E$ep")
-                if (item !in into) into.add(item)
+            if (into.size < MAX_EPISODES && known.add(se to ep)) {
+                into.add(Episode(se, ep, "S$se E$ep"))
             }
         }
     }

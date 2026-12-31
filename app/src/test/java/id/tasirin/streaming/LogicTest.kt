@@ -2551,4 +2551,110 @@ class LogicTest {
             gabungan.dubs.map { it.id }.toSet()
         )
     }
+
+    @Test fun auditInputLiarDanUrlServer() {
+        // Episode upstream angka raksasa tidak crash.
+        assertFalse(Logic.episodeMatches("S9999999999E1", 1, 1))
+        assertFalse(Logic.episodeMatches("S1E9999999999", 1, 1))
+        // Caption "Bahasa X" bukan Indonesia.
+        assertFalse(Logic.isIndonesianCaption("Bahasa Arab"))
+        assertFalse(Logic.isIndonesianCaption("Bahasa Inggris"))
+        assertTrue(Logic.isIndonesianCaption("Bahasa Indonesia"))
+        assertTrue(Logic.isIndonesianCaption("Bahasa"))
+        // URL media absolut server hanya path API, traversal
+        // ter-encode ditolak, normalisasi huruf besar jalan.
+        val stream = S.E_STREAM + "abc123"
+        assertFalse(
+            Logic.isAllowedServerMediaUrl(Logic.SERVER_BASE + "/healthz")
+        )
+        assertFalse(
+            Logic.isAllowedServerMediaUrl(
+                Logic.SERVER_BASE + "/api/%2e%2e/healthz"
+            )
+        )
+        assertFalse(Logic.isAllowedServerMediaUrl("/api/%2e%2e/healthz"))
+        assertEquals(
+            stream,
+            Logic.serverMediaPath(
+                Logic.SERVER_BASE.uppercase() + stream
+            )
+        )
+        // Mp4 langsung: userinfo/IP privat bentuk lain ditolak.
+        val mp4 = PlaySource(
+            "https://cdn.example.com/a.mp4", "Original Audio",
+            480, "h264", "mp4", "browser"
+        )
+        for (url in listOf(
+            "https://x@127.0.0.1/a.mp4",
+            "https://0177.0.0.1/a.mp4",
+            "https://2130706433/a.mp4",
+            "https://0x7f000001/a.mp4",
+            "https://192.168.1.1/a.mp4",
+            "https://cdn.example.com:8443/a.mp4",
+            "https://localhost/a.mp4"
+        )) {
+            assertEquals(url, "", Logic.directMp4Candidate(mp4.copy(url = url)))
+        }
+        assertEquals(mp4.url, Logic.directMp4Candidate(mp4))
+    }
+
+    @Test fun auditRiwayatDanSumberOtomatis() {
+        // Riwayat: pemisah di semua kolom tidak menggeser flag.
+        val item = CatalogItem(
+            "id\t1", "Judul\nX", "movie", "poster\tx", "2024",
+            "Ecchi", "", "path\tjahat", "moviebox"
+        )
+        val round = Logic.decodeHistory(
+            Logic.encodeHistory(
+                listOf(item),
+                mapOf(Logic.historyKey(item) to Episode(1, 2, ""))
+            )
+        )
+        assertEquals(1, round.size)
+        assertTrue(round[0].adult)
+        assertEquals(
+            Episode(1, 2, ""),
+            Logic.decodeHistoryEpisodes(
+                Logic.encodeHistory(
+                    listOf(item),
+                    mapOf(Logic.historyKey(item) to Episode(1, 2, ""))
+                )
+            ).values.first()
+        )
+        // Sumber otomatis kualitas tak diketahui tidak
+        // mengalahkan kualitas dikenal di dalam cap.
+        fun src(label: String, quality: Int) = PlaySource(
+            "https://x/$label$quality", label, quality, "", "mpd", "browser"
+        )
+        val sources = listOf(src("Original", 0), src("Original", 720))
+        assertEquals(720, Logic.preferredAutoSource(sources, 720)?.quality)
+    }
+
+    @Test fun auditCacheDetailDanFilmRoomDewasa() {
+        // Cache detail terpisah id/mode + validasi tahun/dewasa.
+        val clicked = CatalogItem(
+            "1", "Avengers", "movie", "", "2012", "", "", "avengers",
+            "moviebox"
+        )
+        val cachedOld = clicked.copy(id = "2", year = "1998")
+        assertFalse(Logic.cachedDetailMatches(clicked, cachedOld, false))
+        assertTrue(
+            Logic.cachedDetailMatches(
+                clicked, clicked.copy(id = "9"), false
+            )
+        )
+        assertFalse(
+            Logic.cachedDetailMatches(
+                clicked, clicked.copy(genre = "Ecchi"), false
+            )
+        )
+        assertTrue(
+            Logic.detailCacheKey(clicked, false) !=
+                Logic.detailCacheKey(clicked, true)
+        )
+        // Film room dewasa terdeteksi walau meta tidak menandai.
+        assertTrue(Logic.remoteAdult(false, "xvideos", "Judul"))
+        assertTrue(Logic.remoteAdult(false, "moviebox", "Chuhai Lips Ecchi"))
+        assertFalse(Logic.remoteAdult(false, "moviebox", "Sex Education"))
+    }
 }

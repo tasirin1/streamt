@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+## [0.1.49] - 2027-01-01
+
+### Fixed
+
+- Audit lagi basis v0.1.48: mp4 langsung menolak URL
+  userinfo/IP privat bentuk oktal/angka tunggal/port
+  asing (player tidak menembak localhost perangkat),
+  URL media/subtitle/sync server absolut hanya path API
+  (traversal ter-encode ditolak), cache detail terpisah
+  per id+mode dan divalidasi tahun/dewasa, film room
+  dewasa terdeteksi dari provider/judul walau meta host
+  tidak menandai, dan stop host tidak mematikan film
+  pilihan sendiri penonton.
+- Input liar: episode upstream angka raksasa tidak
+  crash, caption "Bahasa Arab/Inggris" tidak lagi
+  dikira Indonesia, kolom riwayat dibersihkan pemisah
+  tab/baris baru, daftar server/perangkat dibatasi
+  (item/episode/dub/sumber/caption/anggota/chat),
+  token visitor yang dibersihkan tidak hidup lagi dari
+  request lama, socket room lama ditutup saat keluar
+  selagi dibuat, sumber otomatis kualitas tak diketahui
+  tidak mengalahkan kualitas dikenal dalam cap, dan
+  resolusi Otomatis mengunci lagi satu track adaptif.
+
 ## [0.1.48] - 2026-12-31
 
 ### Fixed

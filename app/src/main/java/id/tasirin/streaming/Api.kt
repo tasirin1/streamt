@@ -29,6 +29,15 @@ class Api {
         const val WS_PING_SEC = 20L
         const val TOKEN_WAIT_MS = 20_000L
         const val TOKEN_WAIT_POLL_MS = 100L
+        // Batas daftar dari server: respons 4 MB berisi
+        // ribuan item tidak membengkakkan UI/memori STB.
+        const val MAX_SECTIONS = 60
+        const val MAX_ITEMS = 200
+        const val MAX_EPISODES = 5000
+        const val MAX_DUBS = 60
+        const val MAX_SOURCES = 200
+        const val MAX_CAPTIONS = 100
+        const val MAX_ROOM_LIST = 200
     }
 
     // Timeout sambung pendek supaya gagal cepat terasa; baca tetap
@@ -157,7 +166,7 @@ class Api {
 
     fun sections(provider: String): List<Pair<String, String>> {
         val arr = get(providerPath(provider, S.E_SECTIONS)).optJSONArray("sections") ?: JSONArray()
-        return (0 until arr.length()).mapNotNull { i ->
+        return (0 until arr.length().coerceAtMost(MAX_SECTIONS)).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val key = o.optString("key")
             val name = o.optString("name").ifEmpty { o.optString("title") }.ifEmpty { key }
@@ -167,7 +176,7 @@ class Api {
 
     private fun parseItems(arr: JSONArray?, provider: String): List<CatalogItem> {
         if (arr == null) return emptyList()
-        val items = (0 until arr.length()).mapNotNull { i ->
+        val items = (0 until arr.length().coerceAtMost(MAX_ITEMS)).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val title = o.optString("title")
             if (title.isEmpty()) return@mapNotNull null
@@ -313,13 +322,13 @@ class Api {
             indonesianDub = Logic.isIndonesianVariant(o.optString("title"))
         )
         val eps = o.optJSONArray("episodes") ?: JSONArray()
-        val episodes = (0 until eps.length()).mapNotNull { i ->
+        val episodes = (0 until eps.length().coerceAtMost(MAX_EPISODES)).mapNotNull { i ->
             val e = eps.optJSONObject(i) ?: return@mapNotNull null
             Episode(e.optInt("se"), e.optInt("ep"), e.optString("name"))
         }.distinctBy { it.se to it.ep }
             .sortedWith(compareBy<Episode> { it.se }.thenBy { it.ep })
         val dubsArr = o.optJSONArray("dubs") ?: JSONArray()
-        val dubs = (0 until dubsArr.length()).mapNotNull { i ->
+        val dubs = (0 until dubsArr.length().coerceAtMost(MAX_DUBS)).mapNotNull { i ->
             val d = dubsArr.optJSONObject(i) ?: return@mapNotNull null
             val id = d.optString("id").ifEmpty { d.optString("subjectId") }
             if (id.isEmpty()) null else Dub(
@@ -345,7 +354,7 @@ class Api {
             )
         )
         val arr = o.optJSONArray("sources") ?: JSONArray()
-        val sources = (0 until arr.length()).mapNotNull { i ->
+        val sources = (0 until arr.length().coerceAtMost(MAX_SOURCES)).mapNotNull { i ->
             val s = arr.optJSONObject(i) ?: return@mapNotNull null
             val url = s.optString("url")
             // Sumber server hanya proksi https server sendiri;
@@ -366,7 +375,7 @@ class Api {
             }
         }
         val caps = o.optJSONArray("captions") ?: JSONArray()
-        val captions = (0 until caps.length()).mapNotNull { i ->
+        val captions = (0 until caps.length().coerceAtMost(MAX_CAPTIONS)).mapNotNull { i ->
             val c = caps.optJSONObject(i) ?: return@mapNotNull null
             val url = c.optString("url")
             if (!Logic.isAllowedServerMediaUrl(url)) {
@@ -437,7 +446,8 @@ class Api {
         private set
     @Volatile var lastPongAtMs: Long = 0
         private set
-    private var ws: WebSocket? = null
+    @Volatile private var ws: WebSocket? = null
+    private val wsLock = Any()
     @Volatile private var joinGeneration = 0
 
     /**
@@ -463,9 +473,11 @@ class Api {
     }
 
     fun joinRoom(name: String, room: String, listener: RoomListener) {
-        ws?.close(1000, null)
-        ws = null
-        val generation = ++joinGeneration
+        val generation = synchronized(wsLock) {
+            ws?.close(1000, null)
+            ws = null
+            ++joinGeneration
+        }
         // Identitas lama tidak dipakai selama sambung ulang:
         // isHost basi bisa menyiarkan sync sebelum joined.
         joined = false
@@ -494,8 +506,10 @@ class Api {
                 }
                 return@Thread
             }
-            if (generation != joinGeneration) return@Thread
-            roomToken = token
+            synchronized(wsLock) {
+                if (generation != joinGeneration) return@Thread
+                roomToken = token
+            }
             openRoomSocket(name, room, token, generation, listener)
         }.apply { isDaemon = true }.start()
     }
@@ -517,7 +531,7 @@ class Api {
         if (adultMode) reqBuilder.header(S.H_ADULT, "1")
         val req = reqBuilder.build()
         var joinedOnce = false
-        ws = http.newWebSocket(req, object : WebSocketListener() {
+        val socket = http.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (generation != joinGeneration) return
                 webSocket.send(
@@ -577,7 +591,9 @@ class Api {
                         hostId = m.optString("hostId", hostId)
                         val arr = m.optJSONArray("members") ?: JSONArray()
                         listener.onMembers(
-                            (0 until arr.length()).map { arr.optString(it) },
+                            (0 until arr.length().coerceAtMost(MAX_ROOM_LIST)).map {
+                                Logic.cleanName(arr.optString(it))
+                            },
                             hostId,
                         )
                     }
@@ -628,6 +644,16 @@ class Api {
                 }
             }
         })
+        // Keluar/ganti room selagi socket dibuat: socket lama
+        // ditutup, tidak tertinggal terbuka dan tidak dipakai
+        // sendChat/sendSync sesudah leaveRoom.
+        synchronized(wsLock) {
+            if (generation == joinGeneration) {
+                ws = socket
+            } else {
+                socket.close(1000, null)
+            }
+        }
     }
 
     /** Flag WS lapis ketiga: film dewasa dibuka/dimask server. */
@@ -685,10 +711,12 @@ class Api {
     }
 
     fun leaveRoom() {
-        joinGeneration++
+        synchronized(wsLock) {
+            joinGeneration++
+            ws?.close(1000, null)
+            ws = null
+        }
         joinInFlight = false
-        ws?.close(1000, null)
-        ws = null
         joined = false
         roomToken = ""
         posterToken = ""

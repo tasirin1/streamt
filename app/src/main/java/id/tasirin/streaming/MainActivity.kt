@@ -2539,7 +2539,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     if (screenKind == "catalog" && adultMode &&
                         instance == screenInstance
                     ) {
-                        renderChips(merged)
+                        renderChips(merged.take(Api.MAX_SECTIONS))
                     }
                 }
             }
@@ -3129,9 +3129,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // poster+judul tampil seketika saat poster diklik,
         // detail penuh + sumber menyusul di latar.
         val generation = ++detailGeneration
-        val cached = detailCache["${item.provider}|${item.detailPath}"]
+        val cacheKey = Logic.detailCacheKey(item, adultMode)
+        val cached = detailCache[cacheKey]
             ?.takeIf { System.currentTimeMillis() - it.first < DETAIL_CACHE_MS }
             ?.second
+            ?.takeIf {
+                Logic.cachedDetailMatches(item, it.item, adultMode)
+            }
         if (cached != null) {
             showDetail(cached)
             return
@@ -3144,7 +3148,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 // Cache dibatasi seperti variantCache: sesi
                 // panjang membuka banyak judul tidak membengkak.
                 if (detailCache.size >= 24) detailCache.clear()
-                detailCache["${item.provider}|${item.detailPath}"] =
+                detailCache[cacheKey] =
                     System.currentTimeMillis() to detail
                 postUi {
                     if (Logic.shouldApplyAsync(
@@ -5905,6 +5909,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             exo == null -> Unit
             resolutionChoice <= 0 -> {
                 applyResolutionCap()
+                // Otomatis tetap kunci satu track tertinggi
+                // muat layar, bukan ABR bebas naik-turun.
+                lockCurrentTrack(exo)
                 toast("Resolusi otomatis")
             }
             lockAdaptiveTrack(resolutionChoice) -> {
@@ -6725,13 +6732,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
             val arr = json.optJSONArray("members")
             members = if (arr == null) emptyList()
-            else (0 until arr.length()).map { arr.optString(it) }
+            else (0 until arr.length().coerceAtMost(Api.MAX_ROOM_LIST)).map {
+                Logic.cleanName(arr.optString(it))
+            }
             membersView?.text = "Room $roomCode · ${members.size} orang"
             settingsMembersView?.text = membersLabel()
             chatLines.clear()
             val chat = json.optJSONArray("chat")
             if (chat != null) {
-                for (i in 0 until chat.length()) {
+                val start = (chat.length() - Api.MAX_ROOM_LIST).coerceAtLeast(0)
+                for (i in start until chat.length()) {
                     val m = chat.optJSONObject(i) ?: continue
                     val line = Logic.capChatLine(m.optString("name"), m.optString("text"), m.optBoolean("system"))
                     chatLines.add(line)
@@ -6901,8 +6911,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             title = state?.optString("title").orEmpty(),
             hasUrl = state?.optString("url")?.isNotEmpty() == true,
             isHost = api.isHost,
-            metaAdult = state?.optJSONObject("meta")
-                ?.optBoolean("adult") == true,
+            metaAdult = Logic.remoteAdult(
+                state?.optJSONObject("meta")
+                    ?.optBoolean("adult") == true,
+                state?.optJSONObject("meta")
+                    ?.optString("provider").orEmpty(),
+                state?.optString("title").orEmpty()
+            ),
             adultMode = adultMode
         )
         if (label == null) {
@@ -6930,8 +6945,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             if (!Logic.shouldApplySync(action, followingRoom)) return@postUi
             when (action) {
                 "stop" -> {
+                    // Stop host hanya menghentikan penonton yang
+                    // mengikuti room; film pilihan sendiri
+                    // sesudah keluar player tidak ikut mati.
+                    val wasFollowing = followingRoom
                     followingRoom = true
-                    if (player != null) {
+                    if (wasFollowing && player != null) {
                         exitFullscreen()
                         releasePlayer()
                         showCatalog()
@@ -6948,7 +6967,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // Sync hanya stream proksi server sendiri; URL asing/
         // http/skema lain dari frame sync ditolak mentah-mentah.
         if (!Logic.isAllowedServerMediaUrl(url)) return
-        val metaAdult = state.optJSONObject("meta")?.optBoolean("adult") == true
+        val metaAdult = Logic.remoteAdult(
+            state.optJSONObject("meta")?.optBoolean("adult") == true,
+            state.optJSONObject("meta")?.optString("provider").orEmpty(),
+            state.optString("title")
+        )
         if (metaAdult && !adultMode) {
             // Host pindah film dewasa: penonton mode biasa berhenti,
             // tidak tertinggal memutar film lama tanpa sync.
