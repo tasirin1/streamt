@@ -1205,10 +1205,10 @@ object Logic {
         ).all { it }
         return shapeOk &&
             !isPrivateIp(
-            octets.getOrNull(0) ?: -1,
-            octets.getOrNull(1) ?: -1,
-            octets.getOrNull(2) ?: -1
-        )
+                octets.getOrNull(0) ?: -1,
+                octets.getOrNull(1) ?: -1,
+                octets.getOrNull(2) ?: -1
+            )
     }
 
     private fun isPrivateIp(a: Int, b: Int, c: Int): Boolean = when (a) {
@@ -2092,8 +2092,7 @@ object Logic {
      * menandai: provider dewasa atau judul hentai/ecchi
      * tidak bocor ke penonton mode biasa/banner katalog.
      */
-    fun remoteAdult(metaAdult: Boolean, provider: String, title: String): Boolean =
-        metaAdult ||
+    fun remoteAdult(metaAdult: Boolean, provider: String, title: String): Boolean = metaAdult ||
             isAdultProvider(provider) ||
             isAdultSubject(title, "")
 
