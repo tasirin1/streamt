@@ -5522,12 +5522,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     format.height > 0 &&
                     format.height != lastVideoHeight
                 ) {
-                    reportArtifact(
-                        "kualitas-berubah",
-                        format.height,
-                        format.width,
-                        format.height
-                    )
+                    reportArtifact("kualitas-berubah", format)
                 }
                 if (format.height > 0) {
                     lastVideoHeight = format.height
@@ -5553,12 +5548,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         "TasirinPlayer",
                         "event=dropped-frames count=$droppedFrames elapsedMs=$elapsedMs"
                     )
-                    val f = player?.videoFormat
                     reportArtifact(
                         "frame-drop",
-                        f?.height ?: 0,
-                        f?.width ?: 0,
-                        f?.height ?: 0,
+                        player?.videoFormat,
                         droppedFrames
                     )
                 }
@@ -5634,7 +5626,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * yang tidak terbaca.
      */
     private fun reportArtifact(
-        sebab: String, ke: Int, width: Int, height: Int,
+        sebab: String,
+        format: androidx.media3.common.Format?,
         dropped: Int = 0
     ) {
         val now = System.currentTimeMillis()
@@ -5647,9 +5640,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             .put("sebab", sebab)
             .put("ext", ext)
             .put("quality", quality)
-            .put("ke", ke)
-            .put("width", width)
-            .put("height", height)
+            .put("ke", format?.height ?: 0)
+            .put("width", format?.width ?: 0)
+            .put("height", format?.height ?: 0)
             .put("posisi", posisi)
             .put("dropped", dropped)
         runIo { api.artifactLog(body) }
