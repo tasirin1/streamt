@@ -785,13 +785,12 @@ class MovieBoxMobile(
         dubs: List<Dub>,
     ): ArrayList<Episode> {
         val episodes = ArrayList<Episode>()
-        if (isSeries || subjectType !in listOf(1, 2, 7)) {
-            seasonEpisodes(detailId, adult, episodes)
-            if (episodes.isEmpty()) {
-                for (dub in dubs.take(3)) {
-                    seasonEpisodes(dub.id, adult, episodes)
-                    if (episodes.isNotEmpty()) break
-                }
+        val probe = isSeries || subjectType !in listOf(1, 2, 7)
+        if (probe) seasonEpisodes(detailId, adult, episodes)
+        if (probe && episodes.isEmpty()) {
+            for (dub in dubs.take(3)) {
+                seasonEpisodes(dub.id, adult, episodes)
+                if (episodes.isNotEmpty()) break
             }
         }
         episodes.sortWith(
