@@ -3993,39 +3993,56 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * penonton dan tidak dimuat langsung berheader token
      * room. Gagal daftar = caption dibuang, bukan mentah.
      */
-    private fun registerCaptions(detail: Api.Detail, captions: List<Caption>): List<Caption> =
-        captions.mapNotNull { cap ->
-            if (Logic.isAllowedServerMediaUrl(cap.url)) {
-                Caption(cap.lang, Logic.serverMediaPath(cap.url), cap.ext)
-            } else if (!Logic.captionNeedsRegister(cap.url)) {
-                // Skema asing (data:/file: dll) dibuang, tidak
-                // pernah dimuat langsung oleh player.
-                null
-            } else {
-                runCatching {
-                    val path = api.registerSource(
-                        PlaySource(
-                            cap.url,
-                            cap.lang,
-                            0,
-                            "",
-                            Logic.streamExt(cap.url, ""),
-                            "browser",
-                            "",
-                            detail.item.provider
-                        )
-                    )
-                    if (path.isEmpty()) {
-                        null
-                    } else {
-                        Caption(
-                            cap.lang,
-                            path,
-                            cap.ext.ifEmpty { Logic.streamExt(cap.url, "") }
-                        )
-                    }
-                }.getOrNull()
+    private fun registerCaptions(detail: Api.Detail, captions: List<Caption>): List<Caption> {
+        // Paralel terbatas 4, urutan caption dipertahankan:
+        // register berurutan dulu menahan mulai putar selama
+        // jumlah bahasa x latensi register (judul banyak
+        // subtitle di jaringan lambat terasa macet), padahal
+        // tiap register independen dan token dibaca volatil.
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val futures = captions.map { cap ->
+                pool.submit<Caption?> { registerCaption(detail, cap) }
             }
+            return futures.mapNotNull { future ->
+                runCatching { future.get() }.getOrNull()
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    private fun registerCaption(detail: Api.Detail, cap: Caption): Caption? =
+        if (Logic.isAllowedServerMediaUrl(cap.url)) {
+            Caption(cap.lang, Logic.serverMediaPath(cap.url), cap.ext)
+        } else if (!Logic.captionNeedsRegister(cap.url)) {
+            // Skema asing (data:/file: dll) dibuang, tidak
+            // pernah dimuat langsung oleh player.
+            null
+        } else {
+            runCatching {
+                val path = api.registerSource(
+                    PlaySource(
+                        cap.url,
+                        cap.lang,
+                        0,
+                        "",
+                        Logic.streamExt(cap.url, ""),
+                        "browser",
+                        "",
+                        detail.item.provider
+                    )
+                )
+                if (path.isEmpty()) {
+                    null
+                } else {
+                    Caption(
+                        cap.lang,
+                        path,
+                        cap.ext.ifEmpty { Logic.streamExt(cap.url, "") }
+                    )
+                }
+            }.getOrNull()
         }
 
     /**
