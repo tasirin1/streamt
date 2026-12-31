@@ -41,8 +41,8 @@ android {
         // Android 6 (STB B860H) ke atas, HP dan Android TV satu APK.
         minSdk = 23
         targetSdk = 34
-        versionCode = 40
-        versionName = "0.1.40"
+        versionCode = 41
+        versionName = "0.1.41"
     }
     signingConfigs {
         // Sideload pemilik: keystore permanen dari GitHub

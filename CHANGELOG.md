@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.1.41] - 2026-12-31
+
+### Added
+
+- Provider IDLIX (IDL) paritas website: katalog gabungan,
+  pencarian, dan varian sumber judul sama ikut IDLIX lewat
+  provider server; inisial IDL, label katalog MVB/MVW/IDL.
+
+
 ## [0.1.40] - 2026-12-31
 
 ### Fixed

@@ -8,7 +8,7 @@ Aturan kerja repo ini (owner: tasirin1):
   **Bukan WebView** — UI native, isi dari server
   tasirin-cloudstream-web pemilik.
 - UI dan komentar kode Bahasa Indonesia. Label sumber hanya
-  dub + resolusi; inisial sumber MVB/MVW/XVD/NX/PNH/R34.
+  dub + resolusi; inisial sumber MVB/MVW/IDL/XVD/NX/PNH/R34.
   Urutan sumber: Dub Indonesia, Sub Indonesia, Original,
   baru dub/sub bahasa lain.
 - Sumber tidak bocor: penonton hanya menerima alamat proksi

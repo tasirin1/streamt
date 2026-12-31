@@ -1099,7 +1099,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val filmProviders = if (adult) {
                 listOf("moviebox")
             } else {
-                listOf("moviebox", "moviebox-web")
+                listOf("moviebox", "moviebox-web", "idlix")
             }
             for (provider in filmProviders) {
                 jobs.add {
@@ -2275,6 +2275,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 jobs.add { api.home("moviebox", section, page) }
                 if (section.isEmpty()) {
                     jobs.add { api.home("moviebox-web", "", page) }
+                    jobs.add { api.home("idlix", "", page) }
                 }
             }
             return parallelItems(jobs)
@@ -2814,7 +2815,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             .ifEmpty { "$plain [indonesian]" }
         val queries = listOf(plain, indoQuery).distinct()
         val jobs = ArrayList<() -> List<CatalogItem>>()
-        for (provider in listOf("moviebox", "moviebox-web")) {
+        for (provider in listOf("moviebox", "moviebox-web", "idlix")) {
             for (query in queries) {
                 jobs.add { api.search(provider, query, 1) }
             }

@@ -491,6 +491,7 @@ object Logic {
     val KNOWN_PROVIDERS = setOf(
         "moviebox",
         "moviebox-web",
+        "idlix",
         "xvideos",
         "xnxx",
         "pornhub",
@@ -1113,6 +1114,7 @@ object Logic {
     fun providerInitial(provider: String): String = when (provider) {
         "moviebox" -> "MVB"
         "moviebox-web" -> "MVW"
+        "idlix" -> "IDL"
         "xvideos" -> "XVD"
         "xnxx" -> "NX"
         "pornhub" -> "PNH"
@@ -1167,7 +1169,7 @@ object Logic {
         if (adultMode) {
             "$count judul · MVB/XVD/NX/PNH/R34 · Mode Dewasa"
         } else if (section.isEmpty()) {
-            "$count judul · MVB/MVW"
+            "$count judul · MVB/MVW/IDL"
         } else if (isFranchiseSection(section)) {
             "$count judul · urutan cerita"
         } else {

@@ -932,7 +932,9 @@ class LogicTest {
         assertEquals(posters, Logic.orderCatalog(posters, adultMode = false))
         // Label status menyebut sumber dewasa saat mode aktif.
         assertTrue(Logic.catalogStatusLabel(133, true).contains("XVD/NX/PNH/R34"))
-        assertEquals("20 judul · MVB/MVW", Logic.catalogStatusLabel(20, false))
+        assertEquals("20 judul · MVB/MVW/IDL", Logic.catalogStatusLabel(20, false))
+        assertEquals("IDL", Logic.providerInitial("idlix"))
+        assertTrue(Logic.isKnownProvider("idlix"))
         // Pilihan kategori tersimpan per mode.
         assertEquals("browse:catalog:1", Logic.browseSectionPrefKey(true))
         assertEquals("browse:catalog:0", Logic.browseSectionPrefKey(false))
