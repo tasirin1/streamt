@@ -784,17 +784,17 @@
         <error line="766" column="36" source="standard:function-signature" />
         <error line="770" column="26" source="standard:trailing-comma-on-call-site" />
         <error line="785" column="24" source="standard:trailing-comma-on-declaration-site" />
+        <error line="812" column="9" source="standard:function-signature" />
         <error line="813" column="9" source="standard:function-signature" />
-        <error line="814" column="9" source="standard:function-signature" />
-        <error line="814" column="23" source="standard:trailing-comma-on-declaration-site" />
-        <error line="814" column="24" source="standard:function-signature" />
-        <error line="823" column="30" source="standard:trailing-comma-on-call-site" />
-        <error line="832" column="31" source="standard:argument-list-wrapping" />
-        <error line="832" column="38" source="standard:argument-list-wrapping" />
-        <error line="832" column="48" source="standard:argument-list-wrapping" />
-        <error line="832" column="61" source="standard:argument-list-wrapping" />
-        <error line="832" column="65" source="standard:trailing-comma-on-call-site" />
-        <error line="841" column="25" source="standard:trailing-comma-on-call-site" />
+        <error line="813" column="23" source="standard:trailing-comma-on-declaration-site" />
+        <error line="813" column="24" source="standard:function-signature" />
+        <error line="822" column="30" source="standard:trailing-comma-on-call-site" />
+        <error line="831" column="31" source="standard:argument-list-wrapping" />
+        <error line="831" column="38" source="standard:argument-list-wrapping" />
+        <error line="831" column="48" source="standard:argument-list-wrapping" />
+        <error line="831" column="61" source="standard:argument-list-wrapping" />
+        <error line="831" column="65" source="standard:trailing-comma-on-call-site" />
+        <error line="840" column="25" source="standard:trailing-comma-on-call-site" />
     </file>
     <file name="src/test/java/id/tasirin/streaming/LogicTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
