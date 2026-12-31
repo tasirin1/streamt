@@ -2,18 +2,22 @@
 
 ## [Unreleased]
 
-## [0.1.47] - 2026-12-31
+## [0.1.48] - 2026-12-31
 
 ### Fixed
 
 - Anime hentai/ecchi upstream MovieBox lolos ke mode
-  biasa tanpa flag dewasa (laporan pemilik 2026-12-31):
-  pencarian perangkat, pencarian H5, katalog, riwayat,
-  dan detail kini menyaring judul terdeteksi dewasa dari
-  kata judul/genre/tag (hentai, ecchi, porn, erotic,
-  uncensored, xxx, 18+, genre Adult) selaras saringan
-  server web. Mode Dewasa tetap menampilkan dan
-  menandainya; anime normal dan "Sex Education" lolos.
+  biasa tanpa flag dewasa (laporan pemilik 2026-12-31,
+  judul polos "Chuhai Lips" genre Ecchi): pencarian
+  perangkat, pencarian H5, katalog, riwayat, dan detail
+  kini menyaring judul terdeteksi dewasa dari metadata
+  judul/genre/tags/kategori/classify/rating umur/
+  deskripsi dengan definisi persis server web 0.20.261
+  (hentai, ecchi, porn, erotic, uncensored, xxx, 18+,
+  R18, genre Adult/JAV/Sex). Mode Dewasa tetap
+  menampilkan dan menandainya; anime normal dan
+  "Sex Education" lolos. (Tag v0.1.47 tidak rilis:
+  audit ktlint merah karena baseline bergeser baris.)
 
 ## [0.1.46] - 2026-12-31
 

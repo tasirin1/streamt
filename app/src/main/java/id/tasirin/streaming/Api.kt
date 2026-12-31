@@ -301,7 +301,14 @@ class Api {
                 Logic.isAdultSubject(
                     title = o.optString("title"),
                     genre = o.optString("genre"),
-                    description = o.optString("description"),
+                    tags = listOf(
+                        "tags",
+                        "category",
+                        "classify",
+                        "ageRating",
+                        "contentRating"
+                    ).joinToString(" ") { o.optString(it) },
+                    description = o.optString("description")
                 ),
             indonesianDub = Logic.isIndonesianVariant(o.optString("title"))
         )

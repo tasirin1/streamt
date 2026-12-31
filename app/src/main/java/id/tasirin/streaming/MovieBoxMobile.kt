@@ -362,11 +362,12 @@ class MovieBoxMobile(
             val detected = Logic.isAdultSubject(
                 title = title,
                 genre = genre,
-                tags = subjectTags(item),
+                tags = subjectStructured(item),
                 description = item.optString("description")
-                    .ifEmpty { item.optString("introduction") },
+                    .ifEmpty { item.optString("introduction") }
+                    .ifEmpty { item.optString("intro") },
                 flagged = item.optBoolean("isPornographic") ||
-                    item.optBoolean("adult"),
+                    item.optBoolean("adult")
             )
             if (!adult && detected) continue
             out.add(
@@ -389,15 +390,39 @@ class MovieBoxMobile(
         return out
     }
 
-    /** Tag subject bentuk string atau array, untuk deteksi dewasa. */
-    private fun subjectTags(item: JSONObject): String {
-        val arr = item.optJSONArray("tags")
-        return if (arr == null) {
-            item.optString("tags")
-        } else {
-            (0 until arr.length()).joinToString(" ") { i ->
-                arr.optString(i)
+    /**
+     * Field terstruktur subject (tags/kategori/classify/
+     * rating umur) digabung satu teks untuk deteksi dewasa,
+     * persis daftar field server web. Bentuk upstream bisa
+     * string, array string/objek, atau objek name/title.
+     */
+    private fun subjectStructured(item: JSONObject): String =
+        listOf(
+            "tags",
+            "tag",
+            "category",
+            "categories",
+            "classify",
+            "classification",
+            "ageRating",
+            "contentRating"
+        ).joinToString(" ") { field -> subjectFieldText(item, field) }
+
+    private fun subjectFieldText(item: JSONObject, field: String): String {
+        val arr = item.optJSONArray(field)
+        val obj = item.optJSONObject(field)
+        return when {
+            arr != null -> (0 until arr.length()).joinToString(" ") { i ->
+                val el = arr.optJSONObject(i)
+                if (el == null) {
+                    arr.optString(i)
+                } else {
+                    el.optString("name").ifEmpty { el.optString("title") }
+                }
             }
+            obj != null ->
+                obj.optString("name").ifEmpty { obj.optString("title") }
+            else -> item.optString(field)
         }
     }
 

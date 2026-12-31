@@ -1809,48 +1809,69 @@ object Logic {
     fun isAdultProvider(provider: String): Boolean =
         provider in ADULT_PROVIDERS
 
-    // Kata dewasa utuh di judul/genre/tag subject: upstream
-    // MovieBox mencampur anime hentai/ecchi ke katalog dan
-    // pencarian mode biasa tanpa flag dewasa (laporan
-    // pemilik 2026-12-31), jadi disaring di aplikasi,
-    // selaras saringan server web. Kata "sex" sengaja tidak
-    // diblokir ("Sex Education" lolos) dan "adult" hanya di
-    // genre/tag, judul film normal bisa mengandung kata itu.
-    // Anime normal genre Animation/Action tidak kena.
-    private val adultSubjectWords = setOf(
-        "hentai", "ecchi", "porn", "porno", "erotic",
-        "erotica", "uncensored", "xxx",
+    // Upstream MovieBox mencampur anime hentai/ecchi ke
+    // katalog dan pencarian mode biasa tanpa flag dewasa
+    // (laporan pemilik 2026-12-31, judul polos "Chuhai
+    // Lips" genre Ecchi), jadi disaring di aplikasi dengan
+    // definisi persis server web 0.20.261. Kata kuat dicari
+    // sebagai substring judul+genre+field terstruktur
+    // (tags/kategori/classify/rating umur); adult/jav/sex
+    // hanya kata utuh di field terstruktur, jadi "Sex
+    // Education" dan anime normal Animation/Action lolos.
+    private val adultSubjectWords = listOf(
+        "hentai",
+        "ecchi",
+        "porn",
+        "erotic",
+        "uncensored"
     )
+    private val adultStructuredWords = setOf("adult", "jav", "sex")
 
     // Deskripsi hanya kata paling kuat: sinopsis film normal
-    // bisa menyebut industri porn/erotic tanpa jadi konten
-    // dewasa, tapi hentai/ecchi di deskripsi subject hampir
-    // selalu kontennya sendiri.
-    private val adultDescriptionWords = setOf("hentai", "ecchi")
+    // bisa menyebut industri porn/uncensored interviews
+    // tanpa jadi konten dewasa, tapi hentai/ecchi/erotica
+    // di deskripsi subject hampir selalu kontennya sendiri.
+    private val adultDescriptionWords = listOf(
+        "hentai",
+        "ecchi",
+        "erotica"
+    )
     private val adultAgeRegex = Regex("""18\s*\+""")
+    private val adultRatingRegex = Regex("""\br-?18\+?\b""")
 
-    private fun isAdultPhrase(text: String): Boolean =
-        "adult film" in text.lowercase() ||
-            adultAgeRegex.containsMatchIn(text)
+    private fun isAdultPhrase(haystack: String, structured: String): Boolean =
+        "adult film" in haystack ||
+            "xxx" in titleTokens(haystack) ||
+            adultAgeRegex.containsMatchIn(haystack) ||
+            adultRatingRegex.containsMatchIn(structured)
+
+    private fun isAdultDescription(description: String): Boolean =
+        adultDescriptionWords.any { it in description.lowercase() } ||
+            "xxx" in titleTokens(description)
 
     /**
      * Subject terdeteksi dewasa dari flag upstream
-     * (isPornographic/adult) atau kata judul/genre/tag/
-     * deskripsi, walau flag-nya kosong/false.
+     * (isPornographic/adult) atau metadata judul/genre/
+     * field terstruktur (tags/kategori/classify/rating
+     * umur, digabung pemanggil ke [tags])/deskripsi, walau
+     * flag-nya kosong/false. Metadata yang benar-benar
+     * polos di semua field tidak bisa dibedakan dari anime
+     * normal dan tetap lolos; itu batas bukti upstream.
      */
     fun isAdultSubject(
         title: String,
         genre: String,
         tags: String = "",
         description: String = "",
-        flagged: Boolean = false,
+        flagged: Boolean = false
     ): Boolean {
         if (flagged) return true
-        val haystack = "$title $genre $tags"
-        return titleTokens(haystack).any { it in adultSubjectWords } ||
-            "adult" in titleTokens("$genre $tags") ||
-            isAdultPhrase(haystack) ||
-            titleTokens(description).any { it in adultDescriptionWords }
+        val structured = "$genre $tags".lowercase()
+        val haystack = "${title.lowercase()} $structured"
+        return adultSubjectWords.any { it in haystack } ||
+            isAdultPhrase(haystack, structured) ||
+            titleTokens(structured).any { it in adultStructuredWords } ||
+            isAdultDescription(description)
     }
 
     fun isAdultItem(item: CatalogItem): Boolean =
@@ -1864,7 +1885,8 @@ object Logic {
      * adult=true supaya riwayat/detail ikut mengenalinya.
      */
     fun visibleItems(
-        items: List<CatalogItem>, adultMode: Boolean,
+        items: List<CatalogItem>,
+        adultMode: Boolean
     ): List<CatalogItem> = if (adultMode) {
         items.map {
             if (isAdultItem(it) && !it.adult) it.copy(adult = true) else it

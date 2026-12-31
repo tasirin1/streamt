@@ -941,22 +941,84 @@ class LogicTest {
         assertFalse(Logic.isAdultSubject("Adult Beginners", "Comedy"))
         assertFalse(
             Logic.isAdultSubject(
-                "Boogie Nights", "Drama",
-                description = "Industri porn era 70-an.",
+                "Boogie Nights",
+                "Drama",
+                description = "Industri porn era 70-an."
+            )
+        )
+        // Judul persis laporan pemilik 2026-12-31 21:45 WIB:
+        // judul polos, penentunya genre Ecchi (metadata
+        // realistis sama fixture server web 0.20.261;
+        // metadata upstream persis tidak teramati dari VM).
+        val chuhai = "Chuhai Lips: Canned Flavor of Married Women"
+        assertTrue(
+            Logic.isAdultSubject(
+                chuhai,
+                "Animation,Comedy,Ecchi,Romance",
+                description = "An immoral anthology series mixed " +
+                    "with married women and strong canned chuhai!"
+            )
+        )
+        // Varian metadata judul sama tetap tertangkap:
+        // deskripsi erotica, rating umur R18 di field
+        // terstruktur, flag isPornographic, kategori Ecchi.
+        assertTrue(
+            Logic.isAdultSubject(
+                chuhai,
+                "Animation,Comedy,Romance",
+                description = "An erotica anthology series."
+            )
+        )
+        assertTrue(
+            Logic.isAdultSubject(
+                chuhai,
+                "Animation,Comedy,Romance",
+                tags = "R18"
+            )
+        )
+        assertTrue(
+            Logic.isAdultSubject(
+                chuhai,
+                "Animation,Comedy,Romance",
+                flagged = true
+            )
+        )
+        assertTrue(
+            Logic.isAdultSubject(
+                chuhai,
+                "Animation,Comedy,Romance",
+                tags = "Ecchi"
+            )
+        )
+        // Batas bukti: metadata benar-benar polos di semua
+        // field tidak bisa dibedakan dari anime normal.
+        assertFalse(
+            Logic.isAdultSubject(
+                chuhai,
+                "Animation,Comedy,Romance",
+                description = "Anthology series."
             )
         )
         // Lapis katalog/riwayat: mode biasa membuang, mode
         // dewasa tetap tampil dan ditandai adult.
         fun item(t: String, genre: String) = CatalogItem(
-            t, t, "series", "", "2024", genre, "", "d$t", "moviebox"
+            t,
+            t,
+            "series",
+            "",
+            "2024",
+            genre,
+            "",
+            "d$t",
+            "moviebox"
         )
         val items = listOf(
             item("Attack on Titan", "Animation, Action"),
-            item("Judul Polos", "Animation, Ecchi"),
+            item(chuhai, "Animation,Comedy,Ecchi,Romance")
         )
         assertEquals(
             listOf("Attack on Titan"),
-            Logic.visibleItems(items, adultMode = false).map { it.title },
+            Logic.visibleItems(items, adultMode = false).map { it.title }
         )
         val dewasa = Logic.visibleItems(items, adultMode = true)
         assertEquals(2, dewasa.size)
@@ -965,7 +1027,7 @@ class LogicTest {
         assertTrue(Logic.isAdultItem(items[1]))
         assertEquals(
             listOf("Attack on Titan"),
-            Logic.historyForMode(items, adultMode = false).map { it.title },
+            Logic.historyForMode(items, adultMode = false).map { it.title }
         )
         // Kategori Mode Dewasa tetap mencocokkan item ecchi.
         assertTrue(Logic.matchesAdultCategory(items[1], "hentai"))
