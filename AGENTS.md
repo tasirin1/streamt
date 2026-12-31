@@ -1,4 +1,4 @@
-# AGENTS.md — tasirin-streaming-android
+# AGENTS.md — streamt
 
 Aturan kerja repo ini (owner: tasirin1):
 
@@ -6,7 +6,7 @@ Aturan kerja repo ini (owner: tasirin1):
   minSdk 23 (STB B860H Android 6), targetSdk 34, compileSdk 34.
   HP dan Android TV/STB sama-sama sasaran; UI ramah D-pad.
   **Bukan WebView** — UI native, isi dari server
-  tasirin-cloudstream-web pemilik.
+  streamt-server pemilik.
 - UI dan komentar kode Bahasa Indonesia. Label sumber hanya
   dub + resolusi; inisial sumber MVB/MVW/IDL/XVD/NX/PNH/R34.
   Urutan sumber: Dub Indonesia, Sub Indonesia, Original,
@@ -29,7 +29,7 @@ Aturan kerja repo ini (owner: tasirin1):
 
 ## Keputusan repo: tetap pisah (pemilik 2026-12-30)
 
-Repo ini dan `tasirin-cloudstream-web` (Node, deploy Koyeb)
+Repo ini dan `streamt-server` (Node, deploy Koyeb)
 **sengaja tetap terpisah**: toolchain, CI, siklus rilis beda
 (APK bertanda tangan vs deploy server). Kontrak bersama
 didokumentasikan di AGENTS.md kedua repo; ubah kontrak =
