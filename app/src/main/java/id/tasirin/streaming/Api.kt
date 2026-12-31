@@ -220,11 +220,13 @@ class Api {
 
     fun detail(
         provider: String, detailPath: String, knownAdult: Boolean = false,
+        id: String = "",
     ): Detail {
         val o = get(
             providerPath(
                 provider,
-                S.E_DETAIL + "?detailPath=${enc(detailPath)}"
+                S.E_DETAIL + "?detailPath=${enc(detailPath)}" +
+                    "&id=${enc(id)}"
             )
         )
         val item = CatalogItem(

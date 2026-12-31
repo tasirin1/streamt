@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.1.33] - 2026-12-31
+
+### Fixed
+
+- Attack on Titan Dub Indonesia tidak tampil: detail
+  server episode kosong (log Koyeb 07:34 WIB count 0)
+  membuat aplikasi meminta sumber se0/ep0 count 0.
+  Detail kini dilengkapi detail perangkat (dubs +
+  season-info, paritas fallback browser website) bila
+  episode/dub kosong atau detail server gagal, dan id
+  kartu dikirim ke detail server. Tes regresi
+  detailKosongDilengkapiPerangkatDubIndonesia.
+
 ## [0.1.32] - 2026-12-31
 
 ### Fixed

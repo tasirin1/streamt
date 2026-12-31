@@ -323,6 +323,56 @@ class LogicTest {
         assertEquals(listOf("dub", "sub", "orig", "en"), dubs.map { it.id })
     }
 
+    @Test fun detailKosongDilengkapiPerangkatDubIndonesia() {
+        // Attack on Titan 2026-12-31: detail server episode
+        // kosong, sumber se0/ep0 kosong, Dub Indonesia hilang.
+        assertTrue(
+            Logic.needsDeviceDetail("movie", emptyList(), emptyList())
+        )
+        assertTrue(
+            Logic.needsDeviceDetail(
+                "series",
+                emptyList(),
+                listOf(Dub("orig", "Original Audio", "")),
+            )
+        )
+        assertTrue(
+            Logic.needsDeviceDetail(
+                "movie",
+                emptyList(),
+                listOf(Dub("orig", "Original Audio", "")),
+            )
+        )
+        // Film sehat Dub Indonesia ada: tidak panggil perangkat.
+        assertFalse(
+            Logic.needsDeviceDetail(
+                "movie",
+                emptyList(),
+                listOf(Dub("dub", "Indonesian Dub", "")),
+            )
+        )
+        // Series sehat episode+dub ada: tidak panggil perangkat.
+        assertFalse(
+            Logic.needsDeviceDetail(
+                "series",
+                listOf(Episode(1, 1, "S1 E1")),
+                listOf(Dub("orig", "Original Audio", "")),
+            )
+        )
+        val merged = Logic.mergeDubs(
+            listOf(Dub("orig", "Original Audio", "")),
+            listOf(
+                Dub("dub", "Indonesian Dub", ""),
+                Dub("orig", "Original Audio", ""),
+            ),
+        )
+        assertEquals(listOf("orig", "dub"), merged.map { it.id })
+        assertEquals(
+            "dub",
+            Logic.selectDubs(merged).first().id,
+        )
+    }
+
     @Test fun fokusParsialTidakBergeserSaatSumberBaruMasuk() {
         fun src(url: String, label: String, q: Int = 720, ext: String = "mpd") =
             PlaySource(url, label, q, "", ext, "browser")

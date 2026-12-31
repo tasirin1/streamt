@@ -11,6 +11,7 @@ class SecretsTest {
         assertTrue(S.HOST0.startsWith("https://"))
         assertTrue(S.H5HOST0.startsWith("https://"))
         assertTrue(S.P_PLAY.contains("play-info"))
+        assertTrue(S.P_SEASON.contains("season-info"))
         assertEquals(Logic.SERVER_BASE, S.SERVER_BASE)
         // Kunci tanda tangan: base64 luar terdekode utuh.
         assertTrue(S.SIGN_B64.endsWith("=="))

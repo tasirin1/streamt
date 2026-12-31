@@ -714,6 +714,93 @@ class MovieBoxMobile(
         return sink.out to sink.caps
     }
 
+    data class DeviceDetail(
+        val type: String,
+        val episodes: List<Episode>,
+        val dubs: List<Dub>,
+    )
+
+    /**
+     * Detail dari perangkat, paritas browserDetail website:
+     * detail server bisa episode/dub kosong (Attack on
+     * Titan 2026-12-31) lalu sumber diminta se0/ep0 dan
+     * Dub Indonesia hilang. IP perangkat diterima upstream.
+     */
+    fun deviceDetail(
+        detailId: String,
+        adult: Boolean,
+    ): DeviceDetail? {
+        if (!detailId.all { it.isDigit() } || detailId.isEmpty()) {
+            return null
+        }
+        ensureToken(adult)
+        val raw = request(
+            S.P_GET + "?subjectId=${enc(detailId)}&detail=1",
+            adult = adult,
+        ) ?: return null
+        val data = raw.optJSONObject("subject")
+            ?: raw.optJSONObject("data") ?: raw
+        val dubsArr = data.optJSONArray("dubs") ?: JSONArray()
+        val dubs = (0 until dubsArr.length()).mapNotNull { i ->
+            val d = dubsArr.optJSONObject(i) ?: return@mapNotNull null
+            val id = d.optString("subjectId")
+                .ifEmpty { d.optString("id") }
+            if (id.isEmpty()) {
+                null
+            } else {
+                Dub(
+                    id,
+                    d.optString("lanName")
+                        .ifEmpty { d.optString("language") }
+                        .ifEmpty { d.optString("lan") }
+                        .ifEmpty { d.optString("label") },
+                    d.optString("detailPath"),
+                )
+            }
+        }.distinctBy { it.id }.take(50)
+        val subjectType = data.optInt("subjectType", -1)
+        val isSeries = subjectType == 2 || subjectType == 7
+        val episodes = ArrayList<Episode>()
+        fun addSeasonInfo(sid: String) {
+            val info = request(
+                S.P_SEASON + "?subjectId=${enc(sid)}",
+                adult = adult,
+            ) ?: return
+            val seasons = info.optJSONArray("seasons") ?: return
+            for (i in 0 until minOf(seasons.length(), 100)) {
+                val season = seasons.optJSONObject(i) ?: continue
+                val se = season.optInt("se", 1).coerceIn(0, 100)
+                val maxEp = season.optInt("maxEp", 0)
+                    .coerceIn(0, 2000)
+                for (ep in 1..maxEp) {
+                    if (episodes.size >= 5000) return
+                    val item = Episode(se, ep, "S$se E$ep")
+                    if (item !in episodes) episodes.add(item)
+                }
+            }
+        }
+        if (isSeries || subjectType !in listOf(1, 2, 7)) {
+            addSeasonInfo(detailId)
+            if (episodes.isEmpty()) {
+                for (dub in dubs.take(3)) {
+                    addSeasonInfo(dub.id)
+                    if (episodes.isNotEmpty()) break
+                }
+            }
+        }
+        episodes.sortWith(
+            compareBy<Episode> { it.se }.thenBy { it.ep }
+        )
+        if (isSeries && episodes.isEmpty()) {
+            episodes.add(Episode(1, 1, "Episode 1"))
+        }
+        return DeviceDetail(
+            if (isSeries || episodes.size > 1) "series" else "movie",
+            episodes,
+            dubs,
+        )
+    }
+
     /**
      * Sumber semua dub dari perangkat, paritas website:
      * detector + play-info (retry h264) + resource + H5.

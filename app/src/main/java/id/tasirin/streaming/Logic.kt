@@ -1725,6 +1725,29 @@ object Logic {
     }
 
     /**
+     * Detail server episode/dub kosong (Attack on Titan
+     * 2026-12-31: detail count 0, sumber se0/ep0 count 0,
+     * Dub Indonesia tidak pernah tampil) wajib dilengkapi
+     * detail perangkat, sama fallback browser website.
+     * Film sehat ber-episode kosong tapi dub ada tidak
+     * memicu panggilan perangkat sia-sia.
+     */
+    fun needsDeviceDetail(
+        type: String,
+        episodes: List<Episode>,
+        dubs: List<Dub>,
+    ): Boolean =
+        dubs.isEmpty() ||
+            (type.equals("series", true) && episodes.isEmpty()) ||
+            (episodes.isEmpty() && dubs.none {
+                dubRank(it.label) == 0
+            })
+
+    /** Gabung dub server+perangkat, Dub Indonesia tidak hilang. */
+    fun mergeDubs(server: List<Dub>, device: List<Dub>): List<Dub> =
+        (server + device).distinctBy { it.id }
+
+    /**
      * Cocok lintas-provider: judul generik pendek provider
      * dewasa tidak boleh menarik sumber video lain yang
      * kebetulan berjudul sama.

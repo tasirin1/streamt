@@ -2601,6 +2601,72 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     // ---------- detail + sumber ----------
 
+    /**
+     * Detail server dilengkapi detail perangkat bila
+     * episode/dub kosong, paritas fallback browser website.
+     * Attack on Titan 2026-12-31: detail server count 0,
+     * aplikasi meminta sumber se0/ep0 count 0 dan Dub
+     * Indonesia tidak pernah tampil. Gagal perangkat =
+     * detail server apa adanya, bukan layar kosong baru.
+     */
+    private fun enrichDetail(detail: Api.Detail): Api.Detail {
+        if (Logic.isAdultProvider(detail.item.provider) ||
+            !Logic.needsDeviceDetail(
+                detail.item.type, detail.episodes, detail.dubs,
+            )
+        ) {
+            return detail
+        }
+        val device = runCatching {
+            mobile.deviceDetail(
+                detail.item.id,
+                Logic.isAdultItem(detail.item),
+            )
+        }.getOrNull() ?: return detail
+        val episodes = detail.episodes.ifEmpty { device.episodes }
+        return Api.Detail(
+            detail.item.copy(
+                type = if (episodes.size > 1) {
+                    "series"
+                } else {
+                    device.type
+                },
+            ),
+            detail.description,
+            detail.country,
+            episodes,
+            Logic.mergeDubs(detail.dubs, device.dubs),
+        )
+    }
+
+    private fun fetchDetail(item: CatalogItem): Api.Detail =
+        try {
+            enrichDetail(
+                api.detail(
+                    item.provider,
+                    item.detailPath,
+                    knownAdult = Logic.isAdultItem(item),
+                    id = item.id,
+                )
+            )
+        } catch (e: Api.RoomGateException) {
+            throw e
+        } catch (e: Exception) {
+            // Detail server gagal total: detail perangkat
+            // dulu sebelum error tampil, sama website.
+            if (Logic.isAdultProvider(item.provider)) throw e
+            val device = runCatching {
+                mobile.deviceDetail(item.id, Logic.isAdultItem(item))
+            }.getOrNull() ?: throw e
+            Api.Detail(
+                item.copy(type = device.type),
+                "",
+                "",
+                device.episodes,
+                device.dubs,
+            )
+        }
+
     private fun openDetail(item: CatalogItem) {
         // Alternatif/riwayat dewasa tidak dibuka di mode biasa.
         if (Logic.isAdultItem(item) && !adultMode) {
@@ -2612,11 +2678,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val generation = ++detailGeneration
         runIo {
             try {
-                val detail = api.detail(
-                    item.provider,
-                    item.detailPath,
-                    knownAdult = Logic.isAdultItem(item)
-                )
+                val detail = fetchDetail(item)
                 postUi {
                     if (Logic.shouldApplyAsync(
                             instance, screenInstance,
@@ -2659,10 +2721,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val generation = ++playGeneration
         runIo {
             try {
-                val detail = api.detail(
-                    item.provider, item.detailPath,
-                    knownAdult = Logic.isAdultItem(item),
-                )
+                val detail = fetchDetail(item)
                 val ep = detail.episodes.firstOrNull() ?: Episode(0, 0, "Film")
                 val (sources, captions) = api.serverSources(
                     item.provider, detail.item.id, detail.item.detailPath,
@@ -2759,11 +2818,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val generation = ++playGeneration
         runIo {
             try {
-                val detail = api.detail(
-                    item.provider,
-                    item.detailPath,
-                    knownAdult = Logic.isAdultItem(item)
-                )
+                val detail = fetchDetail(item)
                 val ep = historyEpisodeFor(detail, item)
                 val resolved = resolveAutoSources(detail, ep)
                 postUi {
@@ -3267,10 +3322,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     val match = results.firstOrNull {
                         Logic.canCrossMatch(detail.item, it)
                     } ?: return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
-                    val other = api.detail(
-                        provider, match.detailPath,
-                        knownAdult = Logic.isAdultItem(match) ||
-                            Logic.isAdultItem(detail.item),
+                    val other = enrichDetail(
+                        api.detail(
+                            provider, match.detailPath,
+                            knownAdult = Logic.isAdultItem(match) ||
+                                Logic.isAdultItem(detail.item),
+                            id = match.id,
+                        )
                     )
                     val otherEp = other.episodes.firstOrNull {
                         it.se == ep.se && it.ep == ep.ep
@@ -4007,10 +4065,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     /** Resolve mp4 penonton sendiri; label/kualitas host didahulukan. */
     private fun resolveViewerDirectMp4(meta: JSONObject): Pair<PlaySource, String>? = runCatching {
         val provider = meta.optString("provider", "moviebox")
-        val detail = api.detail(
-            provider,
-            meta.optString("detailPath"),
-            knownAdult = meta.optBoolean("adult")
+        val detail = enrichDetail(
+            api.detail(
+                provider,
+                meta.optString("detailPath"),
+                knownAdult = meta.optBoolean("adult"),
+                id = meta.optString("id"),
+            )
         )
         val ep = Episode(meta.optInt("se"), meta.optInt("ep"), "")
         val label = Logic.normalizeDubLabel(meta.optString("label"))
@@ -5478,10 +5539,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         } else if (meta != null) {
             // Penonton mengikuti meta host: detail+episode
             // berikut dari judul yang sama, tidak mendahului.
-            targetDetail = api.detail(
-                meta.optString("provider", "moviebox"),
-                meta.optString("detailPath"),
-                knownAdult = meta.optBoolean("adult")
+            targetDetail = enrichDetail(
+                api.detail(
+                    meta.optString("provider", "moviebox"),
+                    meta.optString("detailPath"),
+                    knownAdult = meta.optBoolean("adult"),
+                    id = meta.optString("id"),
+                )
             )
             val current = Episode(meta.optInt("se"), meta.optInt("ep"), "")
             next = Logic.nextEpisode(targetDetail.episodes, current)
