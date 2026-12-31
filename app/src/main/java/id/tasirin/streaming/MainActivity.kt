@@ -3050,26 +3050,31 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         info.addView(text(Logic.cardTitle(item), 24f, bold = true))
         val meta = listOf(
-            item.year, item.genre,
+            item.year,
+            item.genre,
             if (item.rating.isNotEmpty()) "★ ${item.rating}" else "",
             Logic.providerInitial(item.provider)
         ).filter { it.isNotEmpty() }.joinToString(" · ")
         if (meta.isNotEmpty()) {
-            info.addView(
-                text(meta, 14f, Color.rgb(154, 163, 178))
-                    .apply { setPadding(0, dp(6), 0, 0) }
-            )
+            val metaView = text(meta, 14f, Color.rgb(154, 163, 178))
+            metaView.setPadding(0, dp(6), 0, 0)
+            info.addView(metaView)
         }
         titleRow.addView(
             info,
             LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
             )
         )
         col.addView(titleRow)
         val status = text(
-            "Memuat detail…", 14f, Color.rgb(154, 163, 178)
-        ).apply { setPadding(0, dp(16), 0, dp(6)) }
+            "Memuat detail…",
+            14f,
+            Color.rgb(154, 163, 178)
+        )
+        status.setPadding(0, dp(16), 0, dp(6))
         statusView = status
         col.addView(status)
         col.addView(
@@ -3077,14 +3082,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
             }
         )
-        col.addView(
-            text("Sumber putar", 16f, bold = true)
-                .apply { setPadding(0, dp(16), 0, dp(6)) }
-        )
+        val sourcesTitle = text("Sumber putar", 16f, bold = true)
+        sourcesTitle.setPadding(0, dp(16), 0, dp(6))
+        col.addView(sourcesTitle)
         col.addView(
             text(
                 "Sumber dimuat sesudah detail…",
-                14f, Color.rgb(154, 163, 178)
+                14f,
+                Color.rgb(154, 163, 178)
             )
         )
         val scroll = ScrollView(this).apply { addView(col) }
