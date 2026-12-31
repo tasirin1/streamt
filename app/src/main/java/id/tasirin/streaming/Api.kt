@@ -228,31 +228,16 @@ class Api {
      * URL/token/judul). Logcat STB tidak terbaca Dev, jadi
      * sebab glitch berikutnya terbukti dari log server.
      */
-    fun artifactLog(
-        sebab: String,
-        ext: String,
-        quality: Int,
-        ke: Int,
-        width: Int,
-        height: Int,
-        posisi: Int,
-        dropped: Int
-    ) {
+    fun artifactLog(body: JSONObject) {
         runCatching {
             val token = requireRoomToken()
-            val body = JSONObject()
-                .put("sebab", sebab)
-                .put("ext", ext)
-                .put("quality", quality)
-                .put("ke", ke)
-                .put("width", width)
-                .put("height", height)
-                .put("posisi", posisi)
-                .put("dropped", dropped)
-                .toString()
-                .toRequestBody("application/json".toMediaType())
             apiHttp.newCall(
-                request(S.E_ARTIFACT_LOG, token).post(body).build()
+                request(S.E_ARTIFACT_LOG, token)
+                    .post(
+                        body.toString()
+                            .toRequestBody("application/json".toMediaType())
+                    )
+                    .build()
             ).execute().use { }
         }
     }

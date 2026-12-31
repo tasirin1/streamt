@@ -5361,19 +5361,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 // berubah (glitch artifact pemilik
                 // 2026-12-31). Sama website yang mengunci
                 // satu level. Mp4 tunggal tidak terpengaruh.
-                val metrics = resources.displayMetrics
-                val size = Logic.maxVideoSizePx(
-                    metrics.widthPixels, metrics.heightPixels
-                )
-                val target = Logic.autoLockHeight(
-                    currentVideoTrackSizes(),
-                    size.first, size.second, resolutionChoice
-                )
-                if (target != null &&
-                    exo.videoFormat?.height != target
-                ) {
-                    lockAdaptiveTrack(target)
-                }
+                lockCurrentTrack(exo)
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -5416,19 +5404,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     // baru (episode berikut/fallback) hanya bila
                     // track aktif belum sesuai, supaya tidak
                     // memicu buffering ulang tiap READY.
-                    val metrics = resources.displayMetrics
-                    val size = Logic.maxVideoSizePx(
-                        metrics.widthPixels, metrics.heightPixels
-                    )
-                    val target = Logic.autoLockHeight(
-                        currentVideoTrackSizes(),
-                        size.first, size.second, resolutionChoice
-                    )
-                    if (target != null &&
-                        exo.videoFormat?.height != target
-                    ) {
-                        lockAdaptiveTrack(target)
-                    }
+                    lockCurrentTrack(exo)
                     applyVolumeBoost()
                     maybePreloadNext()
                 }
@@ -5612,6 +5588,21 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             .show(WindowInsetsCompat.Type.systemBars())
     }
 
+    /** Kunci satu track adaptif sesuai layar/pilihan. */
+    private fun lockCurrentTrack(exo: ExoPlayer) {
+        val metrics = resources.displayMetrics
+        val size = Logic.maxVideoSizePx(
+            metrics.widthPixels, metrics.heightPixels
+        )
+        val target = Logic.autoLockHeight(
+            currentVideoTrackSizes(),
+            size.first, size.second, resolutionChoice
+        )
+        if (target != null && exo.videoFormat?.height != target) {
+            lockAdaptiveTrack(target)
+        }
+    }
+
     /** Ukuran track video adaptif yang benar-benar ada. */
     private fun currentVideoTrackSizes(): List<Pair<Int, Int>> {
         val groups = player?.currentTracks?.groups.orEmpty()
@@ -5642,14 +5633,21 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         dropped: Int = 0
     ) {
         val now = System.currentTimeMillis()
-        if (now - artifactLogAtMs < 10_000) return
+        if (now - artifactLogAtMs < Logic.ARTIFACT_LOG_THROTTLE_MS) return
         artifactLogAtMs = now
         val ext = currentExt
         val quality = nowSources.getOrNull(nowSourceIndex)?.quality ?: 0
         val posisi = ((player?.currentPosition ?: 0) / 1000).toInt()
-        runIo {
-            api.artifactLog(sebab, ext, quality, ke, width, height, posisi, dropped)
-        }
+        val body = JSONObject()
+            .put("sebab", sebab)
+            .put("ext", ext)
+            .put("quality", quality)
+            .put("ke", ke)
+            .put("width", width)
+            .put("height", height)
+            .put("posisi", posisi)
+            .put("dropped", dropped)
+        runIo { api.artifactLog(body) }
     }
 
     /** Tinggi track video adaptif yang benar-benar ada. */

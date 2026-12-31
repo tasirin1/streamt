@@ -2811,6 +2811,7 @@ object Logic {
      * 1080p/720p (decoder + data terbuang di STB/HP kentang).
      * Layar portrait HP dibalik: film selalu landscape.
      */
+    const val ARTIFACT_LOG_THROTTLE_MS = 10_000L
     const val MIN_VIDEO_WIDTH_PX = 640
     const val MIN_VIDEO_HEIGHT_PX = 360
 
@@ -2856,13 +2857,13 @@ object Logic {
         choice: Int
     ): Int? {
         val valid = tracks.filter { it.first > 0 && it.second > 0 }
-        if (valid.isEmpty()) return null
         val picked = sanitizeResolutionChoice(choice)
-        if (picked > 0) {
-            return picked.takeIf { h -> valid.any { it.second == h } }
-        }
         val fit = valid.filter { it.first <= screenW && it.second <= screenH }
-        return if (fit.isNotEmpty()) {
+        return if (valid.isEmpty()) {
+            null
+        } else if (picked > 0) {
+            picked.takeIf { h -> valid.any { it.second == h } }
+        } else if (fit.isNotEmpty()) {
             fit.maxWithOrNull(
                 compareBy({ it.second }, { it.first })
             )?.second
