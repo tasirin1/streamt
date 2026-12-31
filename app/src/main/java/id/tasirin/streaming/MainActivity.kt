@@ -324,6 +324,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private companion object {
         const val DETAIL_CACHE_MS = 300_000L
+        const val SOURCE_RETRY_DELAY_MS = 1200L
         const val RESUME_SAVE_MIN_MOVE_SEC = 5.0
         const val NAV_RAIL_WIDTH_DP = 96
         const val NAV_RAIL_CELL_DP = 68
@@ -3702,48 +3703,59 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
         }
         waitSourceLanes(deviceFuture, serverFuture)
-        val firstEmpty = synchronized(emitLock) { rawSources.isEmpty() }
-        if (firstEmpty) {
-            // Kadang sumber tidak ditemukan sesaat (log server
-            // count 0 beruntun 2026-12-31, token visitor basi /
-            // upstream sesaat): ulang sekali jalur perangkat +
-            // server dengan token visitor segar sebelum
-            // menyatakan kosong. IDLIX sudah retry gerbang 3x
-            // di IdlixMobile, pengulangan ini untuk MovieBox.
-            runCatching { Thread.sleep(1200) }
-            mobile.clearTokens()
-            val retryDevice = submitIo {
-                if (!Logic.isAdultProvider(detail.item.provider) &&
-                    detail.item.provider != "idlix"
-                ) {
-                    runCatching {
-                        mobile.sourcesProgressive(
-                            SourceRequest(
-                                detail.item.id,
-                                detail.dubs,
-                                ep.se,
-                                ep.ep,
-                                Logic.isAdultItem(detail.item),
-                                detail.item.provider,
-                                detail.item.detailPath,
-                                api.clientToken(),
-                                hevcSupported
-                            )
-                        ) { sources, captions -> emit(sources, captions) }
-                    }
-                }
+        if (synchronized(emitLock) { rawSources.isEmpty() }) {
+            retryEmptySources(detail, ep) { sources, captions ->
+                emit(sources, captions)
             }
-            val retryServer = submitIo {
-                serverLaneSources(detail, ep) { sources, captions ->
-                    emit(sources, captions)
-                }
-            }
-            waitSourceLanes(retryDevice, retryServer)
         }
         synchronized(emitLock) {
             return Logic.sortSources(rawSources, hevcSupported) to
                 Logic.sortCaptions(rawCaptions)
         }
+    }
+
+    /**
+     * Kadang sumber tidak ditemukan sesaat (log server
+     * count 0 beruntun 2026-12-31, token visitor basi /
+     * upstream sesaat): ulang sekali jalur perangkat +
+     * server dengan token visitor segar sebelum
+     * menyatakan kosong. IDLIX sudah retry gerbang 3x
+     * di IdlixMobile, pengulangan ini untuk MovieBox.
+     */
+    private fun retryEmptySources(
+        detail: Api.Detail,
+        ep: Episode,
+        emit: (List<PlaySource>, List<Caption>) -> Unit
+    ) {
+        runCatching { Thread.sleep(SOURCE_RETRY_DELAY_MS) }
+        mobile.clearTokens()
+        val retryDevice = submitIo {
+            if (!Logic.isAdultProvider(detail.item.provider) &&
+                detail.item.provider != "idlix"
+            ) {
+                runCatching {
+                    mobile.sourcesProgressive(
+                        SourceRequest(
+                            detail.item.id,
+                            detail.dubs,
+                            ep.se,
+                            ep.ep,
+                            Logic.isAdultItem(detail.item),
+                            detail.item.provider,
+                            detail.item.detailPath,
+                            api.clientToken(),
+                            hevcSupported
+                        )
+                    ) { sources, captions -> emit(sources, captions) }
+                }
+            }
+        }
+        val retryServer = submitIo {
+            serverLaneSources(detail, ep) { sources, captions ->
+                emit(sources, captions)
+            }
+        }
+        waitSourceLanes(retryDevice, retryServer)
     }
 
     /**
