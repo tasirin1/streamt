@@ -2200,30 +2200,42 @@ object Logic {
     // true bila ada yang dibuang.
     private fun stripSeasonSuffix(tokens: MutableList<String>): Boolean {
         val last = tokens.last()
-        if (seasonTokenRegex.matches(last)) {
-            tokens.removeAt(tokens.lastIndex)
-            return true
+        val prev = tokens.getOrNull(tokens.lastIndex - 1).orEmpty()
+        val pair = tokens.size > 2 &&
+            prev == "season" &&
+            last.all { it.isDigit() }
+        val stripped = when {
+            seasonTokenRegex.matches(last) -> {
+                tokens.removeAt(tokens.lastIndex)
+                true
+            }
+            pair || isSeasonRangePair(prev, last) -> {
+                if (tokens.size > 2) {
+                    repeat(2) { tokens.removeAt(tokens.lastIndex) }
+                    true
+                } else {
+                    false
+                }
+            }
+            else -> false
         }
-        if (tokens.size <= 2) return false
-        val prev = tokens[tokens.lastIndex - 1]
-        val pair = prev == "season" && last.all { it.isDigit() }
-        if (pair || isSeasonRangePair(prev, last)) {
-            repeat(2) { tokens.removeAt(tokens.lastIndex) }
-            return true
-        }
-        return false
+        return stripped
     }
 
     // Pasangan angka rentang season wajar ("1 4" dari
     // "S1-S4" tanpa huruf S), bukan tahun/judul angka.
     private fun isSeasonRangePair(prev: String, last: String): Boolean {
-        if (!prev.all { it.isDigit() } ||
-            !last.all { it.isDigit() }
-        ) return false
-        val from = prev.toIntOrNull() ?: return false
-        val to = last.toIntOrNull() ?: return false
-        return from in 1..MAX_SEASON_NUMBER &&
-            to in 1..MAX_SEASON_NUMBER && from < to
+        val numeric = prev.isNotEmpty() &&
+            last.isNotEmpty() &&
+            prev.all { it.isDigit() } &&
+            last.all { it.isDigit() }
+        val from = if (numeric) prev.toIntOrNull() else null
+        val to = if (numeric) last.toIntOrNull() else null
+        return from != null &&
+            to != null &&
+            from in 1..MAX_SEASON_NUMBER &&
+            to in 1..MAX_SEASON_NUMBER &&
+            from < to
     }
 
     /**
@@ -2238,9 +2250,8 @@ object Logic {
     fun seasonRangeSpan(title: String): Int {
         val tokens = titleKey(title).split(" ")
             .filter { it.isNotEmpty() }
-        if (tokens.size < 3) return 0
-        val last = tokens.last()
-        val prev = tokens[tokens.lastIndex - 1]
+        val last = tokens.lastOrNull().orEmpty()
+        val prev = tokens.getOrNull(tokens.lastIndex - 1).orEmpty()
         val from = when {
             seasonTokenRegex.matches(prev) ->
                 prev.drop(1).toIntOrNull()
@@ -2253,9 +2264,15 @@ object Logic {
             last.all { it.isDigit() } -> last.toIntOrNull()
             else -> null
         }
-        if (from == null || to == null) return 0
-        val valid = isSeasonRangePair(from.toString(), to.toString())
-        return if (valid) to - from + 1 else 0
+        val valid = tokens.size >= 3 &&
+            from != null &&
+            to != null &&
+            isSeasonRangePair(from.toString(), to.toString())
+        return if (valid && from != null && to != null) {
+            to - from + 1
+        } else {
+            0
+        }
     }
 
     /**
@@ -2265,10 +2282,11 @@ object Logic {
      * utama. Subject 6.6 per-season tidak mengalahkan
      * S1-S6 rating 9.1 walau datang duluan/terakhir.
      */
-    fun cardRepresentativeScore(item: CatalogItem): Double = seasonRangeSpan(item.title) * CARD_RANGE_WEIGHT +
-            (item.rating.toDoubleOrNull() ?: 0.0) * CARD_RATING_WEIGHT +
-            (if (isIndonesianVariant(item.title)) 0.0 else CARD_PLAIN_TITLE_BONUS) +
-            (if (item.poster.isNotEmpty()) 1.0 else 0.0)
+    fun cardRepresentativeScore(item: CatalogItem): Double =
+        seasonRangeSpan(item.title) * CARD_RANGE_WEIGHT +
+        (item.rating.toDoubleOrNull() ?: 0.0) * CARD_RATING_WEIGHT +
+        (if (isIndonesianVariant(item.title)) 0.0 else CARD_PLAIN_TITLE_BONUS) +
+        (if (item.poster.isNotEmpty()) 1.0 else 0.0)
 
     /**
      * Kandidat adalah varian judul yang sama dengan
@@ -2373,10 +2391,8 @@ object Logic {
         Regex("^(s\\d+ e\\d+|episode \\d+|film)$", RegexOption.IGNORE_CASE)
 
     // Nama episode asli mengalahkan nama generik.
-    private fun betterEpisodeName(
-        current: Episode,
-        candidate: Episode
-    ): Boolean = genericEpisodeRegex.matches(current.name.trim()) &&
+    private fun betterEpisodeName(current: Episode, candidate: Episode): Boolean =
+        genericEpisodeRegex.matches(current.name.trim()) &&
         candidate.name.isNotBlank() &&
         !genericEpisodeRegex.matches(candidate.name.trim())
 
@@ -2532,8 +2548,8 @@ object Logic {
         val rep = ranked.first()
         val episodes = mergePartEpisodes(parts, rep)
         fun fill(select: (CatalogItem) -> String): String = ranked.firstNotNullOfOrNull {
-                select(it.item).ifEmpty { null }
-            } ?: ""
+            select(it.item).ifEmpty { null }
+        } ?: ""
         val item = rep.item.copy(
             title = cardTitle(rep.item),
             type = if (episodes.size > 1 ||

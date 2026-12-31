@@ -2897,10 +2897,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     // Gabung detail sendiri + detail semua varian judul
     // sama (maks 6, paralel); dub belum diketahui sama
     // sekali mempertahankan tanda kartu yang diklik.
-    private fun mergedVariantDetail(
-        detail: Api.Detail,
-        clicked: CatalogItem
-    ): Api.Detail {
+    private fun mergedVariantDetail(detail: Api.Detail, clicked: CatalogItem): Api.Detail {
         val matches = Logic.selectVariantMatches(
             detail.item,
             variantCandidates(detail.item),
@@ -2946,39 +2943,46 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         )
     }
 
-    private fun fetchDetail(item: CatalogItem): Api.Detail {
-        return try {
-            mergeVariantDetails(
-                enrichDetail(
-                    api.detail(
-                        item.provider,
-                        item.detailPath,
-                        knownAdult = Logic.isAdultItem(item),
-                        id = item.id
-                    )
-                ),
-                item
-            )
-        } catch (e: Api.RoomGateException) {
-            throw e
-        } catch (e: Exception) {
-            // Detail server gagal total: detail perangkat
-            // dulu sebelum error tampil, sama website.
-            if (Logic.isAdultProvider(item.provider)) throw e
-            val device = runCatching {
-                mobile.deviceDetail(item.id, Logic.isAdultItem(item))
-            }.getOrNull() ?: throw e
-            mergeVariantDetails(
-                Api.Detail(
-                    item.copy(type = device.type),
-                    "",
-                    "",
-                    device.episodes,
-                    device.dubs
-                ),
-                item
-            )
-        }
+    private fun fetchDetail(item: CatalogItem): Api.Detail = try {
+        mergeVariantDetails(
+            enrichDetail(
+                api.detail(
+                    item.provider,
+                    item.detailPath,
+                    knownAdult = Logic.isAdultItem(item),
+                    id = item.id
+                )
+            ),
+            item
+        )
+    } catch (e: Api.RoomGateException) {
+        throw e
+    } catch (e: Exception) {
+        // Detail server gagal total: detail perangkat dulu
+        // sebelum error tampil, sama website.
+        deviceDetailFallback(item, e)
+    }
+
+    // Detail perangkat cadangan; provider dewasa atau
+    // perangkat gagal = error asal diteruskan.
+    private fun deviceDetailFallback(
+        item: CatalogItem,
+        cause: Exception
+    ): Api.Detail {
+        if (Logic.isAdultProvider(item.provider)) throw cause
+        val device = runCatching {
+            mobile.deviceDetail(item.id, Logic.isAdultItem(item))
+        }.getOrNull() ?: throw cause
+        return mergeVariantDetails(
+            Api.Detail(
+                item.copy(type = device.type),
+                "",
+                "",
+                device.episodes,
+                device.dubs
+            ),
+            item
+        )
     }
 
     private fun openDetail(item: CatalogItem) {
@@ -3703,8 +3707,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             detail,
                             ep,
                             providerMatches,
-                            coveredIds,
-                            Logic.MAX_VARIANT_DETAILS,
                             onPartial
                         )
                     }.getOrDefault(
@@ -3731,14 +3733,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             {
                 runCatching {
                     val results = adultVariantSearch(provider, detail)
-                    variantSources(
-                        detail,
-                        ep,
+                    val matches = Logic.selectVariantMatches(
+                        detail.item,
                         results,
                         coveredIds,
-                        3,
-                        onPartial
+                        3
                     )
+                    variantSources(detail, ep, matches, onPartial)
                 }.getOrDefault(
                     emptyList<PlaySource>() to emptyList()
                 )
@@ -3748,10 +3749,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     // Pencarian varian judul dewasa satu provider; jalur
     // perangkat MVB/MVW dewasa identik, cukup moviebox.
-    private fun adultVariantSearch(
-        provider: String,
-        detail: Api.Detail
-    ): List<CatalogItem> {
+    private fun adultVariantSearch(provider: String, detail: Api.Detail): List<CatalogItem> {
         val movieBoxProvider = provider == "moviebox" ||
             provider == "moviebox-web"
         return if (adultMode && movieBoxProvider) {
@@ -3781,17 +3779,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun variantSources(
         detail: Api.Detail,
         ep: Episode,
-        results: List<CatalogItem>,
-        excludeIds: Set<String>,
-        max: Int,
+        matches: List<CatalogItem>,
         onPartial: (List<PlaySource>, List<Caption>) -> Unit
     ): Pair<List<PlaySource>, List<Caption>> {
-        val matches = Logic.selectVariantMatches(
-            detail.item,
-            results,
-            excludeIds,
-            max
-        )
         val sources = ArrayList<PlaySource>()
         val captions = ArrayList<Caption>()
         for (match in matches) {

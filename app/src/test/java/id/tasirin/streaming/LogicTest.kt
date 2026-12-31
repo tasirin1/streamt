@@ -2213,6 +2213,40 @@ class LogicTest {
         )
         assertFalse(subSaja.item.indonesianDub)
         assertEquals("Sub Indonesia", Logic.detailDubLabel(subSaja.item, subSaja.dubs))
+    }
+
+    @Test fun varianJudulSamaDanLabelSubTidakJadiDub() {
+        fun item(id: String, title: String, type: String = "series", year: String = "2013") =
+            CatalogItem(
+                id, title, type, "", year, "", "9.0", "d$id", "moviebox",
+                indonesianDub = Logic.isIndonesianVariant(title)
+            )
+        val s4Saja = DetailParts(
+            item("5767902122117418256", "Attack on Titan [Indonesian]"),
+            "",
+            "",
+            (1..16).map { Episode(4, it, "S4 E$it") },
+            listOf(
+                Dub(
+                    "5767902122117418256",
+                    "Indonesian sub",
+                    "d5767902122117418256"
+                )
+            )
+        )
+        val utama = DetailParts(
+            item("utama", "Attack on Titan"),
+            "",
+            "",
+            (1..4).flatMap { se ->
+                (1..13).map { ep -> Episode(se, ep, "S$se E$ep") }
+            },
+            listOf(
+                Dub("utama", "Original Audio", "dutama"),
+                Dub("dubid", "Indonesian Dub", "ddubid")
+            )
+        )
+        val merged = Logic.mergedDetailParts(listOf(s4Saja, utama))
         // Label generik "Indonesian" dari detail lain tidak
         // menaikkan subject yang terbukti sub jadi dub.
         val labelKonflik = Logic.mergeVariantDubs(
