@@ -2123,47 +2123,58 @@ class LogicTest {
         )
     }
 
-    @Test fun detailGabunganAttackOnTitanS4SajaJadiS1SampaiS4() {
-        fun item(id: String, title: String, type: String = "series", year: String = "2013") =
-            CatalogItem(
-                id, title, type, "", year, "", "9.0", "d$id", "moviebox",
-                indonesianDub = Logic.isIndonesianVariant(title)
+    // Fixture bug pemilik 2026-12-31 10:10: subject
+    // [Indonesian] S4 Indonesian sub + series utama.
+    private fun aoTItem(
+        id: String,
+        title: String,
+        type: String = "series",
+        year: String = "2013"
+    ): CatalogItem = CatalogItem(
+        id, title, type, "", year, "", "9.0", "d$id", "moviebox",
+        indonesianDub = Logic.isIndonesianVariant(title)
+    )
+
+    private fun aoTS4(): DetailParts = DetailParts(
+        aoTItem("5767902122117418256", "Attack on Titan [Indonesian]"),
+        "",
+        "",
+        (1..16).map { Episode(4, it, "S4 E$it") },
+        listOf(
+            Dub(
+                "5767902122117418256",
+                "Indonesian sub",
+                "d5767902122117418256"
             )
-        val s4Saja = DetailParts(
-            item("5767902122117418256", "Attack on Titan [Indonesian]"),
-            "",
-            "",
-            (1..16).map { Episode(4, it, "S4 E$it") },
-            listOf(
-                Dub(
-                    "5767902122117418256",
-                    "Indonesian sub",
-                    "d5767902122117418256"
+        )
+    )
+
+    private fun aoTUtama(): DetailParts = DetailParts(
+        aoTItem("utama", "Attack on Titan"),
+        "Deskripsi series utama.",
+        "Jepang",
+        (1..3).flatMap { se ->
+            (1..12).map { ep ->
+                Episode(
+                    se,
+                    ep,
+                    if (se == 1 && ep == 1) "To You, in 2000 Years" else "S$se E$ep"
                 )
-            )
+            }
+        } + (1..16).map { Episode(4, it, "") },
+        listOf(
+            Dub("utama", "Original Audio", "dutama"),
+            Dub("dubid", "Indonesian Dub", "ddubid")
         )
-        val utama = DetailParts(
-            item("utama", "Attack on Titan"),
-            "Deskripsi series utama.",
-            "Jepang",
-            (1..3).flatMap { se ->
-                (1..12).map { ep ->
-                    Episode(
-                        se,
-                        ep,
-                        if (se == 1 && ep == 1) "To You, in 2000 Years" else "S$se E$ep"
-                    )
-                }
-            } + (1..16).map { Episode(4, it, "") },
-            listOf(
-                Dub("utama", "Original Audio", "dutama"),
-                Dub("dubid", "Indonesian Dub", "ddubid")
-            )
-        )
+    )
+
+    @Test fun detailGabunganAttackOnTitanS4SajaJadiS1SampaiS4() {
+        val s4Saja = aoTS4()
+        val utama = aoTUtama()
         assertTrue(Logic.needsVariantMerge(s4Saja.item, s4Saja.episodes, s4Saja.dubs))
         assertFalse(
             Logic.needsVariantMerge(
-                item("film", "Film Sehat", type = "movie", year = "2024"),
+                aoTItem("film", "Film Sehat", type = "movie", year = "2024"),
                 emptyList(),
                 listOf(Dub("film", "Original Audio", "dfilm"))
             )
@@ -2195,36 +2206,8 @@ class LogicTest {
     }
 
     @Test fun varianJudulSamaDanLabelSubTidakJadiDub() {
-        fun item(id: String, title: String, type: String = "series", year: String = "2013") =
-            CatalogItem(
-                id, title, type, "", year, "", "9.0", "d$id", "moviebox",
-                indonesianDub = Logic.isIndonesianVariant(title)
-            )
-        val s4Saja = DetailParts(
-            item("5767902122117418256", "Attack on Titan [Indonesian]"),
-            "",
-            "",
-            (1..16).map { Episode(4, it, "S4 E$it") },
-            listOf(
-                Dub(
-                    "5767902122117418256",
-                    "Indonesian sub",
-                    "d5767902122117418256"
-                )
-            )
-        )
-        val utama = DetailParts(
-            item("utama", "Attack on Titan"),
-            "",
-            "",
-            (1..4).flatMap { se ->
-                (1..13).map { ep -> Episode(se, ep, "S$se E$ep") }
-            },
-            listOf(
-                Dub("utama", "Original Audio", "dutama"),
-                Dub("dubid", "Indonesian Dub", "ddubid")
-            )
-        )
+        val s4Saja = aoTS4()
+        val utama = aoTUtama()
         val merged = Logic.mergedDetailParts(listOf(s4Saja, utama))
         val labelKonflik = Logic.mergeVariantDubs(
             listOf(
@@ -2235,18 +2218,18 @@ class LogicTest {
         assertEquals(1, labelKonflik.size)
         assertEquals("Indonesian sub", labelKonflik.first().label)
         assertEquals("dx", labelKonflik.first().detailPath)
-        assertTrue(Logic.isVariantOf(s4Saja.item, item("rentang", "Attack on Titan S1-S4")))
+        assertTrue(Logic.isVariantOf(s4Saja.item, aoTItem("rentang", "Attack on Titan S1-S4")))
         assertTrue(Logic.isVariantOf(s4Saja.item, utama.item))
         assertFalse(
             Logic.isVariantOf(
                 s4Saja.item,
-                item("film2015", "Attack on Titan", type = "movie", year = "2015")
+                aoTItem("film2015", "Attack on Titan", type = "movie", year = "2015")
             )
         )
         assertFalse(
             Logic.isVariantOf(
                 s4Saja.item,
-                item("junior", "Attack on Titan: Junior High", year = "2015")
+                aoTItem("junior", "Attack on Titan: Junior High", year = "2015")
             )
         )
         val pilihan = Logic.selectVariantMatches(
@@ -2254,8 +2237,8 @@ class LogicTest {
             listOf(
                 utama.item,
                 s4Saja.item,
-                item("rentang", "Attack on Titan S1-S4"),
-                item("film2015", "Attack on Titan", type = "movie", year = "2015")
+                aoTItem("rentang", "Attack on Titan S1-S4"),
+                aoTItem("film2015", "Attack on Titan", type = "movie", year = "2015")
             ),
             excludeIds = merged.dubs.map { it.id }.toSet() + merged.item.id
         )
