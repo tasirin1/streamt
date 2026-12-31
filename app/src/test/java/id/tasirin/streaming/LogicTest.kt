@@ -2101,5 +2101,4 @@ class LogicTest {
         assertEquals("2013", ranked[0].year)
         assertEquals("Dub Indonesia", Logic.cardDubLabel(ranked[0]))
     }
-
 }

@@ -1485,7 +1485,8 @@ object Logic {
     fun indonesianSearchQuery(query: String): String {
         val q = query.trim()
         val words = titleKey(q).split(" ")
-        val skip = q.isEmpty() || isIndonesianVariant(q) ||
+        val skip = q.isEmpty() ||
+            isIndonesianVariant(q) ||
             words.any { it in setOf("indonesian", "indonesia", "indo") }
         return if (skip) "" else "$q [indonesian]"
     }
