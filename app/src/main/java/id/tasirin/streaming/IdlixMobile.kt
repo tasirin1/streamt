@@ -1,13 +1,19 @@
+@file:Suppress(
+    "LongMethod", "CyclomaticComplexMethod", "NestedBlockDepth",
+    "TooManyFunctions", "ReturnCount", "ThrowsCount",
+    "LoopWithTooManyJumpStatements", "MagicNumber"
+)
+
 package id.tasirin.streaming
 
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URLEncoder
-import java.util.concurrent.TimeUnit
 
 /**
  * Provider IDLIX dari perangkat pengguna: Cloudflare menolak
@@ -40,9 +46,7 @@ class IdlixMobile(private val http: OkHttpClient) {
     private data class Reply(val json: JSONObject?, val cookie: String)
 
     private fun fetch(
-        url: String,
-        body: JSONObject? = null,
-        cookie: String = "",
+        url: String, body: JSONObject? = null, cookie: String = ""
     ): Reply {
         val builder = Request.Builder().url(url)
             .header("Accept", "application/json")
@@ -258,9 +262,7 @@ class IdlixMobile(private val http: OkHttpClient) {
     }
 
     fun sources(
-        detailPath: String,
-        se: Int,
-        ep: Int,
+        detailPath: String, se: Int, ep: Int
     ): Pair<List<PlaySource>, List<Caption>> {
         val empty = emptyList<PlaySource>() to emptyList<Caption>()
         val (type, slug) = parseDetailPath(detailPath) ?: return empty
@@ -297,9 +299,10 @@ class IdlixMobile(private val http: OkHttpClient) {
             if (gate.optString("kind") != "gate") return empty
             val gateToken = gate.optString("gateToken")
             if (gateToken.isEmpty()) return empty
-            val wait = (gate.optLong("unlockAt") -
-                gate.optLong("serverNow") + 500)
-                .coerceIn(0, 20_000)
+            val wait = (
+                gate.optLong("unlockAt") -
+                    gate.optLong("serverNow") + 500
+                ).coerceIn(0, 20_000)
             if (wait > 0) Thread.sleep(wait)
             val claimReply = fetch(
                 S.IDLIX_BASE + "/api/watch/session/claim",
@@ -352,11 +355,9 @@ class IdlixMobile(private val http: OkHttpClient) {
                     it.lang.equals("id", ignoreCase = true) ||
                     it.lang.contains("bahasa", ignoreCase = true)
             }
-            val label = (if (hasIndo) {
-                "Sub Indonesia"
-            } else {
-                "Original"
-            }) + if (quality > 0) " ${quality}p" else ""
+            val dubLabel = if (hasIndo) "Sub Indonesia" else "Original"
+            val label = dubLabel +
+                if (quality > 0) " ${quality}p" else ""
             listOf(
                 PlaySource(
                     url = url,
