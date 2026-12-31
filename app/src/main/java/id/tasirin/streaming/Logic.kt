@@ -2093,8 +2093,8 @@ object Logic {
      * tidak bocor ke penonton mode biasa/banner katalog.
      */
     fun remoteAdult(metaAdult: Boolean, provider: String, title: String): Boolean = metaAdult ||
-            isAdultProvider(provider) ||
-            isAdultSubject(title, "")
+        isAdultProvider(provider) ||
+        isAdultSubject(title, "")
 
     fun episodeLabel(episode: Episode): String =
         if (episode.se > 0) "S${episode.se} E${episode.ep}" else "Film"
