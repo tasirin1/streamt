@@ -201,8 +201,11 @@ class Api {
             requireRoomToken()
             return idlix.home(page)
         }
-        val q = if (section.isEmpty()) "?page=$page"
-        else "?section=${enc(section)}&page=$page"
+        val q = if (section.isEmpty()) {
+            "?page=$page"
+        } else {
+            "?section=${enc(section)}&page=$page"
+        }
         val items = get(providerPath(provider, S.E_HOME + q))
             .optJSONArray("items")
         return parseItems(items, provider)

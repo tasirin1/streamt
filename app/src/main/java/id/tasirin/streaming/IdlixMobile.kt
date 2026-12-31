@@ -1,7 +1,12 @@
 @file:Suppress(
-    "LongMethod", "CyclomaticComplexMethod", "NestedBlockDepth",
-    "TooManyFunctions", "ReturnCount", "ThrowsCount",
-    "LoopWithTooManyJumpStatements", "MagicNumber"
+    "LongMethod",
+    "CyclomaticComplexMethod",
+    "NestedBlockDepth",
+    "TooManyFunctions",
+    "ReturnCount",
+    "ThrowsCount",
+    "LoopWithTooManyJumpStatements",
+    "MagicNumber"
 )
 
 package id.tasirin.streaming
@@ -46,7 +51,9 @@ class IdlixMobile(private val http: OkHttpClient) {
     private data class Reply(val json: JSONObject?, val cookie: String)
 
     private fun fetch(
-        url: String, body: JSONObject? = null, cookie: String = ""
+        url: String,
+        body: JSONObject? = null,
+        cookie: String = ""
     ): Reply {
         val builder = Request.Builder().url(url)
             .header("Accept", "application/json")
@@ -262,7 +269,9 @@ class IdlixMobile(private val http: OkHttpClient) {
     }
 
     fun sources(
-        detailPath: String, se: Int, ep: Int
+        detailPath: String,
+        se: Int,
+        ep: Int
     ): Pair<List<PlaySource>, List<Caption>> {
         val empty = emptyList<PlaySource>() to emptyList<Caption>()
         val (type, slug) = parseDetailPath(detailPath) ?: return empty
