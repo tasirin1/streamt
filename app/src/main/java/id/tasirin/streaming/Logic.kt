@@ -1484,12 +1484,10 @@ object Logic {
      */
     fun indonesianSearchQuery(query: String): String {
         val q = query.trim()
-        if (q.isEmpty() || isIndonesianVariant(q)) return ""
         val words = titleKey(q).split(" ")
-        if (words.any { it in setOf("indonesian", "indonesia", "indo") }) {
-            return ""
-        }
-        return "$q [indonesian]"
+        val skip = q.isEmpty() || isIndonesianVariant(q) ||
+            words.any { it in setOf("indonesian", "indonesia", "indo") }
+        return if (skip) "" else "$q [indonesian]"
     }
 
     /** Kartu punya varian Dub Indonesia (flag gabungan/tag). */
