@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.1.34] - 2026-12-31
+
+### Fixed
+
+- Relevansi pencarian: hasil gabungan perangkat+server
+  kini diurutkan skor judul (persis, persis+season/rentang
+  season series utama, awalan, mengandung, sebagian kata;
+  series berjudul sama di atas film, rating hanya
+  tie-break kecil), bukan urutan mentah upstream. Cari
+  "attack on titan" tidak lagi menaruh film 2015/2023 dan
+  final di baris atas di atas series utama S1-S4
+  (screenshot pemilik 2026-12-31 08:36). Halaman berikut
+  ikut diurutkan bersama hasil lama; katalog etalase
+  tanpa kata cari tidak berubah. Tes regresi
+  pencarianAttackOnTitanSeriesUtamaTeratas.
+
 ## [0.1.33] - 2026-12-31
 
 ### Fixed

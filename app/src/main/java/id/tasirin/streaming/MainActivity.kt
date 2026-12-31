@@ -1093,7 +1093,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     }
                     loading = false
                     val before = rawItems
-                    val merged = Logic.appendCatalog(before, result.pages)
+                    // Halaman berikut ikut diurutkan relevansi
+                    // bersama hasil lama: judul persis yang baru
+                    // muncul di halaman 2 naik ke atas, bukan
+                    // terkubur urutan mentah upstream.
+                    val merged = Logic.rankSearchResults(
+                        Logic.appendCatalog(before, result.pages), q,
+                    )
                     if (result.roomGate) {
                         pendingAfterRejoin = {
                             if (screenKind == "search" &&
@@ -1184,7 +1190,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val q = query
             runIo {
                 val result = fetch(1, adult, q)
-                val merged = Logic.mergeCatalog(result.pages)
+                // Relevansi judul menentukan urutan, bukan
+                // urutan mentah upstream gabungan MVB+MVW.
+                val merged = Logic.rankSearchResults(
+                    Logic.mergeCatalog(result.pages), q,
+                )
                 postUi {
                     if (!Logic.shouldApplyAsync(
                             instance, screenInstance,

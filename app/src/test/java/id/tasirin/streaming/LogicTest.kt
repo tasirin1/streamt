@@ -487,6 +487,84 @@ class LogicTest {
         assertEquals(listOf("Squid Game", "Lain"), merged.map { it.title })
     }
 
+    @Test fun pencarianAttackOnTitanSeriesUtamaTeratas() {
+        // Screenshot pemilik 2026-12-31 08:36: cari "attack on
+        // titan" 21 hasil, film 2015 rating 5.0 dan film 2023
+        // rating 2.6 serta final 2024/2023 di baris atas,
+        // series utama tidak terlihat teratas. Urutan di bawah
+        // meniru urutan mentah upstream itu.
+        fun item(
+            title: String, type: String, year: String, rating: String,
+        ) = CatalogItem(
+            title + year, title, type, "", year, "", rating,
+            "d$title$year", "moviebox",
+        )
+        val upstream = listOf(
+            item("Attack on Titan", "movie", "2015", "5.0"),
+            item("Attack on Titan", "movie", "2023", "2.6"),
+            item("Attack on Titan: The Last Attack", "movie", "2024", "8.0"),
+            item("Attack on Titan: The Final Season", "series", "2023", "8.8"),
+            item("Attack on Titan: Junior High", "series", "2015", "7.0"),
+            item(
+                "Attack on Titan: Crimson Bow and Arrow",
+                "movie", "2014", "7.5",
+            ),
+            item("Attack on Titan S1-S4", "series", "2013", "9.0"),
+            item("Attack on Titan", "series", "2013", "9.0"),
+            item("Shingeki: Attack on Titan", "series", "2013", "8.0"),
+            item("Titan Attack", "movie", "2020", "6.0"),
+            item("Demon Slayer", "series", "2019", "9.5"),
+        )
+        val ranked = Logic.rankSearchResults(upstream, "attack on titan")
+        assertEquals(
+            listOf(
+                // Series utama judul persis, lalu rentang season.
+                "Attack on Titan|series|2013",
+                "Attack on Titan S1-S4|series|2013",
+                // Film berjudul sama sesudah series; rating
+                // hanya tie-break di tingkat+tipe sama.
+                "Attack on Titan|movie|2015",
+                "Attack on Titan|movie|2023",
+                // Awalan: spin-off/final series sebelum film.
+                "Attack on Titan: The Final Season|series|2023",
+                "Attack on Titan: Junior High|series|2015",
+                "Attack on Titan: The Last Attack|movie|2024",
+                "Attack on Titan: Crimson Bow and Arrow|movie|2014",
+                // Mengandung, sebagian kata, tidak cocok.
+                "Shingeki: Attack on Titan|series|2013",
+                "Titan Attack|movie|2020",
+                "Demon Slayer|series|2019",
+            ),
+            ranked.map { "${it.title}|${it.type}|${it.year}" },
+        )
+        // Tingkat relevansi: persis > persis+season > awalan
+        // > mengandung > sebagian kata.
+        assertEquals(0, Logic.searchRelevance("Attack on Titan", "attack on titan"))
+        assertEquals(
+            1,
+            Logic.searchRelevance("Attack on Titan Season 1-4", "attack on titan"),
+        )
+        assertEquals(
+            1,
+            Logic.searchRelevance("Attack on Titan S4", "attack on titan"),
+        )
+        assertEquals(
+            2,
+            Logic.searchRelevance(
+                "Attack on Titan: Junior High", "attack on titan",
+            ),
+        )
+        assertEquals(
+            3,
+            Logic.searchRelevance("Shingeki: Attack on Titan", "attack on titan"),
+        )
+        assertTrue(
+            Logic.searchRelevance("Titan Attack", "attack on titan") > 3,
+        )
+        // Tanpa kata cari urutan etalase tidak disentuh.
+        assertEquals(upstream, Logic.rankSearchResults(upstream, ""))
+    }
+
     @Test fun alamatServerTunggalAsalKoyeb() {
         assertEquals(
             "https://minor-dennie-tasirin1-8ccfdbfe.cloud.mistral.run",

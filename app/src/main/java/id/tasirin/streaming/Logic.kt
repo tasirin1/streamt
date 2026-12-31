@@ -1254,6 +1254,74 @@ object Logic {
         }
     }
 
+    // Sisa judul sesudah kata cari persis berupa penanda
+    // season/rentang season series utama: "s1 s4",
+    // "season 1 4", "s4", "1 4" (tanda baca sudah jadi
+    // spasi oleh titleKey).
+    private val seasonSuffixRegex =
+        Regex("^(s|season) ?\\d+( (s|season) ?\\d+| \\d+)?$|^\\d+ \\d+$")
+
+    /**
+     * Tingkat relevansi judul terhadap kata cari (kecil =
+     * atas), sama website: judul persis, persis + season/
+     * rentang season (series utama "S1-S4"), awalan kata
+     * cari, mengandung kata cari, lalu sebagian kata.
+     * Dulu pencarian menampilkan urutan mentah upstream:
+     * "attack on titan" menaruh film 2015/2023 dan final
+     * di baris atas, series utama terkubur (screenshot
+     * pemilik 2026-12-31 08:36, 21 hasil).
+     */
+    fun searchRelevance(title: String, query: String): Int {
+        val t = titleKey(title)
+        val q = titleKey(query)
+        if (q.isEmpty() || t.isEmpty()) return SEARCH_TIER_NONE
+        val rest = t.removePrefix(q).trim()
+        return when {
+            t == q -> 0
+            t.startsWith("$q ") && seasonSuffixRegex.matches(rest) -> 1
+            t.startsWith("$q ") -> 2
+            t.contains(q) -> 3
+            else -> {
+                val words = q.split(" ")
+                val hit = words.count { it in t }
+                if (hit == 0) SEARCH_TIER_NONE else 4 + (words.size - hit)
+            }
+        }
+    }
+
+    private const val SEARCH_TIER_NONE = 99
+
+    /**
+     * Urutkan hasil pencarian gabungan perangkat+server
+     * menurut relevansi, bukan urutan mentah upstream.
+     * Judul persis dan persis+season satu kelompok judul
+     * inti: di kelompok itu series di atas film berjudul
+     * sama (film "Attack on Titan" 2015 tidak lagi di
+     * atas series utama S1-S4), lalu judul persis di atas
+     * rentang season. Rating hanya tie-break kecil di
+     * tingkat+tipe yang sama; urutan upstream jadi
+     * penentu terakhir. Katalog tanpa kata cari tidak
+     * lewat sini, urutan etalase tetap.
+     */
+    fun rankSearchResults(
+        items: List<CatalogItem>, query: String,
+    ): List<CatalogItem> {
+        if (titleKey(query).isEmpty()) return items
+        val scored = items.mapIndexed { index, item ->
+            Triple(searchRelevance(item.title, query), index, item)
+        }
+        return scored.sortedWith(
+            compareBy<Triple<Int, Int, CatalogItem>> {
+                if (it.first <= 1) 0 else it.first
+            }.thenBy { if (it.third.type == "series") 0 else 1 }
+                .thenBy { it.first }
+                .thenByDescending {
+                    it.third.rating.toDoubleOrNull() ?: 0.0
+                }
+                .thenBy { it.second },
+        ).map { it.third }
+    }
+
     /**
      * Gaya tombol Coba lagi: gagal total (tidak ada judul)
      * tombol besar merah; gagal sebagian (katalog tampil)
