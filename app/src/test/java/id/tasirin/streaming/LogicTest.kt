@@ -1425,6 +1425,25 @@ class LogicTest {
         for (lang in listOf("English", "en", "Hindi", "Indian")) {
             assertFalse(lang, Logic.isIndonesianCaption(lang))
         }
+        // Bahasa Melayu/Malaysia bukan Indonesia: caption
+        // Melayu saja tidak menghentikan buruan dan tidak
+        // dipilih otomatis mengalahkan Indonesia.
+        for (lang in listOf(
+            "Bahasa Melayu", "Bahasa Malaysia", "Malay", "ms-MY"
+        )) {
+            assertFalse(lang, Logic.isIndonesianCaption(lang))
+        }
+        val malayOnly = listOf(Caption("Bahasa Melayu", "/ms"))
+        assertTrue(Logic.needsCaptionHunt(malayOnly, true))
+        val malayFirst = listOf(
+            Caption("Bahasa Melayu", "/ms"),
+            Caption("Bahasa Indonesia", "/id")
+        )
+        assertEquals(1, Logic.pickCaptionIndex(malayFirst, "", false))
+        assertEquals(
+            "Bahasa Indonesia",
+            Logic.sortCaptions(malayFirst).first().lang
+        )
         // extCaptions kosong atau hanya bahasa lain dengan
         // sumber jalan = buru menyusul; sudah ada Indonesia
         // atau tidak ada sumber = tidak berburu sia-sia.

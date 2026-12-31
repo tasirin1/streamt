@@ -837,9 +837,16 @@ object Logic {
     fun isIndonesianCaption(lang: String): Boolean {
         val l = lang.trim().lowercase()
         val code = Regex("(^|[^a-z])(id|ind|in)([^a-z]|$)")
-        return l.contains("indo")
+        // "Bahasa Melayu"/"Bahasa Malaysia" bukan Indonesia:
+        // kata "bahasa" saja dulu mengangkat caption Melayu
+        // jadi Indonesia, buruan caption Indonesia berhenti
+        // dan pilihan otomatis memutar Melayu.
+        val malay = (l.contains("melayu") ||
+            l.contains("malaysia") || l.contains("malay")) &&
+            !l.contains("indonesia")
+        return !malay && (l.contains("indo")
             || l.contains("bahasa")
-            || code.containsMatchIn(l)
+            || code.containsMatchIn(l))
     }
 
     /** Indonesia selalu teratas, bahasa lain urutan asal. */
