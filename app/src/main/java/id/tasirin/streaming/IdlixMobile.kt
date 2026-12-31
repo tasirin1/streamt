@@ -280,11 +280,7 @@ class IdlixMobile(private val http: OkHttpClient) {
         else -> ""
     }
 
-    fun sources(
-        detailPath: String,
-        se: Int,
-        ep: Int
-    ): Pair<List<PlaySource>, List<Caption>> {
+    fun sources(detailPath: String, se: Int, ep: Int): Pair<List<PlaySource>, List<Caption>> {
         // Gerbang kadang menolak claim pertama (pemilik
         // 2026-12-31: kadang sumber kosong sama sekali):
         // coba gerbang segar maks 3x sebelum menyerah.

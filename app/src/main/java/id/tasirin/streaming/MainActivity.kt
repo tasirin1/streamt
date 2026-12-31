@@ -3099,7 +3099,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         rootCol.addView(
             scroll,
             LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
             )
         )
         show(navShell("beranda", rootCol))
