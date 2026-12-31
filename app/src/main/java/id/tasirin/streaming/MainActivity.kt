@@ -3405,7 +3405,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             captions.addAll(found.second)
                         }
                     }
-                    sources to captions
+                    sources.toList() to captions.toList()
                 }.getOrDefault(emptyList<PlaySource>() to emptyList())
             }
         }
