@@ -1906,9 +1906,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * Dub Indonesia); judul tak ditemukan dilewati, bukan
      * kartu mati.
      */
-    private fun franchiseJobs(
-        section: String
-    ): List<() -> List<CatalogItem>> =
+    private fun franchiseJobs(section: String): List<() -> List<CatalogItem>> =
         Logic.franchiseTitles(section).chunked(6).map { chunk ->
             {
                 val cards = ArrayList<CatalogItem>()

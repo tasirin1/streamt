@@ -591,7 +591,7 @@ class LogicTest {
         assertTrue(Logic.hasIndonesianDub(ranked.first()))
         assertEquals("Dub Indonesia", Logic.cardDubLabel(ranked.first()))
         assertEquals("Attack on Titan", Logic.cardTitle(ranked.first()))
-        assertEquals("", Logic.cardDubLabel(ranked[2]))
+        assertEquals("", Logic.cardDubLabel(ranked[1]))
         // Katalog: kartu bertanda Dub Indonesia diangkat ke
         // depan, urutan lain stabil.
         val catalog = Logic.orderCatalog(merged, adultMode = false)
