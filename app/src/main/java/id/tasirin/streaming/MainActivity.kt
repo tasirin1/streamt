@@ -950,7 +950,24 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun deviceSearchLogged(
         query: String, page: Int,
     ): List<CatalogItem> {
-        val items = runCatching { mobile.deviceSearch(query, page) }
+        // Samakan website terbukti: pencarian H5 perangkat
+        // + pencarian mobile, hasilnya digabung wakil kartu.
+        val h5 = runCatching {
+            mobile.h5Search(query, page, api.clientToken())
+        }
+        val mob = runCatching { mobile.deviceSearch(query, page) }
+        val items = if (h5.isSuccess || mob.isSuccess) {
+            Result.success(
+                Logic.mergeCatalog(
+                    listOf(
+                        h5.getOrElse { emptyList() },
+                        mob.getOrElse { emptyList() },
+                    )
+                )
+            )
+        } else {
+            mob
+        }
         val list = items.getOrElse { emptyList() }
         api.searchLog(
             status = when {

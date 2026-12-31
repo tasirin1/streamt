@@ -415,6 +415,75 @@ class MovieBoxMobile(
     }
 
     /**
+     * Pencarian normal H5 dari perangkat, persis website
+     * yang terbukti di perangkat pemilik 2026-12-31 11:02
+     * (Attack on Titan S1... Dub Indonesia teratas):
+     * POST subject/search perPage 20 dari IP pengguna,
+     * header H5 sama jalur sumber. Pencarian mobile saja
+     * tidak mengembalikan subject series utama di aplikasi.
+     */
+    fun h5Search(
+        query: String, page: Int, clientToken: String,
+    ): List<CatalogItem> {
+        val body = JSONObject()
+            .put("keyword", query.take(100))
+            .put("page", page.coerceIn(1, 50))
+            .put("perPage", 20)
+            .toString()
+        for (host in listOf(S.H5HOST0, S.H5HOST1, S.H5HOST2)) {
+            val builder = Request.Builder().url(host + S.P_H5_SEARCH)
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .header("X-Request-Lang", "id")
+                .header(
+                    "X-Client-Info",
+                    "{\"timezone\":\"Asia/Kolkata\"}",
+                )
+                .header("X-No-High-Risk-Restrict", "1")
+            if (h5Bearer.isNotEmpty()) {
+                builder.header("Authorization", "Bearer $h5Bearer")
+            } else if (clientToken.isNotEmpty()) {
+                builder.header("X-Client-Token", clientToken)
+            }
+            builder.post(
+                body.toRequestBody("application/json".toMediaType())
+            )
+            try {
+                client.newCall(builder.build()).execute().use { resp ->
+                    resp.header("x-user")?.let { xUser ->
+                        try {
+                            val token = JSONObject(xUser)
+                                .optString("token")
+                            if (token.isNotEmpty()) h5Bearer = token
+                        } catch (_: Exception) {
+                            // abaikan
+                        }
+                    }
+                    val root = try {
+                        JSONObject(
+                            resp.peekBody(Api.MAX_BODY_BYTES).string()
+                        )
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val data = root?.optJSONObject("data")
+                    if (resp.isSuccessful && root?.optInt("code") == 0 &&
+                        data != null
+                    ) {
+                        return subjectItems(
+                            deepSubjects(data), "moviebox",
+                            adult = false,
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                // coba host berikut
+            }
+        }
+        throw IllegalStateException(Logic.GENERIC_ERROR)
+    }
+
+    /**
      * Katalog dewasa MovieBox (Midnight, tabId=9) dari
      * perangkat: etalase tab-operating + item-list per modul
      * (tabCode) + pelengkap pencarian kata kunci dewasa,

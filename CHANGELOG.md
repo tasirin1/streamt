@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.1.38] - 2026-12-31
+
+### Fixed
+
+- Pencarian aplikasi disamakan website yang terbukti di
+  perangkat pemilik 11:02 (Attack on Titan S1... Dub
+  Indonesia teratas): pencarian H5 dari perangkat
+  (subject/search perPage 20, header H5 website) kini
+  ikut digabung dengan pencarian mobile dan server,
+  wakil kartu subject rentang season terlengkap.
+  Sebelumnya aplikasi hanya pencarian mobile perangkat
+  yang tidak mengembalikan subject series utama.
+
 ## [0.1.37] - 2026-12-31
 
 ### Fixed
