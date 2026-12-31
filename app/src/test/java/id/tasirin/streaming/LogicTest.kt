@@ -498,16 +498,16 @@ class LogicTest {
         // Indonesia dan diangkat teratas. Urutan di bawah
         // meniru urutan mentah upstream itu.
         fun item(title: String, type: String, year: String, rating: String) = CatalogItem(
-                title + year,
-                title,
-                type,
-                "",
-                year,
-                "",
-                rating,
-                "d$title$year",
-                "moviebox"
-            )
+            title + year,
+            title,
+            type,
+            "",
+            year,
+            "",
+            rating,
+            "d$title$year",
+            "moviebox"
+        )
         val upstream = listOf(
             item("Attack on Titan", "movie", "2015", "5.0"),
             item("Attack on Titan", "movie", "2023", "2.6"),
@@ -562,6 +562,30 @@ class LogicTest {
             ),
             ranked.map { "${Logic.cardTitle(it)}|${it.type}|${it.year}" }
         )
+    }
+
+    @Test fun varianIndonesianMenyatuSatuKartu() {
+        fun item(title: String, type: String, year: String, rating: String) = CatalogItem(
+            title + year,
+            title,
+            type,
+            "",
+            year,
+            "",
+            rating,
+            "d$title$year",
+            "moviebox"
+        )
+        val merged = Logic.mergeCatalog(
+            listOf(
+                listOf(
+                    item("Attack on Titan", "movie", "2015", "5.0"),
+                    item("Attack on Titan [Indonesian]", "series", "2013", "9.0"),
+                    item("Attack on Titan", "series", "2013", "9.0")
+                )
+            )
+        )
+        val ranked = Logic.rankSearchResults(merged, "attack on titan")
         // Kartu teratas bertanda Dub Indonesia jelas, judul
         // tampil menyatu tanpa tag [Indonesian].
         assertTrue(Logic.hasIndonesianDub(ranked.first()))
@@ -594,6 +618,9 @@ class LogicTest {
         // sebagai judul biasa.
         assertFalse(Logic.isIndonesianVariant("Attack on Titan [Hindi]"))
         assertFalse(Logic.isIndonesianVariant("The Indonesian"))
+    }
+
+    @Test fun tingkatRelevansiPencarian() {
         // Tingkat relevansi: persis > persis+season > awalan
         // > mengandung > sebagian kata. Tag [Indonesian]
         // tidak menurunkan tingkat judul persis.
@@ -635,7 +662,20 @@ class LogicTest {
             Logic.searchRelevance("Titan Attack", "attack on titan") > 3
         )
         // Tanpa kata cari urutan tidak disentuh ranking.
-        assertEquals(merged, Logic.rankSearchResults(merged, ""))
+        val items = listOf(
+            CatalogItem(
+                "1",
+                "Demon Slayer",
+                "series",
+                "",
+                "2019",
+                "",
+                "9.5",
+                "d1",
+                "moviebox"
+            )
+        )
+        assertEquals(items, Logic.rankSearchResults(items, ""))
     }
 
     @Test fun waralabaUrutanCeritaDanKartuMenyatu() {

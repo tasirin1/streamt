@@ -1199,116 +1199,126 @@ object Logic {
         "franchise:lord-of-the-rings" to "The Lord of the Rings"
     )
 
-    fun isFranchiseSection(section: String): Boolean =
-        FRANCHISE_CHIPS.any { it.first == section }
+    fun isFranchiseSection(section: String): Boolean = FRANCHISE_CHIPS.any { it.first == section }
 
     /** Daftar judul waralaba urutan cerita: judul to tahun. */
-    fun franchiseTitles(section: String): List<Pair<String, String>> =
-        when (section) {
-            "franchise:marvel" -> listOf(
-                "Captain America: The First Avenger" to "2011",
-                "Captain Marvel" to "2019",
-                "Iron Man" to "2008",
-                "Iron Man 2" to "2010",
-                "The Incredible Hulk" to "2008",
-                "Thor" to "2011",
-                "The Avengers" to "2012",
-                "Thor: The Dark World" to "2013",
-                "Iron Man 3" to "2013",
-                "Captain America: The Winter Soldier" to "2014",
-                "Guardians of the Galaxy" to "2014",
-                "Guardians of the Galaxy Vol. 2" to "2017",
-                "Avengers: Age of Ultron" to "2015",
-                "Ant-Man" to "2015",
-                "Captain America: Civil War" to "2016",
-                "Black Widow" to "2021",
-                "Black Panther" to "2018",
-                "Spider-Man: Homecoming" to "2017",
-                "Doctor Strange" to "2016",
-                "Thor: Ragnarok" to "2017",
-                "Ant-Man and the Wasp" to "2018",
-                "Avengers: Infinity War" to "2018",
-                "Avengers: Endgame" to "2019",
-                "Spider-Man: Far From Home" to "2019",
-                "Shang-Chi and the Legend of the Ten Rings" to "2021",
-                "Eternals" to "2021",
-                "Spider-Man: No Way Home" to "2021",
-                "Doctor Strange in the Multiverse of Madness" to "2022",
-                "Thor: Love and Thunder" to "2022",
-                "Black Panther: Wakanda Forever" to "2022",
-                "Ant-Man and the Wasp: Quantumania" to "2023",
-                "Guardians of the Galaxy Vol. 3" to "2023",
-                "The Marvels" to "2023",
-                "Deadpool & Wolverine" to "2024",
-                "Captain America: Brave New World" to "2025",
-                "Thunderbolts" to "2025",
-                "The Fantastic Four: First Steps" to "2025"
-            )
-            "franchise:dc" -> listOf(
-                "Wonder Woman" to "2017",
-                "Wonder Woman 1984" to "2020",
-                "Man of Steel" to "2013",
-                "Batman v Superman: Dawn of Justice" to "2016",
-                "Suicide Squad" to "2016",
-                "Justice League" to "2017",
-                "Aquaman" to "2018",
-                "Shazam!" to "2019",
-                "Birds of Prey" to "2020",
-                "The Suicide Squad" to "2021",
-                "Black Adam" to "2022",
-                "Shazam! Fury of the Gods" to "2023",
-                "The Flash" to "2023",
-                "Blue Beetle" to "2023",
-                "Aquaman and the Lost Kingdom" to "2023",
-                "Joker" to "2019",
-                "The Batman" to "2022"
-            )
-            "franchise:harry-potter" -> listOf(
-                "Harry Potter and the Philosopher's Stone" to "2001",
-                "Harry Potter and the Chamber of Secrets" to "2002",
-                "Harry Potter and the Prisoner of Azkaban" to "2004",
-                "Harry Potter and the Goblet of Fire" to "2005",
-                "Harry Potter and the Order of the Phoenix" to "2007",
-                "Harry Potter and the Half-Blood Prince" to "2009",
-                "Harry Potter and the Deathly Hallows: Part 1" to "2010",
-                "Harry Potter and the Deathly Hallows: Part 2" to "2011"
-            )
-            "franchise:fast-furious" -> listOf(
-                "The Fast and the Furious" to "2001",
-                "2 Fast 2 Furious" to "2003",
-                "Fast & Furious" to "2009",
-                "Fast Five" to "2011",
-                "Fast & Furious 6" to "2013",
-                "The Fast and the Furious: Tokyo Drift" to "2006",
-                "Furious 7" to "2015",
-                "The Fate of the Furious" to "2017",
-                "Fast & Furious Presents: Hobbs & Shaw" to "2019",
-                "F9" to "2021",
-                "Fast X" to "2023"
-            )
-            "franchise:star-wars" -> listOf(
-                "Star Wars: Episode I - The Phantom Menace" to "1999",
-                "Star Wars: Episode II - Attack of the Clones" to "2002",
-                "Star Wars: Episode III - Revenge of the Sith" to "2005",
-                "Solo: A Star Wars Story" to "2018",
-                "Rogue One: A Star Wars Story" to "2016",
-                "Star Wars: Episode IV - A New Hope" to "1977",
-                "Star Wars: Episode V - The Empire Strikes Back" to "1980",
-                "Star Wars: Episode VI - Return of the Jedi" to "1983",
-                "Star Wars: Episode VII - The Force Awakens" to "2015",
-                "Star Wars: Episode VIII - The Last Jedi" to "2017",
-                "Star Wars: Episode IX - The Rise of Skywalker" to "2019"
-            )
-            "franchise:lord-of-the-rings" -> listOf(
-                "The Hobbit: An Unexpected Journey" to "2012",
-                "The Hobbit: The Desolation of Smaug" to "2013",
-                "The Hobbit: The Battle of the Five Armies" to "2014",
-                "The Lord of the Rings: The Fellowship of the Ring" to "2001",
-                "The Lord of the Rings: The Two Towers" to "2002",
-                "The Lord of the Rings: The Return of the King" to "2003"
-            )
-            else -> emptyList()
-        }
+    fun franchiseTitles(section: String): List<Pair<String, String>> = when (section) {
+        "franchise:marvel" -> MARVEL_TITLES
+        "franchise:dc" -> DC_TITLES
+        "franchise:harry-potter" -> HARRY_POTTER_TITLES
+        "franchise:fast-furious" -> FAST_FURIOUS_TITLES
+        "franchise:star-wars" -> STAR_WARS_TITLES
+        "franchise:lord-of-the-rings" -> LORD_OF_THE_RINGS_TITLES
+        else -> emptyList()
+    }
+
+    private val MARVEL_TITLES = listOf(
+        "Captain America: The First Avenger" to "2011",
+        "Captain Marvel" to "2019",
+        "Iron Man" to "2008",
+        "Iron Man 2" to "2010",
+        "The Incredible Hulk" to "2008",
+        "Thor" to "2011",
+        "The Avengers" to "2012",
+        "Thor: The Dark World" to "2013",
+        "Iron Man 3" to "2013",
+        "Captain America: The Winter Soldier" to "2014",
+        "Guardians of the Galaxy" to "2014",
+        "Guardians of the Galaxy Vol. 2" to "2017",
+        "Avengers: Age of Ultron" to "2015",
+        "Ant-Man" to "2015",
+        "Captain America: Civil War" to "2016",
+        "Black Widow" to "2021",
+        "Black Panther" to "2018",
+        "Spider-Man: Homecoming" to "2017",
+        "Doctor Strange" to "2016",
+        "Thor: Ragnarok" to "2017",
+        "Ant-Man and the Wasp" to "2018",
+        "Avengers: Infinity War" to "2018",
+        "Avengers: Endgame" to "2019",
+        "Spider-Man: Far From Home" to "2019",
+        "Shang-Chi and the Legend of the Ten Rings" to "2021",
+        "Eternals" to "2021",
+        "Spider-Man: No Way Home" to "2021",
+        "Doctor Strange in the Multiverse of Madness" to "2022",
+        "Thor: Love and Thunder" to "2022",
+        "Black Panther: Wakanda Forever" to "2022",
+        "Ant-Man and the Wasp: Quantumania" to "2023",
+        "Guardians of the Galaxy Vol. 3" to "2023",
+        "The Marvels" to "2023",
+        "Deadpool & Wolverine" to "2024",
+        "Captain America: Brave New World" to "2025",
+        "Thunderbolts" to "2025",
+        "The Fantastic Four: First Steps" to "2025"
+    )
+
+    private val DC_TITLES = listOf(
+        "Wonder Woman" to "2017",
+        "Wonder Woman 1984" to "2020",
+        "Man of Steel" to "2013",
+        "Batman v Superman: Dawn of Justice" to "2016",
+        "Suicide Squad" to "2016",
+        "Justice League" to "2017",
+        "Aquaman" to "2018",
+        "Shazam!" to "2019",
+        "Birds of Prey" to "2020",
+        "The Suicide Squad" to "2021",
+        "Black Adam" to "2022",
+        "Shazam! Fury of the Gods" to "2023",
+        "The Flash" to "2023",
+        "Blue Beetle" to "2023",
+        "Aquaman and the Lost Kingdom" to "2023",
+        "Joker" to "2019",
+        "The Batman" to "2022"
+    )
+
+    private val HARRY_POTTER_TITLES = listOf(
+        "Harry Potter and the Philosopher's Stone" to "2001",
+        "Harry Potter and the Chamber of Secrets" to "2002",
+        "Harry Potter and the Prisoner of Azkaban" to "2004",
+        "Harry Potter and the Goblet of Fire" to "2005",
+        "Harry Potter and the Order of the Phoenix" to "2007",
+        "Harry Potter and the Half-Blood Prince" to "2009",
+        "Harry Potter and the Deathly Hallows: Part 1" to "2010",
+        "Harry Potter and the Deathly Hallows: Part 2" to "2011"
+    )
+
+    private val FAST_FURIOUS_TITLES = listOf(
+        "The Fast and the Furious" to "2001",
+        "2 Fast 2 Furious" to "2003",
+        "Fast & Furious" to "2009",
+        "Fast Five" to "2011",
+        "Fast & Furious 6" to "2013",
+        "The Fast and the Furious: Tokyo Drift" to "2006",
+        "Furious 7" to "2015",
+        "The Fate of the Furious" to "2017",
+        "Fast & Furious Presents: Hobbs & Shaw" to "2019",
+        "F9" to "2021",
+        "Fast X" to "2023"
+    )
+
+    private val STAR_WARS_TITLES = listOf(
+        "Star Wars: Episode I - The Phantom Menace" to "1999",
+        "Star Wars: Episode II - Attack of the Clones" to "2002",
+        "Star Wars: Episode III - Revenge of the Sith" to "2005",
+        "Solo: A Star Wars Story" to "2018",
+        "Rogue One: A Star Wars Story" to "2016",
+        "Star Wars: Episode IV - A New Hope" to "1977",
+        "Star Wars: Episode V - The Empire Strikes Back" to "1980",
+        "Star Wars: Episode VI - Return of the Jedi" to "1983",
+        "Star Wars: Episode VII - The Force Awakens" to "2015",
+        "Star Wars: Episode VIII - The Last Jedi" to "2017",
+        "Star Wars: Episode IX - The Rise of Skywalker" to "2019"
+    )
+
+    private val LORD_OF_THE_RINGS_TITLES = listOf(
+        "The Hobbit: An Unexpected Journey" to "2012",
+        "The Hobbit: The Desolation of Smaug" to "2013",
+        "The Hobbit: The Battle of the Five Armies" to "2014",
+        "The Lord of the Rings: The Fellowship of the Ring" to "2001",
+        "The Lord of the Rings: The Two Towers" to "2002",
+        "The Lord of the Rings: The Return of the King" to "2003"
+    )
 
     /**
      * Kartu waralaba dari hasil cari satu judul: hanya judul
@@ -1316,19 +1326,15 @@ object Logic {
      * menyatu bertanda Dub Indonesia), film didahulukan.
      * Tidak ketemu = null, bukan kartu mati.
      */
-    fun franchiseCard(
-        candidates: List<CatalogItem>,
-        title: String,
-        year: String
-    ): CatalogItem? {
+    fun franchiseCard(candidates: List<CatalogItem>, title: String, year: String): CatalogItem? {
         val merged = mergeCatalog(listOf(candidates))
         fun matches(item: CatalogItem): Boolean {
             val key = titleKey(title)
             val candidate = titleKey(item.title)
-            val sameName = candidate == key ||
-                candidate.endsWith(" $key") || key.endsWith(" $candidate")
-            val sameYear = item.year.isEmpty() || year.isEmpty() ||
-                item.year.take(4) == year.take(4)
+            val suffix = candidate.endsWith(" $key") || key.endsWith(" $candidate")
+            val sameName = candidate == key || suffix
+            val yearOk = item.year.take(4) == year.take(4)
+            val sameYear = item.year.isEmpty() || year.isEmpty() || yearOk
             return sameName && sameYear
         }
         return merged.firstOrNull { it.type == "movie" && matches(it) }
@@ -1592,6 +1598,8 @@ object Logic {
             ) "" else cleaned
         }
 
+    private const val HISTORY_DUB_INDEX = 10
+
     // Riwayat terakhir ditonton lokal: satu baris per judul,
     // kolom dipisah tab, terbaru di atas, maks 30.
     fun encodeHistory(
@@ -1640,7 +1648,7 @@ object Logic {
                 genre = "", rating = "", detailPath = c[1], provider = c[0],
                 adult = c.getOrElse(6) { "0" } == "1",
                 type = c.getOrElse(9) { "movie" }.ifEmpty { "movie" },
-                indonesianDub = c.getOrElse(10) { "0" } == "1" ||
+                indonesianDub = c.getOrElse(HISTORY_DUB_INDEX) { "0" } == "1" ||
                     isIndonesianVariant(c[3])
             )
         }

@@ -1898,6 +1898,43 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         return hasil
     }
 
+    /**
+     * Pekerjaan kategori waralaba: judul dicari satu-satu
+     * menurut urutan cerita, dikelompokkan 6 judul per
+     * pekerjaan supaya tidak membanjiri server. Server MVB
+     * + perangkat (varian [Indonesian] menyatu bertanda
+     * Dub Indonesia); judul tak ditemukan dilewati, bukan
+     * kartu mati.
+     */
+    private fun franchiseJobs(
+        section: String
+    ): List<() -> List<CatalogItem>> =
+        Logic.franchiseTitles(section).chunked(6).map { chunk ->
+            {
+                val cards = ArrayList<CatalogItem>()
+                for ((title, year) in chunk) {
+                    val server = runCatching {
+                        api.search("moviebox", title, 1)
+                    }
+                    val device = runCatching {
+                        mobile.deviceSearch(title, 1)
+                    }
+                    if (server.isFailure && device.isFailure) {
+                        throw server.exceptionOrNull()
+                            ?: IllegalStateException("waralaba gagal")
+                    }
+                    val card = Logic.franchiseCard(
+                        server.getOrDefault(emptyList()) +
+                            device.getOrDefault(emptyList()),
+                        title,
+                        year
+                    )
+                    if (card != null) cards.add(card)
+                }
+                cards
+            }
+        }
+
     private fun showCatalog(restore: Boolean = false) {
         val instance = ++screenInstance
         screenKind = "catalog"
@@ -2170,37 +2207,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     }
                 }
             } else if (Logic.isFranchiseSection(section)) {
-                // Waralaba: judul dicari satu-satu menurut
-                // urutan cerita, dikelompokkan 6 judul per
-                // pekerjaan supaya tidak membanjiri server.
-                // Server MVB + perangkat (varian [Indonesian]
-                // menyatu bertanda Dub Indonesia); judul tak
-                // ditemukan dilewati, bukan kartu mati.
-                for (chunk in Logic.franchiseTitles(section).chunked(6)) {
-                    jobs.add {
-                        val cards = ArrayList<CatalogItem>()
-                        for ((title, year) in chunk) {
-                            val server = runCatching {
-                                api.search("moviebox", title, 1)
-                            }
-                            val device = runCatching {
-                                mobile.deviceSearch(title, 1)
-                            }
-                            if (server.isFailure && device.isFailure) {
-                                throw server.exceptionOrNull()
-                                    ?: IllegalStateException("waralaba gagal")
-                            }
-                            val card = Logic.franchiseCard(
-                                server.getOrDefault(emptyList()) +
-                                    device.getOrDefault(emptyList()),
-                                title,
-                                year
-                            )
-                            if (card != null) cards.add(card)
-                        }
-                        cards
-                    }
-                }
+                jobs.addAll(franchiseJobs(section))
             } else {
                 jobs.add { api.home("moviebox", section, page) }
                 if (section.isEmpty()) {
@@ -3420,44 +3427,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     } else {
                         api.search(provider, Logic.cardTitle(detail.item), 1)
                     }
-                    // Semua varian judul sama dikumpulkan,
-                    // termasuk subject "... [Indonesian]",
-                    // bukan hanya hasil pertama: satu kartu
-                    // menyatu, detailnya lengkap. Batas 3
-                    // subject per provider menjaga fetch wajar.
-                    val matches = results.filter {
-                        Logic.canCrossMatch(detail.item, it)
-                    }.distinctBy { it.detailPath + "|" + it.id }.take(3)
-                    val sources = ArrayList<PlaySource>()
-                    val captions = ArrayList<Caption>()
-                    for (match in matches) {
-                        val other = enrichDetail(
-                            api.detail(
-                                provider,
-                                match.detailPath,
-                                knownAdult = Logic.isAdultItem(match) ||
-                                    Logic.isAdultItem(detail.item),
-                                id = match.id
-                            )
-                        )
-                        val otherEp = other.episodes.firstOrNull {
-                            it.se == ep.se && it.ep == ep.ep
-                        } ?: if (ep.se == 0 && ep.ep == 0) {
-                            other.episodes.firstOrNull() ?: ep
-                        } else {
-                            null
-                        }
-                        if (otherEp != null) {
-                            val found = fetchSourcesForProgressive(
-                                other,
-                                otherEp,
-                                onPartial
-                            )
-                            sources.addAll(found.first)
-                            captions.addAll(found.second)
-                        }
-                    }
-                    sources.toList() to captions.toList()
+                    variantSources(provider, detail, ep, results, onPartial)
                 }.getOrDefault(emptyList<PlaySource>() to emptyList())
             }
         }
@@ -3465,6 +3435,50 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             .map { f -> runCatching { f.get() }.getOrDefault(emptyList<PlaySource>() to emptyList()) }
         return Logic.sortSources(all.flatMap { it.first }, hevcSupported) to
             Logic.sortCaptions(all.flatMap { it.second })
+    }
+
+    /**
+     * Semua varian judul sama di satu provider dikumpulkan,
+     * termasuk subject "... [Indonesian]", bukan hanya
+     * hasil pertama: satu kartu menyatu, detailnya lengkap.
+     * Batas 3 subject per provider menjaga fetch wajar.
+     */
+    private fun variantSources(
+        provider: String,
+        detail: Api.Detail,
+        ep: Episode,
+        results: List<CatalogItem>,
+        onPartial: (List<PlaySource>, List<Caption>) -> Unit
+    ): Pair<List<PlaySource>, List<Caption>> {
+        val matches = results.filter {
+            Logic.canCrossMatch(detail.item, it)
+        }.distinctBy { it.detailPath + "|" + it.id }.take(3)
+        val sources = ArrayList<PlaySource>()
+        val captions = ArrayList<Caption>()
+        for (match in matches) {
+            val other = enrichDetail(
+                api.detail(
+                    provider,
+                    match.detailPath,
+                    knownAdult = Logic.isAdultItem(match) ||
+                        Logic.isAdultItem(detail.item),
+                    id = match.id
+                )
+            )
+            val otherEp = other.episodes.firstOrNull {
+                it.se == ep.se && it.ep == ep.ep
+            } ?: if (ep.se == 0 && ep.ep == 0) {
+                other.episodes.firstOrNull() ?: ep
+            } else {
+                null
+            }
+            if (otherEp != null) {
+                val found = fetchSourcesForProgressive(other, otherEp, onPartial)
+                sources.addAll(found.first)
+                captions.addAll(found.second)
+            }
+        }
+        return sources.toList() to captions.toList()
     }
 
     /**
