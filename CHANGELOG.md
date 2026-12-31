@@ -7,8 +7,11 @@
 ### Added
 
 - Provider IDLIX (IDL) paritas website: katalog gabungan,
-  pencarian, dan varian sumber judul sama ikut IDLIX lewat
-  provider server; inisial IDL, label katalog MVB/MVW/IDL.
+  pencarian, detail, dan sumber judul sama ikut IDLIX;
+  inisial IDL, label katalog MVB/MVW/IDL. Katalog/detail/
+  sumber di-resolve perangkat (IP server ditolak
+  Cloudflare, terbukti log Koyeb count 0) tetap digerbang
+  token room, sumber/subtitle didaftarkan proksi opaque.
 
 
 ## [0.1.40] - 2026-12-31

@@ -629,4 +629,26 @@ internal object S {
                 28, 16, 106, 169, 151, 147
             )
         )
+
+    // Host provider IDLIX + CDN sumbernya, tersamar sama
+    // seperti host MovieBox: tidak polos di APK.
+    val IDLIX_BASE: String
+        get() = d(
+            123456789,
+            intArrayOf(
+                162, 180, 158, 14, 179, 61, 249, 219, 181, 80,
+                198, 104, 220, 214
+            )
+        ) + d(
+            987654321,
+            intArrayOf(123, 247, 203, 16, 227, 140, 125, 22)
+        )
+    val IDLIX_CDN: String
+        get() = d(
+            555555555,
+            intArrayOf(143, 140, 222, 74, 251, 68, 81, 83, 221)
+        ) + d(
+            777777777,
+            intArrayOf(188, 253, 58, 172)
+        )
 }

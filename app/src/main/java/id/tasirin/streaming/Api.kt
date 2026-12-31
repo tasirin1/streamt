@@ -62,6 +62,10 @@ class Api {
 
     @Volatile var roomToken: String = ""
 
+    // IDLIX di-resolve perangkat (IP server ditolak
+    // Cloudflare), tetap digerbang token room di bawah.
+    private val idlix by lazy { IdlixMobile(http) }
+
     /**
      * Gerbang Mode Dewasa: header mode dewasa bernilai 1 pada
      * HTTP/poster/stream plus flag WS adultMode. Tanpa query
@@ -193,6 +197,10 @@ class Api {
     fun home(
         provider: String, section: String = "", page: Int = 1,
     ): List<CatalogItem> {
+        if (provider == "idlix") {
+            requireRoomToken()
+            return idlix.home(page)
+        }
         val q = if (section.isEmpty()) "?page=$page"
         else "?section=${enc(section)}&page=$page"
         val items = get(providerPath(provider, S.E_HOME + q))
@@ -242,8 +250,12 @@ class Api {
         }
     }
 
-    fun search(provider: String, query: String, page: Int = 1): List<CatalogItem> =
-        parseItems(
+    fun search(provider: String, query: String, page: Int = 1): List<CatalogItem> {
+        if (provider == "idlix") {
+            requireRoomToken()
+            return idlix.search(query, page)
+        }
+        return parseItems(
             get(
                 providerPath(
                     provider,
@@ -252,6 +264,7 @@ class Api {
             ).optJSONArray("items"),
             provider
         )
+    }
 
     data class Detail(
         val item: CatalogItem,
@@ -265,6 +278,10 @@ class Api {
         provider: String, detailPath: String, knownAdult: Boolean = false,
         id: String = "",
     ): Detail {
+        if (provider == "idlix") {
+            requireRoomToken()
+            return idlix.detail(detailPath)
+        }
         val o = get(
             providerPath(
                 provider,
@@ -316,6 +333,10 @@ class Api {
     fun serverSources(
         provider: String, id: String, detailPath: String, se: Int, ep: Int,
     ): Pair<List<PlaySource>, List<Caption>> {
+        if (provider == "idlix") {
+            requireRoomToken()
+            return idlix.sources(detailPath, se, ep)
+        }
         val o = get(
             providerPath(
                 provider,
