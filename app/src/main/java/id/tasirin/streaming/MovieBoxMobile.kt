@@ -872,6 +872,10 @@ class MovieBoxMobile(
             Logic.captionHuntDubRank(it.dub.label)
         }
         val paths = ArrayList<String>()
+        // Per dub tuntas dulu (stream + resource) sebelum dub
+        // berikut: dulu semua jalur stream semua dub mengisi
+        // cap 24 percobaan, jalur resource Original Audio
+        // tidak pernah dicoba bila ada 2+ dub berstream.
         for (result in ordered) {
             for (streamId in result.streamIds.take(MAX_HUNT_STREAMS)) {
                 paths.add(
@@ -888,8 +892,6 @@ class MovieBoxMobile(
                         "&episode=${request.ep}"
                 )
             }
-        }
-        for (result in ordered) {
             for (resourceId in result.resourceIds.take(MAX_HUNT_STREAMS)) {
                 paths.add(
                     S.P_CAP_EXT + "?subjectId=${enc(result.dub.id)}" +
@@ -939,17 +941,32 @@ class MovieBoxMobile(
         val found = ArrayList<Caption>()
         found.addAll(existing)
         val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        val done = java.util.concurrent.ExecutorCompletionService<List<Caption>>(pool)
         val futures = attempts.map { path ->
-            pool.submit<List<Caption>> { huntOne(request, path) }
+            done.submit { huntOne(request, path) }
         }
-        for (future in futures) {
+        // Hasil yang selesai duluan dipanen duluan, total
+        // dibatasi anggaran: percobaan lambat di urutan awal
+        // tidak menahan hasil yang sudah tiba, dan buruan
+        // tidak menahan autoplay tanpa batas di jaringan
+        // lambat (tiap percobaan bisa 3 host x 30 detik).
+        val startMs = System.currentTimeMillis()
+        var remaining = futures.size
+        while (remaining > 0) {
+            val budget = Logic.captionHuntRemainingMs(
+                startMs,
+                System.currentTimeMillis()
+            )
+            if (budget <= 0) break
+            val future = runCatching {
+                done.poll(budget, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }.getOrNull() ?: break
+            remaining--
             val caps = runCatching { future.get() }
                 .getOrDefault(emptyList())
-            if (mergeHunted(found, caps)) {
-                futures.forEach { it.cancel(true) }
-                break
-            }
+            if (mergeHunted(found, caps)) break
         }
+        futures.forEach { it.cancel(true) }
         pool.shutdownNow()
         return found.drop(existing.size)
     }

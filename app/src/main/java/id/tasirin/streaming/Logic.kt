@@ -880,6 +880,20 @@ object Logic {
         else -> 3
     }
 
+    // Batas total buruan caption: 24 percobaan yang masing-
+    // masing bisa mencoba 3 host x 30 detik tidak boleh
+    // menahan hasil akhir sumber/autoplay ber menit-menit
+    // di jaringan lambat. Sumber parsial sudah tampil;
+    // buruan yang lewat batas menyerah dengan caption ada.
+    const val CAPTION_HUNT_BUDGET_MS = 12_000L
+
+    /** Sisa anggaran buruan caption, tidak pernah negatif. */
+    fun captionHuntRemainingMs(
+        startMs: Long,
+        nowMs: Long,
+        budgetMs: Long = CAPTION_HUNT_BUDGET_MS,
+    ): Long = (budgetMs - (nowMs - startMs)).coerceAtLeast(0)
+
     /**
      * Fallback error melompat ke URL berbeda: manifest DASH yang
      * sama dipecah per resolusi, mencoba resolusi berikut URL

@@ -1459,6 +1459,17 @@ class LogicTest {
         assertEquals(1, Logic.captionHuntDubRank("Indonesian sub"))
         assertEquals(2, Logic.captionHuntDubRank("Indonesian dub"))
         assertEquals(3, Logic.captionHuntDubRank("Spanish dub"))
+        // Anggaran buruan total: sisa menyusut dan berhenti
+        // di nol, tidak negatif menahan autoplay selamanya.
+        assertEquals(
+            Logic.CAPTION_HUNT_BUDGET_MS,
+            Logic.captionHuntRemainingMs(1_000, 1_000)
+        )
+        assertEquals(
+            Logic.CAPTION_HUNT_BUDGET_MS - 5_000,
+            Logic.captionHuntRemainingMs(1_000, 6_000)
+        )
+        assertEquals(0L, Logic.captionHuntRemainingMs(1_000, 999_000))
     }
 
     @Test fun indeksResumeDibatasiTerbaru() {
