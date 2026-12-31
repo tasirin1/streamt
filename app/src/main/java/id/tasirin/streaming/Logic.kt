@@ -76,24 +76,12 @@ object Logic {
     /** 401 server = token room tidak dikenal lagi (mis. server redeploy). */
     fun isRoomGateError(status: Int): Boolean = status == 401
 
-    // Identitas klien MovieBox acak per instalasi (audit
-    // Alive 0.1.30): GAID dan x-client-build tidak lagi nilai
-    // tertanam yang sama untuk semua instalasi. Format sama
-    // persis nilai lama (UUID versi 4; 19 digit + titik + 32
-    // hex kecil) supaya bentuk yang diterima upstream tidak
-    // berubah, hanya nilainya beda tiap instalasi dan dibuat
-    // sekali lalu tersimpan lokal.
-    private const val IDENTITY_BYTES = 16
-    private const val GAID_VERSION_INDEX = 6
-    private const val GAID_VARIANT_INDEX = 8
-    private const val BUILD_DIGITS = 19
-    private const val DECIMAL_BASE = 10
-    private const val GAID_LAST_CUT = 20
-    private const val GAID_VERSION_MASK = 0x0F
-    private const val GAID_VERSION_BITS = 0x40
-    private const val GAID_VARIANT_MASK = 0x3F
-    private const val GAID_VARIANT_BITS = 0x80
-
+    // Identitas klien MovieBox adalah kontrak terbukti:
+    // nilai acak per instalasi (0.1.31) membuat upstream
+    // menolak jalur perangkat dan sumber kosong semua
+    // judul (log pemilik 2026-12-31 07:01 WIB). Nilai
+    // terbukti dipertahankan tersamar di S, bentuknya
+    // divalidasi tes di bawah ini.
     private val gaidRegex = Regex(
         "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
     )
@@ -102,53 +90,6 @@ object Logic {
     fun isValidGaid(value: String): Boolean = gaidRegex.matches(value)
 
     fun isValidClientBuild(value: String): Boolean = clientBuildRegex.matches(value)
-
-    /** UUID versi 4 acak kriptografis, format GAID. */
-    fun randomGaid(): String {
-        val bytes = ByteArray(IDENTITY_BYTES)
-        java.security.SecureRandom().nextBytes(bytes)
-        val version = bytes[GAID_VERSION_INDEX].toInt()
-        bytes[GAID_VERSION_INDEX] =
-            ((version and GAID_VERSION_MASK) or GAID_VERSION_BITS).toByte()
-        val variant = bytes[GAID_VARIANT_INDEX].toInt()
-        bytes[GAID_VARIANT_INDEX] =
-            ((variant and GAID_VARIANT_MASK) or GAID_VARIANT_BITS).toByte()
-        val hex = bytes.joinToString("") { "%02x".format(it) }
-        val cuts = listOf(8, 12, IDENTITY_BYTES, GAID_LAST_CUT)
-        val parts = ArrayList<String>()
-        var from = 0
-        for (cut in cuts) {
-            parts.add(hex.substring(from, cut))
-            from = cut
-        }
-        parts.add(hex.substring(from))
-        return parts.joinToString("-")
-    }
-
-    /** Nilai x-client-build acak, format sama nilai lama. */
-    fun randomClientBuild(): String {
-        val random = java.security.SecureRandom()
-        val digits = StringBuilder()
-        digits.append('1' + random.nextInt(9))
-        repeat(BUILD_DIGITS - 1) {
-            digits.append('0' + random.nextInt(DECIMAL_BASE))
-        }
-        val bytes = ByteArray(IDENTITY_BYTES)
-        random.nextBytes(bytes)
-        val hex = bytes.joinToString("") { "%02x".format(it) }
-        return "$digits.$hex"
-    }
-
-    /**
-     * Nilai identitas tersimpan dipakai ulang selama bentuknya
-     * sah (dibuat sekali per instalasi); kosong/rusak = buat
-     * baru. Nilai lama tertanam tidak pernah jadi cadangan.
-     */
-    fun resolveInstallValue(
-        stored: String?,
-        valid: (String) -> Boolean,
-        generate: () -> String
-    ): String = stored?.takeIf(valid) ?: generate()
 
     /**
      * Tunggu token room terbit sampai batas waktu; kosong =

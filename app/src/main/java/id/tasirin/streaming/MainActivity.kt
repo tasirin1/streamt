@@ -75,27 +75,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private val api = Api()
 
-    // Identitas klien MovieBox acak per instalasi: dibuat
-    // sekali, tersimpan lokal, dipakai ulang selama bentuknya
-    // sah. Bukan nilai tertanam yang sama untuk semua.
-    private val mobile: MovieBoxMobile by lazy {
-        val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
-        val gaid = Logic.resolveInstallValue(
-            prefs.getString("installGaid", null),
-            Logic::isValidGaid,
-            Logic::randomGaid
-        )
-        val build = Logic.resolveInstallValue(
-            prefs.getString("installBuild", null),
-            Logic::isValidClientBuild,
-            Logic::randomClientBuild
-        )
-        prefs.edit()
-            .putString("installGaid", gaid)
-            .putString("installBuild", build)
-            .apply()
-        MovieBoxMobile(api.http, gaid, build)
-    }
+    private val mobile = MovieBoxMobile(api.http)
     private val io = Executors.newCachedThreadPool()
     private val main = Handler(Looper.getMainLooper())
 

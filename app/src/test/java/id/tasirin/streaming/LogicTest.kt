@@ -1681,60 +1681,19 @@ class LogicTest {
         assertFalse(Logic.isSyncCoreKey("meta"))
     }
 
-    @Test fun identitasInstalasiAcakFormatSama() {
-        // Audit Alive 0.1.30: GAID/x-client-build tidak boleh
-        // nilai tertanam yang sama untuk semua instalasi.
-        val gaid1 = Logic.randomGaid()
-        val gaid2 = Logic.randomGaid()
-        assertTrue(Logic.isValidGaid(gaid1))
-        assertTrue(Logic.isValidGaid(gaid2))
-        assertFalse(gaid1 == gaid2)
-        assertEquals(36, gaid1.length)
-        val build1 = Logic.randomClientBuild()
-        val build2 = Logic.randomClientBuild()
-        assertTrue(Logic.isValidClientBuild(build1))
-        assertTrue(Logic.isValidClientBuild(build2))
-        assertFalse(build1 == build2)
-        assertEquals(52, build1.length)
-        // Bentuk rusak ditolak: bukan UUID versi 4 / bukan
-        // 19 digit + 32 hex.
+    @Test fun identitasTerbuktiFormatSama() {
+        // Regresi 0.1.31: GAID/x-client-build acak per
+        // instalasi membuat sumber kosong semua judul di
+        // perangkat pemilik. Nilai terbukti di S wajib
+        // berbentuk sama persis yang diterima upstream.
+        assertTrue(Logic.isValidGaid(S.GAID))
+        assertEquals(36, S.GAID.length)
+        assertTrue(Logic.isValidClientBuild(S.CLIENT_BUILD))
+        assertEquals(52, S.CLIENT_BUILD.length)
         assertFalse(Logic.isValidGaid(""))
         assertFalse(Logic.isValidGaid("bukan-uuid"))
-        assertFalse(
-            Logic.isValidGaid(
-                "123e4567-e89b-12d3-a456-426614174000"
-            )
-        )
         assertFalse(Logic.isValidClientBuild(""))
         assertFalse(Logic.isValidClientBuild("123.abc"))
-        assertFalse(
-            Logic.isValidClientBuild(
-                "0123456789012345678." + "a".repeat(32)
-            )
-        )
-    }
-
-    @Test fun identitasTersimpanDipakaiUlangSekaliBuat() {
-        var generated = 0
-        val stored = Logic.randomGaid()
-        val reused = Logic.resolveInstallValue(
-            stored,
-            Logic::isValidGaid
-        ) {
-            generated++
-            Logic.randomGaid()
-        }
-        assertEquals(stored, reused)
-        assertEquals(0, generated)
-        // Kosong/rusak = buat baru yang sah, bukan nilai lama.
-        for (bad in listOf<String?>(null, "", "rusak")) {
-            val fresh = Logic.resolveInstallValue(
-                bad,
-                Logic::isValidClientBuild,
-                Logic::randomClientBuild
-            )
-            assertTrue(Logic.isValidClientBuild(fresh))
-        }
     }
 
     @Test fun gerbangTokenKosongTidakMengirim() {

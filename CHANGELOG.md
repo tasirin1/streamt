@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.1.32] - 2026-12-31
+
+### Fixed
+
+- Sumber kosong semua judul sesudah 0.1.31: GAID dan
+  x-client-build acak per instalasi ditolak upstream
+  jalur perangkat (log Koyeb 07:01 WIB sumber server
+  count 0, register-source tidak ada). Identitas klien
+  yang terbukti diterima upstream dikembalikan,
+  tersamar di S.kt bukan polos di APK. Gerbang token
+  room dan pengerasan lain 0.1.31 tetap.
+
 ## [0.1.31] - 2026-12-31
 
 ### Changed

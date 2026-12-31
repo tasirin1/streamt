@@ -34,10 +34,11 @@ data class SourceRequest(
 
 class MovieBoxMobile(
     private val http: OkHttpClient,
-    // Identitas acak per instalasi (dibuat sekali, tersimpan
-    // lokal oleh pemanggil); bukan nilai tertanam bersama.
-    private val gaid: String = Logic.randomGaid(),
-    private val clientBuild: String = Logic.randomClientBuild()
+    // Identitas terbukti diterima upstream, tersamar di S:
+    // acak per instalasi (0.1.31) ditolak upstream dan
+    // sumber kosong semua judul di perangkat pemilik.
+    private val gaid: String = S.GAID,
+    private val clientBuild: String = S.CLIENT_BUILD
 ) {
 
     companion object {

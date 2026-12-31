@@ -92,10 +92,12 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
 
 ## Pengerasan audit Alive v0.1.30 (0.1.31, 2026-12-31)
 
-- GAID + x-client-build acak per instalasi, format sama
-  nilai lama, dibuat sekali dan tersimpan lokal
-  (`installGaid`/`installBuild`); jangan kembalikan nilai
-  tertanam bersama. Profil perangkat (model/OS/region/dll)
+- GAID + x-client-build: nilai terbukti diterima
+  upstream dipertahankan tersamar di `S.kt`. Acak per
+  instalasi (0.1.31) terbukti ditolak upstream: sumber
+  kosong semua judul di perangkat pemilik 2026-12-31,
+  dikembalikan di 0.1.32. Jangan acak lagi tanpa bukti
+  perangkat. Profil perangkat (model/OS/region/dll)
   nilainya tetap yang terbukti diterima upstream — mengacak
   profil berisiko ditolak upstream tanpa bukti — tetapi
   stringnya tersamar lewat `S.kt`.

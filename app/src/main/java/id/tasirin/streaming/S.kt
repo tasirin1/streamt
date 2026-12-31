@@ -548,4 +548,38 @@ internal object S {
             1616290010,
             intArrayOf(97, 132, 29, 137, 52, 141, 206)
         )
+    // Identitas klien yang terbukti diterima upstream
+    // (kontrak perangkat pemilik): acak per instalasi di
+    // 0.1.31 membuat sumber kosong semua judul, jadi nilai
+    // terbukti ini dipertahankan tersamar, bukan polos.
+    val GAID: String
+        get() = d(
+            690360478,
+            intArrayOf(
+                116, 32, 70, 19, 50, 167, 201, 125, 46, 251,
+                234, 126, 243, 124, 193, 55, 214, 107
+            )
+        ) + d(
+            1013493806,
+            intArrayOf(
+                55, 116, 18, 49, 211, 60, 244, 224, 227, 51,
+                98, 33, 237, 40, 170, 35, 189, 201
+            )
+        )
+    val CLIENT_BUILD: String
+        get() = d(
+            1770533010,
+            intArrayOf(
+                34, 183, 184, 215, 61, 140, 134, 118, 128, 116,
+                244, 158, 172, 185, 145, 142, 159, 158, 56, 27,
+                135, 29, 191, 103, 71, 230
+            )
+        ) + d(
+            203079694,
+            intArrayOf(
+                203, 95, 189, 39, 50, 89, 142, 246, 74, 115,
+                14, 73, 51, 82, 49, 79, 132, 184, 184, 130,
+                28, 16, 106, 169, 151, 147
+            )
+        )
 }
