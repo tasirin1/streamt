@@ -3702,6 +3702,44 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
         }
         waitSourceLanes(deviceFuture, serverFuture)
+        val firstEmpty = synchronized(emitLock) { rawSources.isEmpty() }
+        if (firstEmpty) {
+            // Kadang sumber tidak ditemukan sesaat (log server
+            // count 0 beruntun 2026-12-31, token visitor basi /
+            // upstream sesaat): ulang sekali jalur perangkat +
+            // server dengan token visitor segar sebelum
+            // menyatakan kosong. IDLIX sudah retry gerbang 3x
+            // di IdlixMobile, pengulangan ini untuk MovieBox.
+            runCatching { Thread.sleep(1200) }
+            mobile.clearTokens()
+            val retryDevice = submitIo {
+                if (!Logic.isAdultProvider(detail.item.provider) &&
+                    detail.item.provider != "idlix"
+                ) {
+                    runCatching {
+                        mobile.sourcesProgressive(
+                            SourceRequest(
+                                detail.item.id,
+                                detail.dubs,
+                                ep.se,
+                                ep.ep,
+                                Logic.isAdultItem(detail.item),
+                                detail.item.provider,
+                                detail.item.detailPath,
+                                api.clientToken(),
+                                hevcSupported
+                            )
+                        ) { sources, captions -> emit(sources, captions) }
+                    }
+                }
+            }
+            val retryServer = submitIo {
+                serverLaneSources(detail, ep) { sources, captions ->
+                    emit(sources, captions)
+                }
+            }
+            waitSourceLanes(retryDevice, retryServer)
+        }
         synchronized(emitLock) {
             return Logic.sortSources(rawSources, hevcSupported) to
                 Logic.sortCaptions(rawCaptions)

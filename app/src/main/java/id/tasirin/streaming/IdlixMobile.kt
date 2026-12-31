@@ -331,7 +331,28 @@ class IdlixMobile(private val http: OkHttpClient) {
             )
             val gate = info.json?.optJSONObject("data")
                 ?: info.json ?: return empty
-            if (gate.optString("kind") != "gate") return empty
+            // Sebagian judul menjawab langsung tanpa gerbang
+            // (paritas website): jangan buang sumbernya.
+            if (gate.optString("kind") != "gate") {
+                val direct = cdnUrl(
+                    gate.optString("url")
+                        .ifEmpty { gate.optString("streamUrl") }
+                )
+                if (direct.isEmpty()) return empty
+                val quality = gate.optInt("maxHeight")
+                return listOf(
+                    PlaySource(
+                        url = direct,
+                        label = "Original" +
+                            if (quality > 0) " ${quality}p" else "",
+                        quality = quality,
+                        codec = "",
+                        ext = Logic.streamExt(direct, ""),
+                        origin = "browser",
+                        provider = "idlix"
+                    )
+                ) to emptyList()
+            }
             val gateToken = gate.optString("gateToken")
             if (gateToken.isEmpty()) return empty
             val wait = (
