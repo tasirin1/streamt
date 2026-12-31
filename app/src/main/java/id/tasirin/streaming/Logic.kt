@@ -23,7 +23,24 @@ data class CatalogItem(
 
 data class Episode(val se: Int, val ep: Int, val name: String)
 
-data class Dub(val id: String, val label: String, val detailPath: String)
+data class Dub(
+    val id: String,
+    val label: String,
+    val detailPath: String,
+    // Provider asal subject dub ini: sumber server subject
+    // per-season diminta ke provider pemiliknya, bukan
+    // selalu provider wakil detail gabungan.
+    val provider: String = ""
+)
+
+/** Bagian detail satu varian judul, bahan gabungan detail. */
+data class DetailParts(
+    val item: CatalogItem,
+    val description: String,
+    val country: String,
+    val episodes: List<Episode>,
+    val dubs: List<Dub>
+)
 
 data class PlaySource(
     val url: String,
@@ -876,7 +893,12 @@ object Logic {
      * Varian "... [Indonesian]" menyatu ke kartu judul yang
      * sama (keputusan pemilik 2026-12-31 08:43: satu kartu,
      * bukan kartu terpisah): kartu wakilnya diberi tanda
-     * Dub Indonesia, bukan hilang ter-dedupe.
+     * Dub Indonesia, bukan hilang ter-dedupe. Subject
+     * rentang season ("Attack on Titan S1-S6" rating 9.1,
+     * bukti aplikasi MovieBox pemilik 2026-12-31) juga
+     * judul yang sama dan jadi wakil kartu: varian
+     * [Indonesian] rating 6.6 yang terbukti subject S4
+     * Indonesian sub tidak boleh diangkat sebagai wakil.
      */
     fun mergeCatalog(lists: List<List<CatalogItem>>): List<CatalogItem> {
         // Indeks hash, bukan pindai ulang daftar tampil per item
@@ -889,9 +911,10 @@ object Logic {
         for (list in lists) {
             for (item in list) {
                 if (isCatalogDuplicate(item, seenYears, seenAdult)) {
-                    upgradeIndonesianCard(out, indexByKey, item)
+                    upgradeCardRepresentative(out, indexByKey, item)
                 } else {
-                    val key = titleKey(item.title) + "|" + item.type
+                    val key = variantTitleKey(item.title) +
+                        "|" + item.type
                     indexByKey.getOrPut(key) { ArrayList() }.add(out.size)
                     out.add(item)
                 }
@@ -900,22 +923,41 @@ object Logic {
         return out
     }
 
-    // Duplikat varian Dub Indonesia menandai kartu wakil
-    // judul sama yang sudah tampil: satu kartu bertanda
-    // Dub Indonesia, diangkat urutannya, detailnya
-    // mengumpulkan semua varian.
-    private fun upgradeIndonesianCard(
+    // Duplikat judul sama: wakil kartu adalah subject
+    // terlengkap (rentang season S1-S6 + rating tertinggi,
+    // bukan varian [Indonesian] rating rendah subject
+    // per-season), tanda Dub Indonesia dari varian mana
+    // pun tetap menempel, detailnya mengumpulkan semua
+    // varian. Posisi kartu tidak berubah.
+    private fun upgradeCardRepresentative(
         out: MutableList<CatalogItem>,
         indexByKey: Map<String, List<Int>>,
         item: CatalogItem
     ) {
-        if (!hasIndonesianDub(item)) return
-        val key = titleKey(item.title) + "|" + item.type
+        if (isAdultProvider(item.provider)) return
+        val key = variantTitleKey(item.title) + "|" + item.type
         val index = indexByKey[key]?.firstOrNull { i ->
-            out[i].year.isEmpty() || item.year.isEmpty() || out[i].year == item.year
+            out[i].year.isEmpty() || item.year.isEmpty() ||
+                out[i].year == item.year
         } ?: return
-        if (!hasIndonesianDub(out[index])) {
-            out[index] = out[index].copy(indonesianDub = true)
+        val current = out[index]
+        val dubFlag = hasIndonesianDub(current) ||
+            hasIndonesianDub(item)
+        out[index] = if (
+            cardRepresentativeScore(item) >
+            cardRepresentativeScore(current)
+        ) {
+            item.copy(
+                poster = item.poster.ifEmpty { current.poster },
+                year = item.year.ifEmpty { current.year },
+                genre = item.genre.ifEmpty { current.genre },
+                rating = item.rating.ifEmpty { current.rating },
+                indonesianDub = dubFlag
+            )
+        } else if (dubFlag && !current.indonesianDub) {
+            current.copy(indonesianDub = true)
+        } else {
+            current
         }
     }
 
@@ -930,7 +972,7 @@ object Logic {
         seenYears: HashMap<String, HashSet<String>>,
         seenAdult: HashSet<String>,
     ): Boolean {
-        val key = titleKey(item.title)
+        val key = variantTitleKey(item.title)
         return when {
             key.isEmpty() -> true
             isAdultProvider(item.provider) ->
@@ -1329,8 +1371,8 @@ object Logic {
     fun franchiseCard(candidates: List<CatalogItem>, title: String, year: String): CatalogItem? {
         val merged = mergeCatalog(listOf(candidates))
         fun matches(item: CatalogItem): Boolean {
-            val key = titleKey(title)
-            val candidate = titleKey(item.title)
+            val key = variantTitleKey(title)
+            val candidate = variantTitleKey(item.title)
             val suffix = candidate.endsWith(" $key") || key.endsWith(" $candidate")
             val sameName = candidate == key || suffix
             val yearOk = item.year.take(4) == year.take(4)
@@ -1557,14 +1599,14 @@ object Logic {
      * Urutkan hasil pencarian gabungan perangkat+server
      * menurut relevansi, bukan urutan mentah upstream.
      * Judul persis dan persis+season satu kelompok judul
-     * inti: di kelompok itu varian Dub Indonesia
-     * ("... [Indonesian]") paling atas, lalu series di
-     * atas film berjudul sama (film "Attack on Titan"
-     * 2015 tidak lagi di atas series utama S1-S4), lalu
-     * judul persis di atas rentang season. Rating hanya
-     * tie-break kecil di tingkat+tipe yang sama; urutan
-     * upstream jadi penentu terakhir. Katalog etalase
-     * diangkat varian Indonesian-nya lewat orderCatalog.
+     * inti: series di atas film berjudul sama (film
+     * "Attack on Titan" 2015 tidak lagi di atas series
+     * utama), lalu subject terlengkap (rentang season
+     * S1-S6 rating 9.1) di atas varian [Indonesian]
+     * rating 6.6 subject per-season, lalu tanda Dub
+     * Indonesia kartu gabungan. Urutan upstream jadi
+     * penentu terakhir. Katalog etalase diangkat varian
+     * Indonesian-nya lewat orderCatalog.
      */
     fun rankSearchResults(items: List<CatalogItem>, query: String): List<CatalogItem> {
         if (titleKey(query).isEmpty()) return items
@@ -1574,10 +1616,13 @@ object Logic {
         return scored.sortedWith(
             compareBy<Triple<Int, Int, CatalogItem>> {
                 if (it.first <= 1) 0 else it.first
-            }.thenBy {
-                if (hasIndonesianDub(it.third)) 0 else 1
-            }
-                .thenBy { if (it.third.type == "series") 0 else 1 }
+            }.thenBy { if (it.third.type == "series") 0 else 1 }
+                .thenByDescending {
+                    cardRepresentativeScore(it.third)
+                }
+                .thenBy {
+                    if (hasIndonesianDub(it.third)) 0 else 1
+                }
                 .thenBy { it.first }
                 .thenByDescending {
                     it.third.rating.toDoubleOrNull() ?: 0.0
@@ -2103,6 +2148,400 @@ object Logic {
     /** Gabung dub server+perangkat, Dub Indonesia tidak hilang. */
     fun mergeDubs(server: List<Dub>, device: List<Dub>): List<Dub> =
         (server + device).distinctBy { it.id }
+
+    // ---------- detail gabungan semua varian judul sama ----------
+
+    // Bug pemilik 2026-12-31 10:10: detail "Attack on Titan
+    // [Indonesian]" hanya S4 (16 episode, dub terbukti
+    // "Indonesian sub"), sumber semua count 0, "bukan ini
+    // loh". Subject MovieBox terpecah per season/bahasa:
+    // satu judul satu detail wajib menggabung episode+dub
+    // semua varian judul sama (provider sendiri + lain),
+    // wakilnya detail terlengkap mulai S1. Dulu fetchDetail
+    // hanya detail sendiri dan enrichDetail hanya jalan
+    // bila episode/dub kosong, jadi S4-only lolos apa adanya.
+
+    /** Batas detail varian yang diambil per judul (wajar STB). */
+    const val MAX_VARIANT_DETAILS = 6
+
+    private val seasonTokenRegex = Regex("s\\d+")
+
+    /**
+     * Kunci judul varian: seperti [titleKey] tapi ekor
+     * penanda season/rentang season ("S1-S4", "Season 4",
+     * "1-4") dibuang: subject series utama sering berjudul
+     * begitu dan tetap judul yang sama. Hanya untuk
+     * pencocokan varian detail/sumber, kunci kartu katalog
+     * tidak berubah.
+     */
+    fun variantTitleKey(title: String): String {
+        val tokens = titleKey(title).split(" ")
+            .filter { it.isNotEmpty() }.toMutableList()
+        var stripped = true
+        while (stripped && tokens.size > 1) {
+            stripped = false
+            val last = tokens.last()
+            val prev = tokens.getOrNull(tokens.lastIndex - 1).orEmpty()
+            when {
+                seasonTokenRegex.matches(last) -> {
+                    tokens.removeAt(tokens.lastIndex)
+                    stripped = true
+                }
+                tokens.size > 2 && prev == "season" &&
+                    last.all { it.isDigit() } -> {
+                    repeat(2) { tokens.removeAt(tokens.lastIndex) }
+                    stripped = true
+                }
+                tokens.size > 2 && prev.all { it.isDigit() } &&
+                    last.all { it.isDigit() } -> {
+                    val from = prev.toIntOrNull()
+                    val to = last.toIntOrNull()
+                    if (from != null && to != null &&
+                        from in 1..20 && to in 1..20 && from < to
+                    ) {
+                        repeat(2) { tokens.removeAt(tokens.lastIndex) }
+                        stripped = true
+                    }
+                }
+            }
+        }
+        return tokens.joinToString(" ")
+    }
+
+    /**
+     * Rentang season di ekor judul ("S1-S6" = 6, "S1-S4"
+     * = 4, tanpa rentang = 0): subject series utama
+     * lengkap di aplikasi MovieBox berjudul begitu
+     * (bukti pemilik 2026-12-31: "Attack on Titan S1-S6"
+     * 2013 rating 9.1, pemilih Indonesian dub, episode
+     * 01 dst), sedangkan varian "[Indonesian]" rating
+     * 6.6 terbukti subject season 4 saja.
+     */
+    fun seasonRangeSpan(title: String): Int {
+        val tokens = titleKey(title).split(" ")
+            .filter { it.isNotEmpty() }
+        if (tokens.size < 3) return 0
+        val last = tokens.last()
+        val prev = tokens[tokens.lastIndex - 1]
+        val from = when {
+            seasonTokenRegex.matches(prev) ->
+                prev.drop(1).toIntOrNull()
+            prev.all { it.isDigit() } -> prev.toIntOrNull()
+            else -> null
+        }
+        val to = when {
+            seasonTokenRegex.matches(last) ->
+                last.drop(1).toIntOrNull()
+            last.all { it.isDigit() } -> last.toIntOrNull()
+            else -> null
+        }
+        return if (from != null && to != null &&
+            from in 1..20 && to in 1..20 && from < to
+        ) {
+            to - from + 1
+        } else {
+            0
+        }
+    }
+
+    /**
+     * Skor wakil kartu judul sama: rentang season
+     * terlengkap dan rating tertinggi menang, judul
+     * varian [Indonesian] bukan wakil selama ada subject
+     * utama. Subject 6.6 per-season tidak mengalahkan
+     * S1-S6 rating 9.1 walau datang duluan/terakhir.
+     */
+    fun cardRepresentativeScore(item: CatalogItem): Double =
+        seasonRangeSpan(item.title) * 100.0 +
+            (item.rating.toDoubleOrNull() ?: 0.0) * 10.0 +
+            (if (isIndonesianVariant(item.title)) 0.0 else 5.0) +
+            (if (item.poster.isNotEmpty()) 1.0 else 0.0)
+
+    /**
+     * Kandidat adalah varian judul yang sama dengan
+     * referensi: kunci varian persis, tipe tidak bertabrakan
+     * (film 2015 bukan varian series 2013), tahun tidak
+     * bertentangan. Judul generik pendek provider dewasa
+     * tidak menarik video lain berjudul sama, sama
+     * [canCrossMatch].
+     */
+    fun isVariantOf(reference: CatalogItem, candidate: CatalogItem): Boolean {
+        val key = variantTitleKey(reference.title)
+        if (key.length < 2 || key != variantTitleKey(candidate.title)) {
+            return false
+        }
+        if (reference.type.isNotEmpty() && candidate.type.isNotEmpty() &&
+            reference.type != candidate.type
+        ) return false
+        val yearRef = reference.year.trim().take(4)
+        val yearCand = candidate.year.trim().take(4)
+        if (yearRef.isNotEmpty() && yearCand.isNotEmpty() &&
+            yearRef != yearCand
+        ) return false
+        if (!isAdultProvider(reference.provider) &&
+            !isAdultProvider(candidate.provider)
+        ) return true
+        return key.length >= 16 && key.split(" ").size >= 3
+    }
+
+    /**
+     * Pilih varian yang layak diambil detail/sumbernya:
+     * judul sama, belum tercakup [excludeIds] (id polos
+     * atau "provider|id"), distinct per provider+subject,
+     * subject utama terlengkap didahulukan supaya tidak
+     * terpotong batas. Batas menjaga fetch wajar.
+     */
+    fun selectVariantMatches(
+        reference: CatalogItem,
+        candidates: List<CatalogItem>,
+        excludeIds: Set<String>,
+        max: Int = MAX_VARIANT_DETAILS
+    ): List<CatalogItem> {
+        val variants = candidates.filter { candidate ->
+            isVariantOf(reference, candidate) &&
+                candidate.id !in excludeIds &&
+                "${candidate.provider}|${candidate.id}" !in excludeIds &&
+                !(candidate.provider == reference.provider &&
+                    candidate.id == reference.id &&
+                    candidate.id.isNotEmpty())
+        }
+        // Tahun referensi kosong + kandidat beda tahun
+        // (remake judul sama): hanya tahun terbanyak yang
+        // digabung, remake tidak mencampur episode/dub.
+        val years = variants.map { it.year.trim().take(4) }
+            .filter { it.isNotEmpty() }
+        val sameYear = if (reference.year.isBlank() &&
+            years.distinct().size > 1
+        ) {
+            val mainYear = years.groupingBy { it }.eachCount()
+                .maxWithOrNull(
+                    compareBy<Map.Entry<String, Int>> { it.value }
+                        .thenByDescending { it.key }
+                )?.key
+            variants.filter {
+                it.year.isBlank() ||
+                    it.year.trim().take(4) == mainYear
+            }
+        } else {
+            variants
+        }
+        return sameYear
+            .distinctBy { "${it.provider}|${it.id}|${it.detailPath}" }
+            .sortedWith(
+                // Subject utama S1-S6 rating 9.1 tidak boleh
+                // terpotong batas oleh varian per-season
+                // rating rendah; varian dub tetap ikut
+                // selama batas belum penuh.
+                compareByDescending<CatalogItem> {
+                    cardRepresentativeScore(it)
+                }.thenByDescending { hasIndonesianDub(it) }
+            )
+            .take(max)
+    }
+
+    /**
+     * Detail wajib digabung variannya: series (subject
+     * terpecah per season), varian [Indonesian], atau
+     * episode/dub belum lengkap. Film sehat ber-dub cukup
+     * detail sendiri. Judul/provider dewasa tidak digabung
+     * lintas judul generik.
+     */
+    fun needsVariantMerge(
+        item: CatalogItem,
+        episodes: List<Episode>,
+        dubs: List<Dub>
+    ): Boolean = !item.adult && !isAdultProvider(item.provider) &&
+        (item.type.equals("series", true) || episodes.size > 1 ||
+            hasIndonesianDub(item) || dubs.isEmpty())
+
+    private val genericEpisodeRegex = Regex(
+        "^(s\\d+ e\\d+|episode \\d+|film)$",
+        RegexOption.IGNORE_CASE
+    )
+
+    /**
+     * Gabung episode semua varian: distinct season+episode,
+     * urut season lalu episode (S1 dulu, bukan S4-only),
+     * nama episode asli mengalahkan nama generik "S4 E1".
+     */
+    fun mergeEpisodes(lists: List<List<Episode>>): List<Episode> {
+        val byKey = LinkedHashMap<Pair<Int, Int>, Episode>()
+        for (list in lists) {
+            for (episode in list) {
+                val key = episode.se to episode.ep
+                val current = byKey[key]
+                if (current == null ||
+                    (genericEpisodeRegex.matches(current.name.trim()) &&
+                        !genericEpisodeRegex.matches(episode.name.trim()) &&
+                        episode.name.isNotBlank())
+                ) {
+                    byKey[key] = episode
+                }
+            }
+        }
+        return byKey.values.sortedWith(
+            compareBy<Episode> { it.se }.thenBy { it.ep }
+        )
+    }
+
+    /**
+     * Gabung dub semua varian distinct id, urut Dub
+     * Indonesia -> Sub Indonesia -> Original -> lain.
+     * Subject yang sama dilabeli beda antar-detail:
+     * label sub eksplisit menang atas label generik/dub
+     * (terbukti sub tidak boleh naik jadi Dub Indonesia),
+     * selain itu rank terbaik, detailPath/provider kosong
+     * dilengkapi dari entri lain subject yang sama.
+     */
+    fun mergeVariantDubs(lists: List<List<Dub>>): List<Dub> {
+        val byId = LinkedHashMap<String, Dub>()
+        for (list in lists) {
+            for (dub in list) {
+                if (dub.id.isEmpty()) continue
+                val current = byId[dub.id]
+                byId[dub.id] = if (current == null) {
+                    dub
+                } else {
+                    val chosen = when {
+                        dubRank(current.label) == 1 -> current
+                        dubRank(dub.label) == 1 -> dub
+                        dubRank(dub.label) < dubRank(current.label) -> dub
+                        current.detailPath.isEmpty() &&
+                            dub.detailPath.isNotEmpty() -> dub
+                        else -> current
+                    }
+                    val other = if (chosen === dub) current else dub
+                    chosen.copy(
+                        detailPath = chosen.detailPath
+                            .ifEmpty { other.detailPath },
+                        provider = chosen.provider
+                            .ifEmpty { other.provider }
+                    )
+                }
+            }
+        }
+        return byId.values.sortedWith(
+            compareBy<Dub> { dubRank(it.label) }
+                .thenBy { it.label.lowercase() }
+        )
+    }
+
+    /**
+     * Label bahasa detail dari dub gabungan yang terbukti:
+     * dub rank0 nyata = Dub Indonesia, hanya sub rank1 =
+     * Sub Indonesia (varian "[Indonesian]" yang dub-nya
+     * "Indonesian sub" bukan Dub, bug 2026-12-31). Dub
+     * belum diketahui (daftar kosong) mempertahankan tanda
+     * kartu gabungan; dub dikenal tanpa Indonesia = tanpa
+     * label. Kartu pencarian tetap tanda gabungan
+     * [cardDubLabel] sebelum detail membuktikan.
+     */
+    fun detailDubLabel(item: CatalogItem, dubs: List<Dub>): String = when {
+        dubs.any { dubRank(it.label) == 0 } -> "Dub Indonesia"
+        dubs.any { dubRank(it.label) == 1 } -> "Sub Indonesia"
+        dubs.isEmpty() && hasIndonesianDub(item) -> "Dub Indonesia"
+        else -> ""
+    }
+
+    // Kelengkapan detail satu varian untuk wakil metadata:
+    // rentang season judul (S1-S6 subject utama rating
+    // 9.1) dan season/episode terbanyak mulai S1 menang
+    // atas subject per-season [Indonesian] rating 6.6.
+    private fun detailCompletenessScore(part: DetailParts): Int {
+        val seasons = part.episodes.map { it.se }
+            .filter { it > 0 }.distinct()
+        return seasonRangeSpan(part.item.title) * 50000 +
+            seasons.size * 40000 +
+            (if (1 in seasons) 30000 else 0) +
+            part.episodes.size * 100 +
+            ((part.item.rating.toDoubleOrNull() ?: 0.0) * 100)
+                .toInt() +
+            (if (part.item.poster.isNotEmpty()) 5 else 0) +
+            (if (part.description.isNotEmpty()) 3 else 0) +
+            (if (isIndonesianVariant(part.item.title)) 0 else 2)
+    }
+
+    // Episode detail gabungan mengikuti skema nomor wakil
+    // bila varian lain hanya penomoran ulang isi yang sama
+    // (subject S1-S6 episode 01.. rata vs subject per-
+    // season S1-S4: digabung mentah episode dobel).
+    // Season pelengkap yang belum ada di wakil tetap
+    // ditambah (S4-only + S1-S3 jadi S1-S4), dan varian
+    // berepisode lebih banyak dari wakil satu-season
+    // tetap digabung supaya tidak ada episode hilang.
+    private fun mergePartEpisodes(
+        parts: List<DetailParts>,
+        rep: DetailParts
+    ): List<Episode> {
+        if (rep.episodes.isEmpty()) {
+            return mergeEpisodes(parts.map { it.episodes })
+        }
+        val repSeasons = rep.episodes.map { it.se }.toSet()
+        val lists = ArrayList<List<Episode>>()
+        lists.add(rep.episodes)
+        for (part in parts) {
+            if (part === rep || part.episodes.isEmpty()) continue
+            val seasons = part.episodes.map { it.se }.toSet()
+            val complement = seasons.none { it in repSeasons }
+            val richer = repSeasons.size == 1 &&
+                part.episodes.size > rep.episodes.size
+            if (complement || richer) lists.add(part.episodes)
+        }
+        return mergeEpisodes(lists)
+    }
+
+    /**
+     * Detail gabungan satu judul dari semua variannya:
+     * episode+dub digabung, wakil metadata detail
+     * terlengkap/mulai S1, judul tampil tanpa tag varian,
+     * tanda Dub Indonesia hanya bila dub rank0 nyata ada
+     * (atau dub belum diketahui tapi variannya ada).
+     * Riwayat dari detail ini tidak lagi mengklaim Dub
+     * untuk subject yang terbukti sub.
+     */
+    fun mergedDetailParts(parts: List<DetailParts>): DetailParts {
+        val dubs = mergeVariantDubs(parts.map { it.dubs })
+        val ranked = parts.sortedByDescending {
+            detailCompletenessScore(it)
+        }
+        val rep = ranked.first()
+        val episodes = mergePartEpisodes(parts, rep)
+        fun fill(select: (CatalogItem) -> String): String =
+            ranked.firstNotNullOfOrNull {
+                select(it.item).ifEmpty { null }
+            } ?: ""
+        val item = rep.item.copy(
+            title = cardTitle(rep.item),
+            type = if (episodes.size > 1 ||
+                episodes.any { it.se > 0 }
+            ) {
+                "series"
+            } else {
+                rep.item.type
+            },
+            poster = rep.item.poster.ifEmpty { fill { it.poster } },
+            year = rep.item.year.ifEmpty { fill { it.year } },
+            genre = rep.item.genre.ifEmpty { fill { it.genre } },
+            rating = rep.item.rating.ifEmpty { fill { it.rating } },
+            indonesianDub = dubs.any { dubRank(it.label) == 0 } ||
+                (dubs.isEmpty() && parts.any { hasIndonesianDub(it.item) })
+        )
+        return DetailParts(
+            item,
+            rep.description.ifEmpty {
+                ranked.firstNotNullOfOrNull {
+                    it.description.ifEmpty { null }
+                } ?: ""
+            },
+            rep.country.ifEmpty {
+                ranked.firstNotNullOfOrNull {
+                    it.country.ifEmpty { null }
+                } ?: ""
+            },
+            episodes,
+            dubs
+        )
+    }
 
     /**
      * Cocok lintas-provider: judul generik pendek provider

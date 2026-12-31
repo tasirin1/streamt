@@ -2,6 +2,49 @@
 
 ## [Unreleased]
 
+## [0.1.36] - 2026-12-31
+
+### Fixed
+
+- Detail digabung semua varian judul sama satu judul
+  (bug pemilik 10:10: detail Attack on Titan Dub
+  Indonesia hanya S4 E1, sumber kosong, "bukan ini
+  loh"). Bukti probe server live: subject
+  "Attack on Titan [Indonesian]" rating 6.6 hanya
+  season 4 dan dub-nya "Indonesian sub", sumber semua
+  season count 0; series benar menurut aplikasi
+  MovieBox pemilik adalah "Attack on Titan S1-S6"
+  2013 rating 9.1 dengan pemilih Indonesian dub dari
+  pencarian perangkat/mobile, yang tidak pernah dicari
+  karena detail hanya mengambil subject sendiri dan
+  varian provider sendiri tidak dikumpulkan. Kartu
+  pencarian/katalog kini satu kartu dengan wakil
+  subject rentang season terlengkap rating tertinggi
+  itu, bukan varian 6.6.
+  Detail kini mencari varian provider sendiri + lain
+  dengan kata polos + "[indonesian]" lewat server dan
+  pencarian perangkat, mencocokkan judul sama + tipe
+  series (subject rentang season "S1-S4" ikut, film
+  berjudul sama ditolak), mengambil detail tiap varian
+  (maks 6), lalu menggabung episode urut S1 dulu tanpa
+  dobel penomoran per-season dan dub semua subject
+  terkait. Wakil metadata detail subject terlengkap
+  mulai S1 (S1-S6 rating 9.1). Tanda Dub Indonesia detail hanya
+  bila dub Indonesia nyata ada; subject terbukti
+  "Indonesian sub" tampil Sub Indonesia di detail dan
+  riwayat, bukan Dub Indonesia. Kartu pencarian tetap
+  satu kartu bertanda gabungan sebelum detail
+  membuktikan.
+- Sumber kosong fallback varian lain dub sama: sumber
+  memakai semua dub gabungan (subject per-season kosong
+  di season salah, terisi di season benar), jalur server
+  mencoba subject dub lain bila wakil kosong, dan
+  varian hasil pencarian polos/indonesian yang belum
+  tercakup dikumpulkan termasuk dari provider sendiri.
+  Urutan Dub Indonesia, Sub Indonesia, Original, bahasa
+  lain tetap. Tes regresi
+  detailGabunganAttackOnTitanS4SajaJadiS1SampaiS4.
+
 ## [0.1.35] - 2026-12-31
 
 ### Fixed

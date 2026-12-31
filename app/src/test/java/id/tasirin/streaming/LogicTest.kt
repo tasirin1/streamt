@@ -528,23 +528,26 @@ class LogicTest {
             item("Demon Slayer", "series", "2019", "9.5")
         )
         // Gabungan dulu (dedupe), baru ranking, sama alur
-        // pencarian aplikasi: varian [Indonesian] menyatu ke
-        // kartu series utama, bukan kartu terpisah dan bukan
-        // hilang ter-dedupe.
+        // pencarian aplikasi: varian [Indonesian], judul
+        // polos, dan subject rentang season S1-S4 adalah
+        // satu kartu; wakilnya subject rentang season
+        // terlengkap bertanda Dub Indonesia, bukan varian
+        // [Indonesian] dan bukan kartu terpisah.
         val merged = Logic.mergeCatalog(listOf(upstream))
-        assertEquals(upstream.size - 1, merged.size)
+        assertEquals(upstream.size - 2, merged.size)
         assertEquals(
             1,
             merged.count {
                 it.type == "series" &&
-                    Logic.titleKey(it.title) == "attack on titan"
+                    Logic.variantTitleKey(it.title) == "attack on titan"
             }
         )
         val ranked = Logic.rankSearchResults(merged, "attack on titan")
+        assertEquals("Attack on Titan S1-S4", ranked.first().title)
+        assertTrue(Logic.hasIndonesianDub(ranked.first()))
         assertEquals(
             listOf(
-                // Series utama judul persis, lalu rentang season.
-                "Attack on Titan|series|2013",
+                // Satu kartu series utama wakil rentang season.
                 "Attack on Titan S1-S4|series|2013",
                 // Film berjudul sama sesudah series; rating
                 // hanya tie-break di tingkat+tipe sama.
@@ -2092,13 +2095,200 @@ class LogicTest {
         val pelengkap = listOf(
             item("Attack on Titan [Indonesian]|series|2013|6.6")
         )
+        // Bukti aplikasi MovieBox pemilik 2026-12-31: yang
+        // benar "Attack on Titan S1-S6" 2013 rating 9.1
+        // dengan pemilih Indonesian dub, dari pencarian
+        // perangkat/mobile; varian [Indonesian] 6.6 adalah
+        // subject S4 Indonesian sub yang salah diangkat.
+        // Satu kartu, wakilnya S1-S6, tanda Dub Indonesia
+        // dari varian terkait tetap menempel.
+        val perangkat = listOf(
+            item("Attack on Titan S1-S6|series|2013|9.1")
+        )
         val ranked = Logic.rankSearchResults(
-            Logic.mergeCatalog(listOf(server, pelengkap)),
+            Logic.mergeCatalog(listOf(server, pelengkap, perangkat)),
             "attack on titan"
         )
-        assertEquals("Attack on Titan", Logic.cardTitle(ranked[0]))
+        assertEquals("Attack on Titan S1-S6", ranked[0].title)
+        assertEquals("9.1", ranked[0].rating)
         assertEquals("series", ranked[0].type)
         assertEquals("2013", ranked[0].year)
         assertEquals("Dub Indonesia", Logic.cardDubLabel(ranked[0]))
+        assertEquals(
+            1,
+            ranked.count {
+                it.type == "series" &&
+                    Logic.variantTitleKey(it.title) == "attack on titan"
+            }
+        )
+    }
+
+    @Test fun detailGabunganAttackOnTitanS4SajaJadiS1SampaiS4() {
+        // Bug pemilik 2026-12-31 10:10: detail "Attack on
+        // Titan [Indonesian]" hanya S4 E1 (16 episode season
+        // 4), sumber kosong, "bukan ini loh". Bukti probe
+        // server live: subject 5767902122117418256 itu
+        // dub-nya "Indonesian sub" (bukan Dub), sumber
+        // se4/ep1, se1/ep1, se0, se4/ep16 semua count 0.
+        // Series benar S1-S4 mulai S1 ada di varian judul
+        // sama lain: detail wajib digabung semua varian,
+        // bukan detail sendiri saja.
+        fun item(id: String, title: String, type: String = "series", year: String = "2013") =
+            CatalogItem(
+                id, title, type, "", year, "", "9.0", "d$id", "moviebox",
+                indonesianDub = Logic.isIndonesianVariant(title)
+            )
+        val s4Saja = DetailParts(
+            item("5767902122117418256", "Attack on Titan [Indonesian]"),
+            "", "",
+            (1..16).map { Episode(4, it, "S4 E$it") },
+            listOf(
+                Dub(
+                    "5767902122117418256", "Indonesian sub",
+                    "d5767902122117418256"
+                )
+            )
+        )
+        val utama = DetailParts(
+            item("utama", "Attack on Titan"),
+            "Deskripsi series utama.", "Jepang",
+            (1..3).flatMap { se ->
+                (1..12).map { ep ->
+                    Episode(
+                        se, ep,
+                        if (se == 1 && ep == 1) "To You, in 2000 Years" else "S$se E$ep"
+                    )
+                }
+            } + (1..16).map { Episode(4, it, "") },
+            listOf(
+                Dub("utama", "Original Audio", "dutama"),
+                Dub("dubid", "Indonesian Dub", "ddubid")
+            )
+        )
+        // Series ber-episode+dub tetap wajib gabung varian:
+        // dulu enrichDetail hanya jalan bila episode/dub
+        // kosong, S4-only lolos apa adanya.
+        assertTrue(Logic.needsVariantMerge(s4Saja.item, s4Saja.episodes, s4Saja.dubs))
+        // Film sehat ber-dub tidak memicu pencarian varian.
+        assertFalse(
+            Logic.needsVariantMerge(
+                item("film", "Film Sehat", type = "movie", year = "2024"),
+                emptyList(),
+                listOf(Dub("film", "Original Audio", "dfilm"))
+            )
+        )
+        val merged = Logic.mergedDetailParts(listOf(s4Saja, utama))
+        // Episode gabungan urut season, mulai S1, S4 tidak dobel.
+        assertEquals(listOf(1, 2, 3, 4), merged.episodes.map { it.se }.distinct())
+        assertEquals(1, merged.episodes.first().se)
+        assertEquals(1, merged.episodes.first().ep)
+        assertEquals("To You, in 2000 Years", merged.episodes.first().name)
+        assertEquals(52, merged.episodes.size)
+        // Wakil metadata detail terlengkap mulai S1, judul
+        // tampil tanpa tag varian.
+        assertEquals("utama", merged.item.id)
+        assertEquals("Attack on Titan", merged.item.title)
+        assertEquals("series", merged.item.type)
+        assertEquals("Deskripsi series utama.", merged.description)
+        // Dub gabungan semua varian, distinct id: subject
+        // per-season ikut supaya sumber season benar terisi.
+        assertEquals(
+            setOf("5767902122117418256", "utama", "dubid"),
+            merged.dubs.map { it.id }.toSet()
+        )
+        // Ada dub rank0 nyata: tanda Dub Indonesia sah.
+        assertTrue(merged.item.indonesianDub)
+        assertEquals("Dub Indonesia", Logic.detailDubLabel(merged.item, merged.dubs))
+        // Tanpa dub nyata, "Indonesian sub" tidak boleh
+        // dilabeli Dub Indonesia di detail/riwayat.
+        val subSaja = Logic.mergedDetailParts(
+            listOf(
+                s4Saja,
+                utama.copy(dubs = listOf(Dub("utama", "Original Audio", "dutama")))
+            )
+        )
+        assertFalse(subSaja.item.indonesianDub)
+        assertEquals("Sub Indonesia", Logic.detailDubLabel(subSaja.item, subSaja.dubs))
+        // Label generik "Indonesian" dari detail lain tidak
+        // menaikkan subject yang terbukti sub jadi dub.
+        val labelKonflik = Logic.mergeVariantDubs(
+            listOf(
+                listOf(Dub("x", "Indonesian", "")),
+                listOf(Dub("x", "Indonesian sub", "dx"))
+            )
+        )
+        assertEquals(1, labelKonflik.size)
+        assertEquals("Indonesian sub", labelKonflik.first().label)
+        assertEquals("dx", labelKonflik.first().detailPath)
+        // Varian cocok: subject rentang season S1-S4 judul
+        // sama; film 2015 dan Junior High bukan varian.
+        assertTrue(Logic.isVariantOf(s4Saja.item, item("rentang", "Attack on Titan S1-S4")))
+        assertTrue(Logic.isVariantOf(s4Saja.item, utama.item))
+        assertFalse(
+            Logic.isVariantOf(
+                s4Saja.item,
+                item("film2015", "Attack on Titan", type = "movie", year = "2015")
+            )
+        )
+        assertFalse(
+            Logic.isVariantOf(
+                s4Saja.item,
+                item("junior", "Attack on Titan: Junior High", year = "2015")
+            )
+        )
+        // Pilihan varian: yang sudah tercakup (id detail/dub
+        // gabungan) tidak dicari ulang untuk sumber kosong.
+        val pilihan = Logic.selectVariantMatches(
+            merged.item,
+            listOf(
+                utama.item,
+                s4Saja.item,
+                item("rentang", "Attack on Titan S1-S4"),
+                item("film2015", "Attack on Titan", type = "movie", year = "2015")
+            ),
+            excludeIds = merged.dubs.map { it.id }.toSet() + merged.item.id
+        )
+        assertEquals(listOf("rentang"), pilihan.map { it.id })
+        // Subject benar menurut aplikasi MovieBox pemilik:
+        // "Attack on Titan S1-S6" 2013 rating 9.1, pemilih
+        // Indonesian dub, episode 01 dst (rata satu
+        // season). Wakil detail harus subject itu, bukan
+        // varian [Indonesian] 6.6 S4 Indonesian sub, dan
+        // episode tidak dobel oleh penomoran per-season
+        // varian lain.
+        val s1s6 = DetailParts(
+            item("s1s6", "Attack on Titan S1-S6")
+                .copy(rating = "9.1"),
+            "Deskripsi S1-S6.", "Jepang",
+            (1..87).map { Episode(1, it, "Episode $it") },
+            listOf(
+                Dub("s1s6", "Original Audio", "ds1s6"),
+                Dub("dubid", "Indonesian Dub", "ddubid")
+            )
+        )
+        val gabungan = Logic.mergedDetailParts(
+            listOf(
+                s4Saja.copy(
+                    item = s4Saja.item.copy(rating = "6.6")
+                ),
+                utama,
+                s1s6
+            )
+        )
+        assertEquals("s1s6", gabungan.item.id)
+        assertEquals("Attack on Titan S1-S6", gabungan.item.title)
+        assertEquals("9.1", gabungan.item.rating)
+        assertEquals(87, gabungan.episodes.size)
+        assertEquals(1, gabungan.episodes.first().se)
+        assertEquals(1, gabungan.episodes.first().ep)
+        assertTrue(gabungan.item.indonesianDub)
+        assertEquals(
+            "Dub Indonesia",
+            Logic.detailDubLabel(gabungan.item, gabungan.dubs)
+        )
+        assertEquals(
+            setOf("5767902122117418256", "utama", "dubid", "s1s6"),
+            gabungan.dubs.map { it.id }.toSet()
+        )
     }
 }
