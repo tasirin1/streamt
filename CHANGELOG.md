@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.1.42] - 2026-12-31
+
+### Fixed
+
+- IDLIX tidak keputar/kadang sumber kosong: mp4 IDLIX
+  diputar langsung lokal (proksi ditolak CDN 428, log
+  Koyeb), gerbang sumber dicoba ulang maks 3x, resolver
+  MovieBox tidak lagi jalan untuk detail IDLIX.
+- Klik poster responsif: kerangka detail poster+judul
+  tampil seketika, detail+sumber menyusul; cache detail
+  5 menit untuk klik ulang.
+
 ## [0.1.41] - 2026-12-31
 
 ### Added

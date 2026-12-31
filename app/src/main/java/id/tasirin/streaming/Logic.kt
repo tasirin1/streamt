@@ -1025,7 +1025,7 @@ object Logic {
      * Kandidat mp4 langsung dari perangkat yang me-resolve:
      * mp4 resource MovieBox terikat IP peminta, proksi server
      * ditolak CDN 428, sedangkan perangkat ini diberi URL
-     * untuk IP-nya sendiri. Hanya mp4 browser MovieBox/MVW
+     * untuk IP-nya sendiri. Hanya mp4 browser MovieBox/MVW/IDLIX
      * https publik tanpa signCookie. URL hanya diputar lokal;
      * sync tetap id proksi + meta, tidak disiarkan ke penonton.
      */
@@ -1034,7 +1034,7 @@ object Logic {
         val host = url.substringAfter("://").substringBefore("/")
             .substringBefore(":").lowercase().trimEnd('.')
         val providerOk = source.provider in
-            setOf("moviebox", "moviebox-web")
+            setOf("moviebox", "moviebox-web", "idlix")
         val formatOk = source.ext.lowercase() == "mp4"
         val eligible = source.origin == "browser" &&
             providerOk &&

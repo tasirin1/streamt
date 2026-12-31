@@ -259,7 +259,19 @@ class IdlixMobile(private val http: OkHttpClient) {
             "^https://([a-z0-9-]+\\.)*" + Regex.escape(host) + "/.*",
             RegexOption.IGNORE_CASE
         )
-        return if (pattern.matches(raw)) raw else ""
+        // Redeem terbukti mengembalikan mp4 CDN MovieBox
+        // (hakunaymatata/aoneroom, log Koyeb 2026-12-31):
+        // diterima, diputar langsung lokal (proksi 428).
+        val alt = Regex(
+            "^https://([a-z0-9-]+\\.)*" +
+                "(hakunaymatata|aoneroom)\\.com/.*",
+            RegexOption.IGNORE_CASE
+        )
+        return if (pattern.matches(raw) || alt.matches(raw)) {
+            raw
+        } else {
+            ""
+        }
     }
 
     private fun captionUrl(raw: String): String = when {
@@ -269,6 +281,24 @@ class IdlixMobile(private val http: OkHttpClient) {
     }
 
     fun sources(
+        detailPath: String,
+        se: Int,
+        ep: Int
+    ): Pair<List<PlaySource>, List<Caption>> {
+        // Gerbang kadang menolak claim pertama (pemilik
+        // 2026-12-31: kadang sumber kosong sama sekali):
+        // coba gerbang segar maks 3x sebelum menyerah.
+        repeat(3) { attempt ->
+            val out = sourcesOnce(detailPath, se, ep)
+            if (out.first.isNotEmpty()) return out
+            if (attempt < 2) {
+                runCatching { Thread.sleep(1200L * (attempt + 1)) }
+            }
+        }
+        return emptyList<PlaySource>() to emptyList()
+    }
+
+    private fun sourcesOnce(
         detailPath: String,
         se: Int,
         ep: Int

@@ -220,6 +220,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var searchGeneration = 0
     private var sourcesGeneration = 0
     private var detailGeneration = 0
+    // Cache detail 5 menit: klik ulang poster yang sama
+    // tampil seketika tanpa fetch ulang.
+    private val detailCache =
+        java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Api.Detail>>()
     private var membersView: TextView? = null
     private var settingsMembersView: TextView? = null
     private var anchorRunnable: Runnable? = null
@@ -3015,18 +3019,110 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         )
     }
 
+    /** Kerangka detail seketika: poster/judul dari kartu. */
+    private fun showDetailSkeleton(item: CatalogItem) {
+        ++screenInstance
+        screenKind = "detail"
+        applyOrientation("detail")
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(24))
+        }
+        val back = button("‹ Kembali")
+        back.setOnClickListener { showCatalog(restore = true) }
+        col.addView(back)
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(12), 0, 0)
+        }
+        val poster = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = LinearLayout.LayoutParams(dp(120), dp(180))
+        }
+        loadPoster(poster, item.poster)
+        titleRow.addView(poster)
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), 0, 0, 0)
+        }
+        info.addView(text(Logic.cardTitle(item), 24f, bold = true))
+        val meta = listOf(
+            item.year, item.genre,
+            if (item.rating.isNotEmpty()) "★ ${item.rating}" else "",
+            Logic.providerInitial(item.provider)
+        ).filter { it.isNotEmpty() }.joinToString(" · ")
+        if (meta.isNotEmpty()) {
+            info.addView(
+                text(meta, 14f, Color.rgb(154, 163, 178))
+                    .apply { setPadding(0, dp(6), 0, 0) }
+            )
+        }
+        titleRow.addView(
+            info,
+            LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            )
+        )
+        col.addView(titleRow)
+        val status = text(
+            "Memuat detail…", 14f, Color.rgb(154, 163, 178)
+        ).apply { setPadding(0, dp(16), 0, dp(6)) }
+        statusView = status
+        col.addView(status)
+        col.addView(
+            ProgressBar(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            }
+        )
+        col.addView(
+            text("Sumber putar", 16f, bold = true)
+                .apply { setPadding(0, dp(16), 0, dp(6)) }
+        )
+        col.addView(
+            text(
+                "Sumber dimuat sesudah detail…",
+                14f, Color.rgb(154, 163, 178)
+            )
+        )
+        val scroll = ScrollView(this).apply { addView(col) }
+        val rootCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        rootCol.addView(
+            scroll,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+        )
+        show(navShell("beranda", rootCol))
+        attachChatPanel()
+        back.requestFocus()
+    }
+
     private fun openDetail(item: CatalogItem) {
         // Alternatif/riwayat dewasa tidak dibuka di mode biasa.
         if (Logic.isAdultItem(item) && !adultMode) {
             toast("Judul ini hanya tampil di Mode Dewasa.")
             return
         }
-        setStatus("Memuat detail…")
-        val instance = screenInstance
+        // Responsif (pemilik 2026-12-31): kerangka detail
+        // poster+judul tampil seketika saat poster diklik,
+        // detail penuh + sumber menyusul di latar.
         val generation = ++detailGeneration
+        val cached = detailCache["${item.provider}|${item.detailPath}"]
+            ?.takeIf { System.currentTimeMillis() - it.first < 300_000 }
+            ?.second
+        if (cached != null) {
+            showDetail(cached)
+            return
+        }
+        showDetailSkeleton(item)
+        val instance = screenInstance
         runIo {
             try {
                 val detail = fetchDetail(item)
+                detailCache["${item.provider}|${item.detailPath}"] =
+                    System.currentTimeMillis() to detail
                 postUi {
                     if (Logic.shouldApplyAsync(
                             instance, screenInstance,
@@ -3566,7 +3662,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // dilewati bila ada DASH dulu membuang dub/caption yang
         // hanya ada di server.
         val deviceFuture = submitIo {
-            if (!Logic.isAdultProvider(detail.item.provider)) {
+            // IDLIX bukan MovieBox: resolver perangkat MovieBox
+            // untuk detail IDLIX menghasilkan mp4 berlabel idlix
+            // yang ditolak proksi 428 (log 2026-12-31). Sumber
+            // IDLIX hanya jalur serverLane (IdlixMobile).
+            if (!Logic.isAdultProvider(detail.item.provider) &&
+                detail.item.provider != "idlix"
+            ) {
                 runCatching {
                     mobile.sourcesProgressive(
                         SourceRequest(
