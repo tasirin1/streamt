@@ -943,6 +943,27 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     /** Layar pencarian penuh + riwayat pencarian, ala website. */
+    // Pencarian perangkat + log diagnostik aman ke server:
+    // status/jumlah/penanda rentang saja, tanpa kata cari
+    // atau judul. Gagal jalur ini senyap, hasil server tetap,
+    // tetapi sebabnya kini terbaca di log server.
+    private fun deviceSearchLogged(
+        query: String, page: Int,
+    ): List<CatalogItem> {
+        val items = runCatching { mobile.deviceSearch(query, page) }
+        val list = items.getOrElse { emptyList() }
+        api.searchLog(
+            status = when {
+                items.isFailure -> "gagal"
+                list.isEmpty() -> "kosong"
+                else -> "ok"
+            },
+            count = list.size,
+            bentuk = Logic.deviceSearchDiag(list),
+        )
+        return list
+    }
+
     private fun showSearch() {
         val instance = ++screenInstance
         screenKind = "search"
@@ -1078,10 +1099,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 // menyatu ke kartu wakil itu bertanda Dub
                 // Indonesia, bukan jadi wakil sendiri.
                 // Gagal jalur ini senyap, hasil server tetap.
-                jobs.add {
-                    runCatching { mobile.deviceSearch(q, pg) }
-                        .getOrElse { emptyList() }
-                }
+                jobs.add { deviceSearchLogged(q, pg) }
                 // Pelengkap kata cari varian Dub Indonesia
                 // halaman 1 saja: data nyata 2026-12-31 cari
                 // "attack on titan" tidak memuat series utama
@@ -1097,11 +1115,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             api.search("moviebox", indoQuery, 1)
                         }.getOrElse { emptyList() }
                     }
-                    jobs.add {
-                        runCatching {
-                            mobile.deviceSearch(indoQuery, 1)
-                        }.getOrElse { emptyList() }
-                    }
+                    jobs.add { deviceSearchLogged(indoQuery, 1) }
                 }
             }
             if (adult) {

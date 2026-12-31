@@ -209,6 +209,14 @@ internal object S {
                 148, 123, 38, 83, 117, 222, 39, 64
             )
         )
+    val E_SEARCH_LOG: String
+        get() = d(
+            123456789,
+            intArrayOf(239, 217, 146, 103, 79, 234, 57, 242, 128, 129, 193)
+        ) + d(
+            987654321,
+            intArrayOf(1, 250, 193, 107, 52, 151, 187, 23, 224, 151)
+        )
     val P_SEARCH: String
         get() = d(
             2045707631,

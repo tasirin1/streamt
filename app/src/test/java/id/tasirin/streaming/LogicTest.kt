@@ -567,6 +567,31 @@ class LogicTest {
         )
     }
 
+    @Test fun wakilS16MengalahkanVarian66DariPerangkat() {
+        // Screenshot pemilik 2026-12-31 11:00 sesudah
+        // v0.1.36: kartu Dub Indonesia 6.6 tetap teratas,
+        // subject S1-S6 9.1 tidak masuk gabungan. Bila hasil
+        // perangkat memuatnya, wakil kartu wajib subject itu
+        // walau datang terakhir, dan diagnostik log server
+        // menandai rentang season-nya.
+        val server = listOf(
+            item("Attack on Titan [Indonesian]", "series", "2013", "6.6"),
+            item("Attack on Titan", "movie", "2015", "5.0"),
+        )
+        val device = listOf(
+            item("Attack on Titan S1-S6", "series", "2013", "9.1"),
+        )
+        assertEquals(
+            "app-device,range-1,dub-0,series-1",
+            Logic.deviceSearchDiag(device),
+        )
+        val merged = Logic.mergeCatalog(listOf(server, device))
+        val ranked = Logic.rankSearchResults(merged, "attack on titan")
+        assertEquals("Attack on Titan S1-S6", ranked.first().title)
+        assertEquals("9.1", ranked.first().rating)
+        assertTrue(Logic.hasIndonesianDub(ranked.first()))
+    }
+
     @Test fun varianIndonesianMenyatuSatuKartu() {
         fun item(title: String, type: String, year: String, rating: String) = CatalogItem(
             title + year,

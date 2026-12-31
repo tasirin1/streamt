@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.1.37] - 2026-12-31
+
+### Fixed
+
+- Pencarian perangkat mode normal kini mengirim header
+  family/content mode 1 sama server web dan perPage 20
+  (screenshot pemilik 11:00 sesudah v0.1.36: kartu Dub
+  Indonesia 6.6 tetap teratas, subject S1-S6 9.1 tidak
+  masuk gabungan; jalur sumber tetap tanpa header mode
+  karena mode 1 di sana terbukti hanya mp4 resource).
+  Hasil pencarian perangkat kini dilaporkan ke log
+  server lewat search-log whitelist (status/jumlah/
+  penanda rentang season, tanpa kata cari/judul/token)
+  supaya jalur perangkat terbukti dari log, bukan
+  tebakan. Tes regresi wakil S1-S6 mengalahkan varian
+  6.6 walau datang terakhir.
+
 ## [0.1.36] - 2026-12-31
 
 ### Fixed

@@ -200,6 +200,28 @@ class Api {
         return parseItems(items, provider)
     }
 
+    /**
+     * Log diagnostik pencarian perangkat ke server (whitelist
+     * server: status/sebab/jumlah/bentuk, tanpa kata cari,
+     * judul, token, URL). Gagal log tidak mengganggu pencarian.
+     */
+    fun searchLog(status: String, count: Int, bentuk: String) {
+        runCatching {
+            val token = requireRoomToken()
+            val body = JSONObject()
+                .put("status", status)
+                .put("sebab", "app-device")
+                .put("mentah", count)
+                .put("lolos", count)
+                .put("bentuk", bentuk)
+                .toString()
+                .toRequestBody("application/json".toMediaType())
+            apiHttp.newCall(
+                request(S.E_SEARCH_LOG, token).post(body).build()
+            ).execute().use { }
+        }
+    }
+
     fun search(provider: String, query: String, page: Int = 1): List<CatalogItem> =
         parseItems(
             get(

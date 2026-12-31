@@ -177,6 +177,7 @@ class MovieBoxMobile(
     private fun request(
         path: String, method: String = "GET", body: String? = null,
         authRetry: Boolean = true, adult: Boolean = false,
+        normalModeHeader: Boolean = false,
     ): JSONObject? {
         val order = listOf(hostIndex) +
             (0 until HOST_COUNT).filter { it != hostIndex }
@@ -202,6 +203,16 @@ class MovieBoxMobile(
                     if (adult) {
                         header("X-Family-Mode", "0")
                         header("X-Content-Mode", "0")
+                    } else if (normalModeHeader) {
+                        // Pencarian mobile mode normal sama
+                        // server web: mode 1. Tanpa header ini
+                        // pencarian perangkat 2026-12-31 tidak
+                        // mengembalikan subject series utama
+                        // (kartu 6.6 tetap wakil). Jalur sumber
+                        // tetap tanpa header: mode 1 di sana
+                        // terbukti hanya mp4 resource.
+                        header("X-Family-Mode", "1")
+                        header("X-Content-Mode", "1")
                     }
                 }
                 .header(S.H_CLIENT_BUILD, clientBuild)
@@ -250,6 +261,7 @@ class MovieBoxMobile(
                         return request(
                             path, method, body,
                             authRetry = false, adult = adult,
+                            normalModeHeader = normalModeHeader,
                         )
                     }
                     null
@@ -390,11 +402,14 @@ class MovieBoxMobile(
         ensureToken(adult = false)
         val body = JSONObject()
             .put("page", page.coerceIn(1, 50))
-            .put("perPage", 50)
+            .put("perPage", 20)
             .put("keyword", query.take(100))
             .toString()
         val data = Logic.requireMobileData(
-            request(S.P_SEARCH, "POST", body, adult = false)
+            request(
+                S.P_SEARCH, "POST", body, adult = false,
+                normalModeHeader = true,
+            )
         )
         return subjectItems(deepSubjects(data), provider, adult = false)
     }

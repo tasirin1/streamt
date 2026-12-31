@@ -2282,6 +2282,19 @@ object Logic {
      * utama. Subject 6.6 per-season tidak mengalahkan
      * S1-S6 rating 9.1 walau datang duluan/terakhir.
      */
+    /**
+     * Bentuk diagnostik hasil pencarian perangkat untuk log
+     * server: hanya penanda rentang season/dub, tanpa judul.
+     * Bukti jalur perangkat benar-benar mengembalikan
+     * subject series utama, bukan tebakan dari kartu.
+     */
+    fun deviceSearchDiag(items: List<CatalogItem>): String {
+        val range = if (items.any { seasonRangeSpan(it.title) >= 2 }) 1 else 0
+        val dub = if (items.any { hasIndonesianDub(it) }) 1 else 0
+        val series = items.count { it.type == "series" }
+        return "app-device,range-$range,dub-$dub,series-$series"
+    }
+
     fun cardRepresentativeScore(item: CatalogItem): Double =
         seasonRangeSpan(item.title) * CARD_RANGE_WEIGHT +
             (item.rating.toDoubleOrNull() ?: 0.0) * CARD_RATING_WEIGHT +
