@@ -491,7 +491,6 @@ object Logic {
     val KNOWN_PROVIDERS = setOf(
         "moviebox",
         "moviebox-web",
-        "idlix",
         "xvideos",
         "xnxx",
         "pornhub",
@@ -1025,7 +1024,7 @@ object Logic {
      * Kandidat mp4 langsung dari perangkat yang me-resolve:
      * mp4 resource MovieBox terikat IP peminta, proksi server
      * ditolak CDN 428, sedangkan perangkat ini diberi URL
-     * untuk IP-nya sendiri. Hanya mp4 browser MovieBox/MVW/IDLIX
+     * untuk IP-nya sendiri. Hanya mp4 browser MovieBox/MVW
      * https publik tanpa signCookie. URL hanya diputar lokal;
      * sync tetap id proksi + meta, tidak disiarkan ke penonton.
      */
@@ -1034,7 +1033,7 @@ object Logic {
         val host = url.substringAfter("://").substringBefore("/")
             .substringBefore(":").lowercase().trimEnd('.')
         val providerOk = source.provider in
-            setOf("moviebox", "moviebox-web", "idlix")
+            setOf("moviebox", "moviebox-web")
         val formatOk = source.ext.lowercase() == "mp4"
         val eligible = source.origin == "browser" &&
             providerOk &&
@@ -1114,7 +1113,6 @@ object Logic {
     fun providerInitial(provider: String): String = when (provider) {
         "moviebox" -> "MVB"
         "moviebox-web" -> "MVW"
-        "idlix" -> "IDL"
         "xvideos" -> "XVD"
         "xnxx" -> "NX"
         "pornhub" -> "PNH"
@@ -1169,7 +1167,7 @@ object Logic {
         if (adultMode) {
             "$count judul · MVB/XVD/NX/PNH/R34 · Mode Dewasa"
         } else if (section.isEmpty()) {
-            "$count judul · MVB/MVW/IDL"
+            "$count judul · MVB/MVW"
         } else if (isFranchiseSection(section)) {
             "$count judul · urutan cerita"
         } else {
@@ -1698,7 +1696,7 @@ object Logic {
     fun decodeHistoryEpisodes(raw: String): Map<String, Episode> =
         raw.lines().mapNotNull { line ->
             val c = line.split("\t")
-            if (c.size < 9) null
+            if (c.size < 9 || !isKnownProvider(c[0])) null
             else {
                 val se = c[7].toIntOrNull() ?: 0
                 val ep = c[8].toIntOrNull() ?: 0
@@ -1710,7 +1708,11 @@ object Logic {
     fun decodeHistory(raw: String): List<CatalogItem> =
         raw.lines().mapNotNull { line ->
             val c = line.split("\t")
-            if (c.size < 4 || c[1].isEmpty() || c[3].isEmpty()) null
+            // Riwayat lama berprovider yang sudah dihapus
+            // disaring, tidak jadi kartu mati.
+            if (c.size < 4 || c[1].isEmpty() || c[3].isEmpty() ||
+                !isKnownProvider(c[0])
+            ) null
             else CatalogItem(
                 id = c[2], title = c[3],
                 poster = c.getOrElse(4) { "" }, year = c.getOrElse(5) { "" },

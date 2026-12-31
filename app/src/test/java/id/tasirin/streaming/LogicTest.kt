@@ -870,7 +870,7 @@ class LogicTest {
         // banner gagal tertinggal + toast tersambung lagi.
         assertEquals("20 judul · MVB/MVW", Logic.statusAfterSuccess("20 judul · MVB/MVW"))
         assertEquals(
-            "20 judul · MVB/MVW/IDL",
+            "20 judul · MVB/MVW",
             Logic.statusAfterRejoin(Logic.NETWORK_ERROR, 20),
         )
         assertEquals("", Logic.statusAfterRejoin(Logic.NETWORK_ERROR, 0))
@@ -932,9 +932,15 @@ class LogicTest {
         assertEquals(posters, Logic.orderCatalog(posters, adultMode = false))
         // Label status menyebut sumber dewasa saat mode aktif.
         assertTrue(Logic.catalogStatusLabel(133, true).contains("XVD/NX/PNH/R34"))
-        assertEquals("20 judul · MVB/MVW/IDL", Logic.catalogStatusLabel(20, false))
-        assertEquals("IDL", Logic.providerInitial("idlix"))
-        assertTrue(Logic.isKnownProvider("idlix"))
+        assertEquals("20 judul · MVB/MVW", Logic.catalogStatusLabel(20, false))
+        // Provider yang dihapus tidak dikenal lagi; riwayat
+        // lamanya disaring decodeHistory, bukan kartu mati.
+        assertFalse(Logic.isKnownProvider("provider-dihapus"))
+        assertTrue(
+            Logic.decodeHistory(
+                "provider-dihapus\td1\tid1\tJudul Lama\t\t2024\t0\t1\t2\tmovie\t0"
+            ).isEmpty()
+        )
         // Pilihan kategori tersimpan per mode.
         assertEquals("browse:catalog:1", Logic.browseSectionPrefKey(true))
         assertEquals("browse:catalog:0", Logic.browseSectionPrefKey(false))

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.1.44] - 2026-12-31
+
+### Removed
+
+- Provider IDLIX dihapus tuntas atas perintah pemilik:
+  katalog/pencarian/detail/sumber gabungan kini
+  MVB/MVW, host tersamar dan resolver perangkatnya
+  dibuang, riwayat lama berprovider itu disaring.
+
 ## [0.1.42] - 2026-12-31
 
 ### Fixed

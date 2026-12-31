@@ -1106,7 +1106,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val filmProviders = if (adult) {
                 listOf("moviebox")
             } else {
-                listOf("moviebox", "moviebox-web", "idlix")
+                listOf("moviebox", "moviebox-web")
             }
             for (provider in filmProviders) {
                 jobs.add {
@@ -2282,7 +2282,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 jobs.add { api.home("moviebox", section, page) }
                 if (section.isEmpty()) {
                     jobs.add { api.home("moviebox-web", "", page) }
-                    jobs.add { api.home("idlix", "", page) }
                 }
             }
             return parallelItems(jobs)
@@ -2822,7 +2821,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             .ifEmpty { "$plain [indonesian]" }
         val queries = listOf(plain, indoQuery).distinct()
         val jobs = ArrayList<() -> List<CatalogItem>>()
-        for (provider in listOf("moviebox", "moviebox-web", "idlix")) {
+        for (provider in listOf("moviebox", "moviebox-web")) {
             for (query in queries) {
                 jobs.add { api.search(provider, query, 1) }
             }
@@ -3673,13 +3672,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // dilewati bila ada DASH dulu membuang dub/caption yang
         // hanya ada di server.
         val deviceFuture = submitIo {
-            // IDLIX bukan MovieBox: resolver perangkat MovieBox
-            // untuk detail IDLIX menghasilkan mp4 berlabel idlix
-            // yang ditolak proksi 428 (log 2026-12-31). Sumber
-            // IDLIX hanya jalur serverLane (IdlixMobile).
-            if (!Logic.isAdultProvider(detail.item.provider) &&
-                detail.item.provider != "idlix"
-            ) {
+            if (!Logic.isAdultProvider(detail.item.provider)) {
                 runCatching {
                     mobile.sourcesProgressive(
                         SourceRequest(
@@ -3719,8 +3712,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * count 0 beruntun 2026-12-31, token visitor basi /
      * upstream sesaat): ulang sekali jalur perangkat +
      * server dengan token visitor segar sebelum
-     * menyatakan kosong. IDLIX sudah retry gerbang 3x
-     * di IdlixMobile, pengulangan ini untuk MovieBox.
+     * menyatakan kosong.
      */
     private fun retryEmptySources(
         detail: Api.Detail,
@@ -3730,9 +3722,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         runCatching { Thread.sleep(SOURCE_RETRY_DELAY_MS) }
         mobile.clearTokens()
         val retryDevice = submitIo {
-            if (!Logic.isAdultProvider(detail.item.provider) &&
-                detail.item.provider != "idlix"
-            ) {
+            if (!Logic.isAdultProvider(detail.item.provider)) {
                 runCatching {
                     mobile.sourcesProgressive(
                         SourceRequest(

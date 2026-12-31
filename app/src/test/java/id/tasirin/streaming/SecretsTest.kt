@@ -36,8 +36,5 @@ class SecretsTest {
         assertTrue(S.H_CLIENT_BUILD.startsWith("x-"))
         assertTrue(S.HOST4.startsWith("https://"))
         assertTrue(S.P_VISITOR.contains("visitor"))
-        // Host IDLIX tersamar terdekode utuh.
-        assertTrue(S.IDLIX_BASE.startsWith("https://z4."))
-        assertTrue(S.IDLIX_CDN.endsWith(".net"))
     }
 }
