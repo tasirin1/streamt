@@ -841,12 +841,12 @@ object Logic {
         // kata "bahasa" saja dulu mengangkat caption Melayu
         // jadi Indonesia, buruan caption Indonesia berhenti
         // dan pilihan otomatis memutar Melayu.
-        val malay = (l.contains("melayu") ||
-            l.contains("malaysia") || l.contains("malay")) &&
+        val malayWords = listOf("melayu", "malaysia", "malay")
+        val malay = malayWords.any { l.contains(it) } &&
             !l.contains("indonesia")
-        return !malay && (l.contains("indo")
-            || l.contains("bahasa")
-            || code.containsMatchIn(l))
+        val indo = l.contains("indo") || l.contains("bahasa") ||
+            code.containsMatchIn(l)
+        return indo && !malay
     }
 
     /** Indonesia selalu teratas, bahasa lain urutan asal. */
@@ -891,7 +891,7 @@ object Logic {
     fun captionHuntRemainingMs(
         startMs: Long,
         nowMs: Long,
-        budgetMs: Long = CAPTION_HUNT_BUDGET_MS,
+        budgetMs: Long = CAPTION_HUNT_BUDGET_MS
     ): Long = (budgetMs - (nowMs - startMs)).coerceAtLeast(0)
 
     /**

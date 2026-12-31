@@ -952,19 +952,27 @@ class MovieBoxMobile(
         // lambat (tiap percobaan bisa 3 host x 30 detik).
         val startMs = System.currentTimeMillis()
         var remaining = futures.size
-        while (remaining > 0) {
+        var searching = true
+        while (remaining > 0 && searching) {
             val budget = Logic.captionHuntRemainingMs(
                 startMs,
                 System.currentTimeMillis()
             )
-            if (budget <= 0) break
-            val future = runCatching {
-                done.poll(budget, java.util.concurrent.TimeUnit.MILLISECONDS)
-            }.getOrNull() ?: break
-            remaining--
-            val caps = runCatching { future.get() }
-                .getOrDefault(emptyList())
-            if (mergeHunted(found, caps)) break
+            val future = if (budget <= 0) {
+                null
+            } else {
+                runCatching {
+                    done.poll(budget, java.util.concurrent.TimeUnit.MILLISECONDS)
+                }.getOrNull()
+            }
+            if (future == null) {
+                searching = false
+            } else {
+                remaining--
+                val caps = runCatching { future.get() }
+                    .getOrDefault(emptyList())
+                searching = !mergeHunted(found, caps)
+            }
         }
         futures.forEach { it.cancel(true) }
         pool.shutdownNow()
