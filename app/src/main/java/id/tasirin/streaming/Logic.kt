@@ -1875,7 +1875,8 @@ object Logic {
     }
 
     fun isAdultItem(item: CatalogItem): Boolean =
-        item.adult || isAdultProvider(item.provider) ||
+        item.adult ||
+            isAdultProvider(item.provider) ||
             isAdultSubject(item.title, item.genre)
 
     /**
@@ -1884,16 +1885,14 @@ object Logic {
      * sesudah saringan sumber), mode dewasa menandai
      * adult=true supaya riwayat/detail ikut mengenalinya.
      */
-    fun visibleItems(
-        items: List<CatalogItem>,
-        adultMode: Boolean
-    ): List<CatalogItem> = if (adultMode) {
-        items.map {
-            if (isAdultItem(it) && !it.adult) it.copy(adult = true) else it
+    fun visibleItems(items: List<CatalogItem>, adultMode: Boolean): List<CatalogItem> =
+        if (adultMode) {
+            items.map {
+                if (isAdultItem(it) && !it.adult) it.copy(adult = true) else it
+            }
+        } else {
+            items.filter { !isAdultItem(it) }
         }
-    } else {
-        items.filter { !isAdultItem(it) }
-    }
 
     /**
      * Judul provider dewasa sering nama berkas mentah penuh

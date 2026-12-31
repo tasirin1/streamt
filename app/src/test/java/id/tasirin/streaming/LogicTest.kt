@@ -946,6 +946,9 @@ class LogicTest {
                 description = "Industri porn era 70-an."
             )
         )
+    }
+
+    @Test fun chuhaiLipsTidakLolosModeBiasa() {
         // Judul persis laporan pemilik 2026-12-31 21:45 WIB:
         // judul polos, penentunya genre Ecchi (metadata
         // realistis sama fixture server web 0.20.261;

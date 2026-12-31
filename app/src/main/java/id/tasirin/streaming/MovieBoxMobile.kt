@@ -396,17 +396,16 @@ class MovieBoxMobile(
      * persis daftar field server web. Bentuk upstream bisa
      * string, array string/objek, atau objek name/title.
      */
-    private fun subjectStructured(item: JSONObject): String =
-        listOf(
-            "tags",
-            "tag",
-            "category",
-            "categories",
-            "classify",
-            "classification",
-            "ageRating",
-            "contentRating"
-        ).joinToString(" ") { field -> subjectFieldText(item, field) }
+    private fun subjectStructured(item: JSONObject): String = listOf(
+        "tags",
+        "tag",
+        "category",
+        "categories",
+        "classify",
+        "classification",
+        "ageRating",
+        "contentRating"
+    ).joinToString(" ") { field -> subjectFieldText(item, field) }
 
     private fun subjectFieldText(item: JSONObject, field: String): String {
         val arr = item.optJSONArray(field)
