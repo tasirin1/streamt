@@ -14,7 +14,7 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
- * Klien server tasirin-cloudstream-web pemilik.
+ * Klien server streamt-server pemilik.
  * Token room diambil lewat HTTP sebelum WebSocket dibuka dan
  * dikirim sebagai header handshake; sesudah itu semua API
  * memakai header token yang sama, poster/sumber opaque.
