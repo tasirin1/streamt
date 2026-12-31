@@ -1696,12 +1696,16 @@ object Logic {
     fun decodeHistoryEpisodes(raw: String): Map<String, Episode> =
         raw.lines().mapNotNull { line ->
             val c = line.split("\t")
-            if (c.size < 9 || !isKnownProvider(c[0])) null
-            else {
+            if (c.size < 9 || !isKnownProvider(c[0])) {
+                null
+            } else {
                 val se = c[7].toIntOrNull() ?: 0
                 val ep = c[8].toIntOrNull() ?: 0
-                if (se == 0 && ep == 0) null
-                else "${c[0]}|${c[1]}" to Episode(se, ep, "")
+                if (se == 0 && ep == 0) {
+                    null
+                } else {
+                    "${c[0]}|${c[1]}" to Episode(se, ep, "")
+                }
             }
         }.toMap()
 
@@ -1710,18 +1714,25 @@ object Logic {
             val c = line.split("\t")
             // Riwayat lama berprovider yang sudah dihapus
             // disaring, tidak jadi kartu mati.
-            if (c.size < 4 || c[1].isEmpty() || c[3].isEmpty() ||
-                !isKnownProvider(c[0])
-            ) null
-            else CatalogItem(
-                id = c[2], title = c[3],
-                poster = c.getOrElse(4) { "" }, year = c.getOrElse(5) { "" },
-                genre = "", rating = "", detailPath = c[1], provider = c[0],
-                adult = c.getOrElse(6) { "0" } == "1",
-                type = c.getOrElse(9) { "movie" }.ifEmpty { "movie" },
-                indonesianDub = c.getOrElse(HISTORY_DUB_INDEX) { "0" } == "1" ||
-                    isIndonesianVariant(c[3])
-            )
+            val shapeOk = c.size >= 4 &&
+                c[1].isNotEmpty() &&
+                c[3].isNotEmpty()
+            if (!shapeOk || !isKnownProvider(c[0])) {
+                null
+            } else {
+                CatalogItem(
+                    id = c[2], title = c[3],
+                    poster = c.getOrElse(4) { "" },
+                    year = c.getOrElse(5) { "" },
+                    genre = "", rating = "",
+                    detailPath = c[1], provider = c[0],
+                    adult = c.getOrElse(6) { "0" } == "1",
+                    type = c.getOrElse(9) { "movie" }
+                        .ifEmpty { "movie" },
+                    indonesianDub = c.getOrElse(HISTORY_DUB_INDEX) { "0" } == "1" ||
+                        isIndonesianVariant(c[3])
+                )
+            }
         }
 
     /** Judul yang baru diputar naik ke atas riwayat, tanpa duplikat. */
