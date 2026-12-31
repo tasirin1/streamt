@@ -916,6 +916,19 @@ class MovieBoxMobile(
         return found.any { Logic.isIndonesianCaption(it.lang) }
     }
 
+    private fun huntOne(
+        request: SourceRequest,
+        path: String
+    ): List<Caption> {
+        val caps = ArrayList<Caption>()
+        val data = request(path, adult = request.adult)
+        if (data != null) {
+            addCaptions(data.optJSONArray("extCaptions"), caps)
+            addCaptions(data.optJSONArray("captions"), caps)
+        }
+        return caps
+    }
+
     private fun huntCaptions(
         request: SourceRequest,
         results: List<DubResult>,
@@ -926,29 +939,18 @@ class MovieBoxMobile(
         val found = ArrayList<Caption>()
         found.addAll(existing)
         val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
-        try {
-            val futures = attempts.map { path ->
-                pool.submit<List<Caption>> {
-                    val caps = ArrayList<Caption>()
-                    val data = request(path, adult = request.adult)
-                    if (data != null) {
-                        addCaptions(data.optJSONArray("extCaptions"), caps)
-                        addCaptions(data.optJSONArray("captions"), caps)
-                    }
-                    caps
-                }
-            }
-            for (future in futures) {
-                val caps = runCatching { future.get() }
-                    .getOrDefault(emptyList())
-                if (mergeHunted(found, caps)) {
-                    futures.forEach { it.cancel(true) }
-                    break
-                }
-            }
-        } finally {
-            pool.shutdownNow()
+        val futures = attempts.map { path ->
+            pool.submit<List<Caption>> { huntOne(request, path) }
         }
+        for (future in futures) {
+            val caps = runCatching { future.get() }
+                .getOrDefault(emptyList())
+            if (mergeHunted(found, caps)) {
+                futures.forEach { it.cancel(true) }
+                break
+            }
+        }
+        pool.shutdownNow()
         return found.drop(existing.size)
     }
 

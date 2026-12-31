@@ -836,8 +836,10 @@ object Logic {
      */
     fun isIndonesianCaption(lang: String): Boolean {
         val l = lang.trim().lowercase()
-        return l.contains("indo") || l.contains("bahasa") ||
-            Regex("(^|[^a-z])(id|ind|in)([^a-z]|$)").containsMatchIn(l)
+        val code = Regex("(^|[^a-z])(id|ind|in)([^a-z]|$)")
+        return l.contains("indo")
+            || l.contains("bahasa")
+            || code.containsMatchIn(l)
     }
 
     /** Indonesia selalu teratas, bahasa lain urutan asal. */
@@ -856,10 +858,7 @@ object Logic {
      * yang bisa diputar dan belum ada caption Indonesia;
      * caption bahasa lain saja tidak menghentikan buruan.
      */
-    fun needsCaptionHunt(
-        captions: List<Caption>,
-        hasSources: Boolean,
-    ): Boolean =
+    fun needsCaptionHunt(captions: List<Caption>, hasSources: Boolean): Boolean =
         hasSources && captions.none { isIndonesianCaption(it.lang) }
 
     /**
