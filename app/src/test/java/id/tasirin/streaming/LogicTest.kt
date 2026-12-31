@@ -870,7 +870,7 @@ class LogicTest {
         // banner gagal tertinggal + toast tersambung lagi.
         assertEquals("20 judul · MVB/MVW", Logic.statusAfterSuccess("20 judul · MVB/MVW"))
         assertEquals(
-            "20 judul · MVB/MVW",
+            "20 judul · MVB/MVW/IDL",
             Logic.statusAfterRejoin(Logic.NETWORK_ERROR, 20),
         )
         assertEquals("", Logic.statusAfterRejoin(Logic.NETWORK_ERROR, 0))
