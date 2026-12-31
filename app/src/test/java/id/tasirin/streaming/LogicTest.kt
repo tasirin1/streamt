@@ -574,6 +574,11 @@ class LogicTest {
         // perangkat memuatnya, wakil kartu wajib subject itu
         // walau datang terakhir, dan diagnostik log server
         // menandai rentang season-nya.
+        fun item(title: String, type: String, year: String, rating: String) =
+            CatalogItem(
+                title + year, title, type, "", year, "", rating,
+                "d$title$year", "moviebox",
+            )
         val server = listOf(
             item("Attack on Titan [Indonesian]", "series", "2013", "6.6"),
             item("Attack on Titan", "movie", "2015", "5.0"),
