@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.1.40] - 2026-12-31
+
+### Fixed
+
+- Glitch artifact video lama resolusi TV kotak (pemilik
+  13:13, log server STB memutar Tukang Ojek Pengkolan
+  DASH 1080): mode Otomatis sebelumnya membebaskan ABR
+  naik-turun ladder 4:3, decoder STB konfigurasi ulang
+  dan surface scaling berubah tiap switch. Sama website
+  yang mengunci satu level: track adaptif kini dikunci
+  sejak manifest terbaca ke tertinggi yang muat layar
+  (pilihan resolusi tetap persis, mp4 tunggal tidak
+  terpengaruh). Artifact kualitas-berubah/frame-drop
+  kini dilaporkan ke log server lewat endpoint whitelist
+  yang sama website (tanpa URL/token/judul), bukan hanya
+  logcat STB yang tidak terbaca.
+
 ## [0.1.39] - 2026-12-31
 
 ### Fixed

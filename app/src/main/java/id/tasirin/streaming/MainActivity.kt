@@ -49,6 +49,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -357,6 +358,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var pendingSeamlessTransition = false
     private var controllerSuppressed = false
     private var currentExt = ""
+    private var lastVideoHeight = 0
+    private var artifactLogAtMs = 0L
     private var wasPlayingBeforeBackground = false
     // Layar terakhir sebelum proses dibunuh (pindah aplikasi).
     private var restoreScreen = ""
@@ -5349,6 +5352,30 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
             }
 
+            override fun onTracksChanged(tracks: Tracks) {
+                if (exo !== player) return
+                // Kunci satu track adaptif sejak manifest
+                // terbaca, termasuk Otomatis: ABR bebas
+                // naik-turun ladder 4:3 video lama membuat
+                // decoder STB konfigurasi ulang + scaling
+                // berubah (glitch artifact pemilik
+                // 2026-12-31). Sama website yang mengunci
+                // satu level. Mp4 tunggal tidak terpengaruh.
+                val metrics = resources.displayMetrics
+                val size = Logic.maxVideoSizePx(
+                    metrics.widthPixels, metrics.heightPixels
+                )
+                val target = Logic.autoLockHeight(
+                    currentVideoTrackSizes(),
+                    size.first, size.second, resolutionChoice
+                )
+                if (target != null &&
+                    exo.videoFormat?.height != target
+                ) {
+                    lockAdaptiveTrack(target)
+                }
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (exo !== player) return
                 if (playbackState == Player.STATE_BUFFERING) {
@@ -5389,10 +5416,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     // baru (episode berikut/fallback) hanya bila
                     // track aktif belum sesuai, supaya tidak
                     // memicu buffering ulang tiap READY.
-                    if (resolutionChoice > 0 &&
-                        exo.videoFormat?.height != resolutionChoice
+                    val metrics = resources.displayMetrics
+                    val size = Logic.maxVideoSizePx(
+                        metrics.widthPixels, metrics.heightPixels
+                    )
+                    val target = Logic.autoLockHeight(
+                        currentVideoTrackSizes(),
+                        size.first, size.second, resolutionChoice
+                    )
+                    if (target != null &&
+                        exo.videoFormat?.height != target
                     ) {
-                        lockAdaptiveTrack(resolutionChoice)
+                        lockAdaptiveTrack(target)
                     }
                     applyVolumeBoost()
                     maybePreloadNext()
@@ -5507,6 +5542,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     format.height,
                     format.bitrate
                 )
+                if (lastVideoHeight > 0 &&
+                    format.height > 0 &&
+                    format.height != lastVideoHeight
+                ) {
+                    reportArtifact(
+                        "kualitas-berubah", format.height,
+                        format.width, format.height
+                    )
+                }
+                if (format.height > 0) {
+                    lastVideoHeight = format.height
+                }
             }
 
             override fun onVideoDecoderInitialized(
@@ -5527,6 +5574,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     Log.i(
                         "TasirinPlayer",
                         "event=dropped-frames count=$droppedFrames elapsedMs=$elapsedMs"
+                    )
+                    val f = player?.videoFormat
+                    reportArtifact(
+                        "frame-drop", f?.height ?: 0,
+                        f?.width ?: 0, f?.height ?: 0, droppedFrames
                     )
                 }
             }
@@ -5558,6 +5610,46 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         showPlayerControls()
         WindowCompat.getInsetsController(window, window.decorView)
             .show(WindowInsetsCompat.Type.systemBars())
+    }
+
+    /** Ukuran track video adaptif yang benar-benar ada. */
+    private fun currentVideoTrackSizes(): List<Pair<Int, Int>> {
+        val groups = player?.currentTracks?.groups.orEmpty()
+        return groups
+            .filter { it.type == C.TRACK_TYPE_VIDEO }
+            .flatMap { group ->
+                (0 until group.length)
+                    .filter { group.isTrackSupported(it) }
+                    .map {
+                        val f = group.getTrackFormat(it)
+                        f.width to f.height
+                    }
+            }
+            .filter { it.first > 0 && it.second > 0 }
+    }
+
+    /**
+     * Laporkan artifact ke log server (throttle 10 detik,
+     * whitelist endpoint sama website, tanpa URL/token/
+     * judul) supaya sebab glitch terbukti, bukan logcat STB
+     * yang tidak terbaca.
+     */
+    private fun reportArtifact(
+        sebab: String,
+        ke: Int,
+        width: Int,
+        height: Int,
+        dropped: Int = 0
+    ) {
+        val now = System.currentTimeMillis()
+        if (now - artifactLogAtMs < 10_000) return
+        artifactLogAtMs = now
+        val ext = currentExt
+        val quality = nowSources.getOrNull(nowSourceIndex)?.quality ?: 0
+        val posisi = ((player?.currentPosition ?: 0) / 1000).toInt()
+        runIo {
+            api.artifactLog(sebab, ext, quality, ke, width, height, posisi, dropped)
+        }
     }
 
     /** Tinggi track video adaptif yang benar-benar ada. */

@@ -217,6 +217,14 @@ internal object S {
             987654321,
             intArrayOf(1, 250, 193, 107, 52, 151, 187, 23, 224, 151)
         )
+    val E_ARTIFACT_LOG: String
+        get() = d(
+            1126123101,
+            intArrayOf(83, 7, 186, 24, 156, 130, 153, 134, 155, 203, 199)
+        ) + d(
+            1126123102,
+            intArrayOf(116, 187, 105, 157, 3, 121, 54, 147, 166, 13, 120, 140)
+        )
     val P_H5_SEARCH: String
         get() = d(
             555000111,

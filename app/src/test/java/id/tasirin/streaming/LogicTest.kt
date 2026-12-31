@@ -1939,6 +1939,19 @@ class LogicTest {
         assertEquals(1080, Logic.preferredAutoSource(sources, 0)?.quality)
         val originalOnly = listOf(src("Original", 2160), src("Original", 360))
         assertEquals(360, Logic.preferredAutoSource(originalOnly, 144)?.quality)
+        // Glitch artifact video lama TV kotak (pemilik
+        // 2026-12-31): ladder 4:3 DASH bebas naik-turun di
+        // mode Otomatis membuat decoder STB konfigurasi
+        // ulang + surface scaling berubah tiap switch.
+        // Sama website: kunci satu track tertinggi yang
+        // muat layar, jangan ABR bebas.
+        val kotak = listOf(1440 to 1080, 960 to 720, 640 to 480, 480 to 360)
+        assertEquals(1080, Logic.autoLockHeight(kotak, 1920, 1080, 0))
+        assertEquals(720, Logic.autoLockHeight(kotak, 1280, 720, 0))
+        assertEquals(480, Logic.autoLockHeight(kotak, 1280, 720, 480))
+        assertEquals(null, Logic.autoLockHeight(kotak, 1280, 720, 540))
+        assertEquals(360, Logic.autoLockHeight(kotak, 320, 240, 0))
+        assertEquals(null, Logic.autoLockHeight(emptyList(), 1920, 1080, 0))
     }
 
     @Test fun volumeTambahanGainAman() {

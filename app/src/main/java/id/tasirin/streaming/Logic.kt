@@ -2839,6 +2839,40 @@ object Logic {
      * mengecilkan batas layar (lebar ikut 16:9), tidak pernah
      * melebihi layar. Otomatis = batas layar apa adanya.
      */
+    /**
+     * Track adaptif yang dikunci: pilihan pengguna persis,
+     * atau Otomatis = tertinggi yang muat layar. ABR bebas
+     * naik-turun membuat decoder STB konfigurasi ulang dan
+     * surface scaling berubah tiap switch (glitch artifact
+     * video lama 4:3, pemilik 2026-12-31); website sudah
+     * mengunci satu level dengan alasan yang sama. Semua
+     * track di atas layar: kunci terkecil supaya tetap satu
+     * track, bukan bebas berganti.
+     */
+    fun autoLockHeight(
+        tracks: List<Pair<Int, Int>>,
+        screenW: Int,
+        screenH: Int,
+        choice: Int
+    ): Int? {
+        val valid = tracks.filter { it.first > 0 && it.second > 0 }
+        if (valid.isEmpty()) return null
+        val picked = sanitizeResolutionChoice(choice)
+        if (picked > 0) {
+            return picked.takeIf { h -> valid.any { it.second == h } }
+        }
+        val fit = valid.filter { it.first <= screenW && it.second <= screenH }
+        return if (fit.isNotEmpty()) {
+            fit.maxWithOrNull(
+                compareBy({ it.second }, { it.first })
+            )?.second
+        } else {
+            valid.minWithOrNull(
+                compareBy({ it.second }, { it.first })
+            )?.second
+        }
+    }
+
     fun maxVideoSizeForChoice(widthPx: Int, heightPx: Int, choice: Int): Pair<Int, Int> {
         val (screenW, screenH) = maxVideoSizePx(widthPx, heightPx)
         val h = sanitizeResolutionChoice(choice)
