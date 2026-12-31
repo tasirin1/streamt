@@ -43,6 +43,10 @@ class MovieBoxMobile(
 
     companion object {
         const val CALL_TIMEOUT_SEC = 30L
+        private const val MAX_DUBS = 50
+        private const val MAX_SEASONS = 100
+        private const val MAX_EP_PER_SEASON = 2000
+        private const val MAX_EPISODES = 5000
         private const val H5_TIMEOUT_SEC = 5L
         private const val HOST_COUNT = 5
     }
@@ -720,29 +724,10 @@ class MovieBoxMobile(
         val dubs: List<Dub>,
     )
 
-    /**
-     * Detail dari perangkat, paritas browserDetail website:
-     * detail server bisa episode/dub kosong (Attack on
-     * Titan 2026-12-31) lalu sumber diminta se0/ep0 dan
-     * Dub Indonesia hilang. IP perangkat diterima upstream.
-     */
-    fun deviceDetail(
-        detailId: String,
-        adult: Boolean,
-    ): DeviceDetail? {
-        if (!detailId.all { it.isDigit() } || detailId.isEmpty()) {
-            return null
-        }
-        ensureToken(adult)
-        val raw = request(
-            S.P_GET + "?subjectId=${enc(detailId)}&detail=1",
-            adult = adult,
-        ) ?: return null
-        val data = raw.optJSONObject("subject")
-            ?: raw.optJSONObject("data") ?: raw
-        val dubsArr = data.optJSONArray("dubs") ?: JSONArray()
-        val dubs = (0 until dubsArr.length()).mapNotNull { i ->
-            val d = dubsArr.optJSONObject(i) ?: return@mapNotNull null
+    private fun deviceDubs(data: JSONObject): List<Dub> {
+        val arr = data.optJSONArray("dubs") ?: JSONArray()
+        return (0 until arr.length()).mapNotNull { i ->
+            val d = arr.optJSONObject(i) ?: return@mapNotNull null
             val id = d.optString("subjectId")
                 .ifEmpty { d.optString("id") }
             if (id.isEmpty()) {
@@ -757,48 +742,91 @@ class MovieBoxMobile(
                     d.optString("detailPath"),
                 )
             }
-        }.distinctBy { it.id }.take(50)
-        val subjectType = data.optInt("subjectType", -1)
-        val isSeries = subjectType == 2 || subjectType == 7
-        val episodes = ArrayList<Episode>()
-        fun addSeasonInfo(sid: String) {
-            val info = request(
-                S.P_SEASON + "?subjectId=${enc(sid)}",
-                adult = adult,
-            ) ?: return
-            val seasons = info.optJSONArray("seasons") ?: return
-            for (i in 0 until minOf(seasons.length(), 100)) {
+        }.distinctBy { it.id }.take(MAX_DUBS)
+    }
+
+    private fun seasonEpisodes(
+        sid: String,
+        adult: Boolean,
+        into: MutableList<Episode>,
+    ) {
+        val info = request(
+            S.P_SEASON + "?subjectId=${enc(sid)}",
+            adult = adult,
+        )
+        val seasons = info?.optJSONArray("seasons")
+        if (seasons != null) {
+            for (i in 0 until minOf(seasons.length(), MAX_SEASONS)) {
                 val season = seasons.optJSONObject(i) ?: continue
-                val se = season.optInt("se", 1).coerceIn(0, 100)
+                val se = season.optInt("se", 1)
+                    .coerceIn(0, MAX_SEASONS)
                 val maxEp = season.optInt("maxEp", 0)
-                    .coerceIn(0, 2000)
+                    .coerceIn(0, MAX_EP_PER_SEASON)
                 for (ep in 1..maxEp) {
-                    if (episodes.size >= 5000) return
-                    val item = Episode(se, ep, "S$se E$ep")
-                    if (item !in episodes) episodes.add(item)
+                    if (into.size < MAX_EPISODES) {
+                        val item = Episode(se, ep, "S$se E$ep")
+                        if (item !in into) into.add(item)
+                    }
                 }
             }
         }
-        if (isSeries || subjectType !in listOf(1, 2, 7)) {
-            addSeasonInfo(detailId)
-            if (episodes.isEmpty()) {
-                for (dub in dubs.take(3)) {
-                    addSeasonInfo(dub.id)
-                    if (episodes.isNotEmpty()) break
+    }
+
+    /**
+     * Detail dari perangkat, paritas browserDetail website:
+     * detail server bisa episode/dub kosong (Attack on
+     * Titan 2026-12-31) lalu sumber diminta se0/ep0 dan
+     * Dub Indonesia hilang. IP perangkat diterima upstream.
+     */
+    fun deviceDetail(
+        detailId: String,
+        adult: Boolean,
+    ): DeviceDetail? {
+        var result: DeviceDetail? = null
+        if (detailId.isNotEmpty() &&
+            detailId.all { it.isDigit() }
+        ) {
+            ensureToken(adult)
+            val raw = request(
+                S.P_GET + "?subjectId=${enc(detailId)}&detail=1",
+                adult = adult,
+            )
+            if (raw != null) {
+                val data = raw.optJSONObject("subject")
+                    ?: raw.optJSONObject("data") ?: raw
+                val dubs = deviceDubs(data)
+                val subjectType = data.optInt("subjectType", -1)
+                val isSeries = subjectType == 2 || subjectType == 7
+                val episodes = ArrayList<Episode>()
+                if (isSeries ||
+                    subjectType !in listOf(1, 2, 7)
+                ) {
+                    seasonEpisodes(detailId, adult, episodes)
+                    if (episodes.isEmpty()) {
+                        for (dub in dubs.take(3)) {
+                            seasonEpisodes(dub.id, adult, episodes)
+                            if (episodes.isNotEmpty()) break
+                        }
+                    }
                 }
+                episodes.sortWith(
+                    compareBy<Episode> { it.se }.thenBy { it.ep }
+                )
+                if (isSeries && episodes.isEmpty()) {
+                    episodes.add(Episode(1, 1, "Episode 1"))
+                }
+                result = DeviceDetail(
+                    if (isSeries || episodes.size > 1) {
+                        "series"
+                    } else {
+                        "movie"
+                    },
+                    episodes,
+                    dubs,
+                )
             }
         }
-        episodes.sortWith(
-            compareBy<Episode> { it.se }.thenBy { it.ep }
-        )
-        if (isSeries && episodes.isEmpty()) {
-            episodes.add(Episode(1, 1, "Episode 1"))
-        }
-        return DeviceDetail(
-            if (isSeries || episodes.size > 1) "series" else "movie",
-            episodes,
-            dubs,
-        )
+        return result
     }
 
     /**

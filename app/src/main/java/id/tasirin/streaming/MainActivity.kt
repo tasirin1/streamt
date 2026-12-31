@@ -2610,33 +2610,37 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * detail server apa adanya, bukan layar kosong baru.
      */
     private fun enrichDetail(detail: Api.Detail): Api.Detail {
-        if (Logic.isAdultProvider(detail.item.provider) ||
-            !Logic.needsDeviceDetail(
+        var result = detail
+        if (!Logic.isAdultProvider(detail.item.provider) &&
+            Logic.needsDeviceDetail(
                 detail.item.type, detail.episodes, detail.dubs,
             )
         ) {
-            return detail
+            val device = runCatching {
+                mobile.deviceDetail(
+                    detail.item.id,
+                    Logic.isAdultItem(detail.item),
+                )
+            }.getOrNull()
+            if (device != null) {
+                val episodes = detail.episodes
+                    .ifEmpty { device.episodes }
+                result = Api.Detail(
+                    detail.item.copy(
+                        type = if (episodes.size > 1) {
+                            "series"
+                        } else {
+                            device.type
+                        },
+                    ),
+                    detail.description,
+                    detail.country,
+                    episodes,
+                    Logic.mergeDubs(detail.dubs, device.dubs),
+                )
+            }
         }
-        val device = runCatching {
-            mobile.deviceDetail(
-                detail.item.id,
-                Logic.isAdultItem(detail.item),
-            )
-        }.getOrNull() ?: return detail
-        val episodes = detail.episodes.ifEmpty { device.episodes }
-        return Api.Detail(
-            detail.item.copy(
-                type = if (episodes.size > 1) {
-                    "series"
-                } else {
-                    device.type
-                },
-            ),
-            detail.description,
-            detail.country,
-            episodes,
-            Logic.mergeDubs(detail.dubs, device.dubs),
-        )
+        return result
     }
 
     private fun fetchDetail(item: CatalogItem): Api.Detail =
