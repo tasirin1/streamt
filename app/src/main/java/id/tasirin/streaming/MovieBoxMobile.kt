@@ -745,6 +745,21 @@ class MovieBoxMobile(
         }.distinctBy { it.id }.take(MAX_DUBS)
     }
 
+    private fun addSeason(
+        season: JSONObject,
+        into: MutableList<Episode>,
+    ) {
+        val se = season.optInt("se", 1).coerceIn(0, MAX_SEASONS)
+        val maxEp = season.optInt("maxEp", 0)
+            .coerceIn(0, MAX_EP_PER_SEASON)
+        for (ep in 1..maxEp) {
+            if (into.size < MAX_EPISODES) {
+                val item = Episode(se, ep, "S$se E$ep")
+                if (item !in into) into.add(item)
+            }
+        }
+    }
+
     private fun seasonEpisodes(
         sid: String,
         adult: Boolean,
@@ -757,19 +772,35 @@ class MovieBoxMobile(
         val seasons = info?.optJSONArray("seasons")
         if (seasons != null) {
             for (i in 0 until minOf(seasons.length(), MAX_SEASONS)) {
-                val season = seasons.optJSONObject(i) ?: continue
-                val se = season.optInt("se", 1)
-                    .coerceIn(0, MAX_SEASONS)
-                val maxEp = season.optInt("maxEp", 0)
-                    .coerceIn(0, MAX_EP_PER_SEASON)
-                for (ep in 1..maxEp) {
-                    if (into.size < MAX_EPISODES) {
-                        val item = Episode(se, ep, "S$se E$ep")
-                        if (item !in into) into.add(item)
-                    }
+                seasons.optJSONObject(i)?.let { addSeason(it, into) }
+            }
+        }
+    }
+
+    private fun deviceEpisodes(
+        detailId: String,
+        adult: Boolean,
+        isSeries: Boolean,
+        subjectType: Int,
+        dubs: List<Dub>,
+    ): ArrayList<Episode> {
+        val episodes = ArrayList<Episode>()
+        if (isSeries || subjectType !in listOf(1, 2, 7)) {
+            seasonEpisodes(detailId, adult, episodes)
+            if (episodes.isEmpty()) {
+                for (dub in dubs.take(3)) {
+                    seasonEpisodes(dub.id, adult, episodes)
+                    if (episodes.isNotEmpty()) break
                 }
             }
         }
+        episodes.sortWith(
+            compareBy<Episode> { it.se }.thenBy { it.ep }
+        )
+        if (isSeries && episodes.isEmpty()) {
+            episodes.add(Episode(1, 1, "Episode 1"))
+        }
+        return episodes
     }
 
     /**
@@ -797,24 +828,9 @@ class MovieBoxMobile(
                 val dubs = deviceDubs(data)
                 val subjectType = data.optInt("subjectType", -1)
                 val isSeries = subjectType == 2 || subjectType == 7
-                val episodes = ArrayList<Episode>()
-                if (isSeries ||
-                    subjectType !in listOf(1, 2, 7)
-                ) {
-                    seasonEpisodes(detailId, adult, episodes)
-                    if (episodes.isEmpty()) {
-                        for (dub in dubs.take(3)) {
-                            seasonEpisodes(dub.id, adult, episodes)
-                            if (episodes.isNotEmpty()) break
-                        }
-                    }
-                }
-                episodes.sortWith(
-                    compareBy<Episode> { it.se }.thenBy { it.ep }
+                val episodes = deviceEpisodes(
+                    detailId, adult, isSeries, subjectType, dubs,
                 )
-                if (isSeries && episodes.isEmpty()) {
-                    episodes.add(Episode(1, 1, "Episode 1"))
-                }
                 result = DeviceDetail(
                     if (isSeries || episodes.size > 1) {
                         "series"
