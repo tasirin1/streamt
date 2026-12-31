@@ -937,7 +937,8 @@ object Logic {
         if (isAdultProvider(item.provider)) return
         val key = variantTitleKey(item.title) + "|" + item.type
         val index = indexByKey[key]?.firstOrNull { i ->
-            out[i].year.isEmpty() || item.year.isEmpty() ||
+            out[i].year.isEmpty() ||
+                item.year.isEmpty() ||
                 out[i].year == item.year
         } ?: return
         val current = out[index]
@@ -2164,6 +2165,18 @@ object Logic {
     /** Batas detail varian yang diambil per judul (wajar STB). */
     const val MAX_VARIANT_DETAILS = 6
 
+    // Bobot skor wakil kartu/detail dan batas nomor season
+    // wajar pada judul rentang season.
+    private const val MAX_SEASON_NUMBER = 20
+    private const val CARD_RANGE_WEIGHT = 100.0
+    private const val CARD_RATING_WEIGHT = 10.0
+    private const val CARD_PLAIN_TITLE_BONUS = 5.0
+    private const val DETAIL_RANGE_WEIGHT = 50000
+    private const val DETAIL_SEASON_WEIGHT = 40000
+    private const val DETAIL_FIRST_SEASON_BONUS = 30000
+    private const val DETAIL_EPISODE_WEIGHT = 100
+    private const val DETAIL_RATING_WEIGHT = 100.0
+
     private val seasonTokenRegex = Regex("s\\d+")
 
     /**
@@ -2177,35 +2190,40 @@ object Logic {
     fun variantTitleKey(title: String): String {
         val tokens = titleKey(title).split(" ")
             .filter { it.isNotEmpty() }.toMutableList()
-        var stripped = true
-        while (stripped && tokens.size > 1) {
-            stripped = false
-            val last = tokens.last()
-            val prev = tokens.getOrNull(tokens.lastIndex - 1).orEmpty()
-            when {
-                seasonTokenRegex.matches(last) -> {
-                    tokens.removeAt(tokens.lastIndex)
-                    stripped = true
-                }
-                tokens.size > 2 && prev == "season" &&
-                    last.all { it.isDigit() } -> {
-                    repeat(2) { tokens.removeAt(tokens.lastIndex) }
-                    stripped = true
-                }
-                tokens.size > 2 && prev.all { it.isDigit() } &&
-                    last.all { it.isDigit() } -> {
-                    val from = prev.toIntOrNull()
-                    val to = last.toIntOrNull()
-                    if (from != null && to != null &&
-                        from in 1..20 && to in 1..20 && from < to
-                    ) {
-                        repeat(2) { tokens.removeAt(tokens.lastIndex) }
-                        stripped = true
-                    }
-                }
-            }
+        while (tokens.size > 1 && stripSeasonSuffix(tokens)) {
+            // Ulangi: "S1-S6" dua token season berurutan.
         }
         return tokens.joinToString(" ")
+    }
+
+    // Buang satu ekor penanda season dari token judul;
+    // true bila ada yang dibuang.
+    private fun stripSeasonSuffix(tokens: MutableList<String>): Boolean {
+        val last = tokens.last()
+        if (seasonTokenRegex.matches(last)) {
+            tokens.removeAt(tokens.lastIndex)
+            return true
+        }
+        if (tokens.size <= 2) return false
+        val prev = tokens[tokens.lastIndex - 1]
+        val pair = prev == "season" && last.all { it.isDigit() }
+        if (pair || isSeasonRangePair(prev, last)) {
+            repeat(2) { tokens.removeAt(tokens.lastIndex) }
+            return true
+        }
+        return false
+    }
+
+    // Pasangan angka rentang season wajar ("1 4" dari
+    // "S1-S4" tanpa huruf S), bukan tahun/judul angka.
+    private fun isSeasonRangePair(prev: String, last: String): Boolean {
+        if (!prev.all { it.isDigit() } ||
+            !last.all { it.isDigit() }
+        ) return false
+        val from = prev.toIntOrNull() ?: return false
+        val to = last.toIntOrNull() ?: return false
+        return from in 1..MAX_SEASON_NUMBER &&
+            to in 1..MAX_SEASON_NUMBER && from < to
     }
 
     /**
@@ -2235,13 +2253,9 @@ object Logic {
             last.all { it.isDigit() } -> last.toIntOrNull()
             else -> null
         }
-        return if (from != null && to != null &&
-            from in 1..20 && to in 1..20 && from < to
-        ) {
-            to - from + 1
-        } else {
-            0
-        }
+        if (from == null || to == null) return 0
+        val valid = isSeasonRangePair(from.toString(), to.toString())
+        return if (valid) to - from + 1 else 0
     }
 
     /**
@@ -2251,10 +2265,9 @@ object Logic {
      * utama. Subject 6.6 per-season tidak mengalahkan
      * S1-S6 rating 9.1 walau datang duluan/terakhir.
      */
-    fun cardRepresentativeScore(item: CatalogItem): Double =
-        seasonRangeSpan(item.title) * 100.0 +
-            (item.rating.toDoubleOrNull() ?: 0.0) * 10.0 +
-            (if (isIndonesianVariant(item.title)) 0.0 else 5.0) +
+    fun cardRepresentativeScore(item: CatalogItem): Double = seasonRangeSpan(item.title) * CARD_RANGE_WEIGHT +
+            (item.rating.toDoubleOrNull() ?: 0.0) * CARD_RATING_WEIGHT +
+            (if (isIndonesianVariant(item.title)) 0.0 else CARD_PLAIN_TITLE_BONUS) +
             (if (item.poster.isNotEmpty()) 1.0 else 0.0)
 
     /**
@@ -2267,21 +2280,21 @@ object Logic {
      */
     fun isVariantOf(reference: CatalogItem, candidate: CatalogItem): Boolean {
         val key = variantTitleKey(reference.title)
-        if (key.length < 2 || key != variantTitleKey(candidate.title)) {
-            return false
-        }
-        if (reference.type.isNotEmpty() && candidate.type.isNotEmpty() &&
+        val sameKey = key.length >= 2 &&
+            key == variantTitleKey(candidate.title)
+        val typeClash = reference.type.isNotEmpty() &&
+            candidate.type.isNotEmpty() &&
             reference.type != candidate.type
-        ) return false
         val yearRef = reference.year.trim().take(4)
         val yearCand = candidate.year.trim().take(4)
-        if (yearRef.isNotEmpty() && yearCand.isNotEmpty() &&
+        val yearClash = yearRef.isNotEmpty() &&
+            yearCand.isNotEmpty() &&
             yearRef != yearCand
-        ) return false
-        if (!isAdultProvider(reference.provider) &&
+        val bothNormal = !isAdultProvider(reference.provider) &&
             !isAdultProvider(candidate.provider)
-        ) return true
-        return key.length >= 16 && key.split(" ").size >= 3
+        val adultOk = bothNormal ||
+            (key.length >= 16 && key.split(" ").size >= 3)
+        return sameKey && !typeClash && !yearClash && adultOk
     }
 
     /**
@@ -2298,12 +2311,13 @@ object Logic {
         max: Int = MAX_VARIANT_DETAILS
     ): List<CatalogItem> {
         val variants = candidates.filter { candidate ->
+            val sameSubject = candidate.provider == reference.provider &&
+                candidate.id == reference.id &&
+                candidate.id.isNotEmpty()
             isVariantOf(reference, candidate) &&
                 candidate.id !in excludeIds &&
                 "${candidate.provider}|${candidate.id}" !in excludeIds &&
-                !(candidate.provider == reference.provider &&
-                    candidate.id == reference.id &&
-                    candidate.id.isNotEmpty())
+                !sameSubject
         }
         // Tahun referensi kosong + kandidat beda tahun
         // (remake judul sama): hanya tahun terbanyak yang
@@ -2346,18 +2360,25 @@ object Logic {
      * detail sendiri. Judul/provider dewasa tidak digabung
      * lintas judul generik.
      */
-    fun needsVariantMerge(
-        item: CatalogItem,
-        episodes: List<Episode>,
-        dubs: List<Dub>
-    ): Boolean = !item.adult && !isAdultProvider(item.provider) &&
-        (item.type.equals("series", true) || episodes.size > 1 ||
-            hasIndonesianDub(item) || dubs.isEmpty())
+    fun needsVariantMerge(item: CatalogItem, episodes: List<Episode>, dubs: List<Dub>): Boolean {
+        val normal = !item.adult && !isAdultProvider(item.provider)
+        val incomplete = item.type.equals("series", true) ||
+            episodes.size > 1 ||
+            hasIndonesianDub(item) ||
+            dubs.isEmpty()
+        return normal && incomplete
+    }
 
-    private val genericEpisodeRegex = Regex(
-        "^(s\\d+ e\\d+|episode \\d+|film)$",
-        RegexOption.IGNORE_CASE
-    )
+    private val genericEpisodeRegex =
+        Regex("^(s\\d+ e\\d+|episode \\d+|film)$", RegexOption.IGNORE_CASE)
+
+    // Nama episode asli mengalahkan nama generik.
+    private fun betterEpisodeName(
+        current: Episode,
+        candidate: Episode
+    ): Boolean = genericEpisodeRegex.matches(current.name.trim()) &&
+        candidate.name.isNotBlank() &&
+        !genericEpisodeRegex.matches(candidate.name.trim())
 
     /**
      * Gabung episode semua varian: distinct season+episode,
@@ -2371,9 +2392,7 @@ object Logic {
                 val key = episode.se to episode.ep
                 val current = byKey[key]
                 if (current == null ||
-                    (genericEpisodeRegex.matches(current.name.trim()) &&
-                        !genericEpisodeRegex.matches(episode.name.trim()) &&
-                        episode.name.isNotBlank())
+                    betterEpisodeName(current, episode)
                 ) {
                     byKey[key] = episode
                 }
@@ -2395,34 +2414,37 @@ object Logic {
      */
     fun mergeVariantDubs(lists: List<List<Dub>>): List<Dub> {
         val byId = LinkedHashMap<String, Dub>()
-        for (list in lists) {
-            for (dub in list) {
-                if (dub.id.isEmpty()) continue
-                val current = byId[dub.id]
-                byId[dub.id] = if (current == null) {
-                    dub
-                } else {
-                    val chosen = when {
-                        dubRank(current.label) == 1 -> current
-                        dubRank(dub.label) == 1 -> dub
-                        dubRank(dub.label) < dubRank(current.label) -> dub
-                        current.detailPath.isEmpty() &&
-                            dub.detailPath.isNotEmpty() -> dub
-                        else -> current
-                    }
-                    val other = if (chosen === dub) current else dub
-                    chosen.copy(
-                        detailPath = chosen.detailPath
-                            .ifEmpty { other.detailPath },
-                        provider = chosen.provider
-                            .ifEmpty { other.provider }
-                    )
-                }
+        for (dub in lists.flatten()) {
+            if (dub.id.isEmpty()) continue
+            val current = byId[dub.id]
+            byId[dub.id] = if (current == null) {
+                dub
+            } else {
+                chooseDub(current, dub)
             }
         }
         return byId.values.sortedWith(
             compareBy<Dub> { dubRank(it.label) }
                 .thenBy { it.label.lowercase() }
+        )
+    }
+
+    // Satu subject dua label: sub eksplisit menang atas
+    // generik/dub, selain itu rank terbaik; detailPath
+    // dan provider kosong dilengkapi entri satunya.
+    private fun chooseDub(current: Dub, dub: Dub): Dub {
+        val chosen = when {
+            dubRank(current.label) == 1 -> current
+            dubRank(dub.label) == 1 -> dub
+            dubRank(dub.label) < dubRank(current.label) -> dub
+            current.detailPath.isEmpty() &&
+                dub.detailPath.isNotEmpty() -> dub
+            else -> current
+        }
+        val other = if (chosen === dub) current else dub
+        return chosen.copy(
+            detailPath = chosen.detailPath.ifEmpty { other.detailPath },
+            provider = chosen.provider.ifEmpty { other.provider }
         )
     }
 
@@ -2450,11 +2472,11 @@ object Logic {
     private fun detailCompletenessScore(part: DetailParts): Int {
         val seasons = part.episodes.map { it.se }
             .filter { it > 0 }.distinct()
-        return seasonRangeSpan(part.item.title) * 50000 +
-            seasons.size * 40000 +
-            (if (1 in seasons) 30000 else 0) +
-            part.episodes.size * 100 +
-            ((part.item.rating.toDoubleOrNull() ?: 0.0) * 100)
+        return seasonRangeSpan(part.item.title) * DETAIL_RANGE_WEIGHT +
+            seasons.size * DETAIL_SEASON_WEIGHT +
+            (if (1 in seasons) DETAIL_FIRST_SEASON_BONUS else 0) +
+            part.episodes.size * DETAIL_EPISODE_WEIGHT +
+            ((part.item.rating.toDoubleOrNull() ?: 0.0) * DETAIL_RATING_WEIGHT)
                 .toInt() +
             (if (part.item.poster.isNotEmpty()) 5 else 0) +
             (if (part.description.isNotEmpty()) 3 else 0) +
@@ -2469,20 +2491,23 @@ object Logic {
     // ditambah (S4-only + S1-S3 jadi S1-S4), dan varian
     // berepisode lebih banyak dari wakil satu-season
     // tetap digabung supaya tidak ada episode hilang.
-    private fun mergePartEpisodes(
-        parts: List<DetailParts>,
-        rep: DetailParts
-    ): List<Episode> {
+    private fun mergePartEpisodes(parts: List<DetailParts>, rep: DetailParts): List<Episode> {
         if (rep.episodes.isEmpty()) {
             return mergeEpisodes(parts.map { it.episodes })
         }
         val repSeasons = rep.episodes.map { it.se }.toSet()
+        // Wakil flat rentang season (S1-S6 episode 01..
+        // rata) sudah lengkap: season pelengkap varian
+        // lain adalah penomoran ulang, bukan tambahan.
+        val flatComplete = repSeasons.size == 1 &&
+            seasonRangeSpan(rep.item.title) > 1
         val lists = ArrayList<List<Episode>>()
         lists.add(rep.episodes)
         for (part in parts) {
             if (part === rep || part.episodes.isEmpty()) continue
             val seasons = part.episodes.map { it.se }.toSet()
-            val complement = seasons.none { it in repSeasons }
+            val complement = !flatComplete &&
+                seasons.none { it in repSeasons }
             val richer = repSeasons.size == 1 &&
                 part.episodes.size > rep.episodes.size
             if (complement || richer) lists.add(part.episodes)
@@ -2506,8 +2531,7 @@ object Logic {
         }
         val rep = ranked.first()
         val episodes = mergePartEpisodes(parts, rep)
-        fun fill(select: (CatalogItem) -> String): String =
-            ranked.firstNotNullOfOrNull {
+        fun fill(select: (CatalogItem) -> String): String = ranked.firstNotNullOfOrNull {
                 select(it.item).ifEmpty { null }
             } ?: ""
         val item = rep.item.copy(

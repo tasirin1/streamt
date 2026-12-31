@@ -2814,10 +2814,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     /** Detail satu varian; server gagal -> perangkat. */
-    private fun fetchVariantDetail(
-        match: CatalogItem,
-        reference: CatalogItem
-    ): Api.Detail? {
+    private fun fetchVariantDetail(match: CatalogItem, reference: CatalogItem): Api.Detail? {
         val fromServer = runCatching {
             enrichDetail(
                 api.detail(
@@ -2864,34 +2861,46 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * tampil Sub Indonesia, bukan Dub. Mode/judul dewasa
      * tidak digabung lintas judul generik.
      */
-    private fun mergeVariantDetails(
+    private fun mergeVariantDetails(detail: Api.Detail, clicked: CatalogItem): Api.Detail {
+        val adult = Logic.isAdultItem(detail.item) ||
+            Logic.isAdultItem(clicked)
+        val needsMerge = Logic.needsVariantMerge(
+            detail.item,
+            detail.episodes,
+            detail.dubs
+        )
+        return when {
+            adult -> detail
+            !needsMerge && !Logic.hasIndonesianDub(clicked) ->
+                correctedHealthyDetail(detail)
+            else -> mergedVariantDetail(detail, clicked)
+        }
+    }
+
+    // Film sehat: cukup koreksi tanda dub dari dub yang
+    // terbukti, tanpa pencarian varian.
+    private fun correctedHealthyDetail(detail: Api.Detail): Api.Detail {
+        val proven = detail.dubs.any {
+            Logic.dubRank(it.label) == 0
+        }
+        return if (detail.dubs.isNotEmpty() &&
+            detail.item.indonesianDub != proven
+        ) {
+            detail.copy(
+                item = detail.item.copy(indonesianDub = proven)
+            )
+        } else {
+            detail
+        }
+    }
+
+    // Gabung detail sendiri + detail semua varian judul
+    // sama (maks 6, paralel); dub belum diketahui sama
+    // sekali mempertahankan tanda kartu yang diklik.
+    private fun mergedVariantDetail(
         detail: Api.Detail,
         clicked: CatalogItem
     ): Api.Detail {
-        if (Logic.isAdultItem(detail.item) ||
-            Logic.isAdultItem(clicked)
-        ) {
-            return detail
-        }
-        if (!Logic.needsVariantMerge(
-                detail.item, detail.episodes, detail.dubs
-            ) && !Logic.hasIndonesianDub(clicked)
-        ) {
-            // Film sehat: cukup koreksi tanda dub dari dub
-            // yang terbukti, tanpa pencarian varian.
-            val proven = detail.dubs.any {
-                Logic.dubRank(it.label) == 0
-            }
-            return if (detail.dubs.isNotEmpty() &&
-                detail.item.indonesianDub != proven
-            ) {
-                detail.copy(
-                    item = detail.item.copy(indonesianDub = proven)
-                )
-            } else {
-                detail
-            }
-        }
         val matches = Logic.selectVariantMatches(
             detail.item,
             variantCandidates(detail.item),
@@ -2910,19 +2919,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 variant.dubs
             )
         }
-        val merged = Logic.mergedDetailParts(
-            listOf(
-                DetailParts(
-                    detail.item,
-                    detail.description,
-                    detail.country,
-                    detail.episodes,
-                    detail.dubs
-                )
-            ) + variantParts
+        val own = DetailParts(
+            detail.item,
+            detail.description,
+            detail.country,
+            detail.episodes,
+            detail.dubs
         )
-        // Dub belum diketahui sama sekali: tanda kartu
-        // gabungan yang diklik tidak hilang di detail.
+        val merged = Logic.mergedDetailParts(
+            listOf(own) + variantParts
+        )
         val item = if (merged.dubs.isEmpty() &&
             Logic.hasIndonesianDub(clicked) &&
             !merged.item.indonesianDub
@@ -2940,8 +2946,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         )
     }
 
-    private fun fetchDetail(item: CatalogItem): Api.Detail =
-        try {
+    private fun fetchDetail(item: CatalogItem): Api.Detail {
+        return try {
             mergeVariantDetails(
                 enrichDetail(
                     api.detail(
@@ -2968,11 +2974,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     "",
                     "",
                     device.episodes,
-                    device.dubs,
+                    device.dubs
                 ),
                 item
             )
         }
+    }
 
     private fun openDetail(item: CatalogItem) {
         // Alternatif/riwayat dewasa tidak dibuka di mode biasa.
@@ -3544,59 +3551,64 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
         }
         val serverFuture = submitIo {
-            val fromServer = try {
-                api.serverSources(
-                    detail.item.provider,
-                    detail.item.id,
-                    detail.item.detailPath,
-                    ep.se,
-                    ep.ep
-                )
-            } catch (e: Api.RoomGateException) {
-                throw e
-            } catch (_: Exception) {
-                emptyList<PlaySource>() to emptyList()
-            }
-            emit(fromServer.first, fromServer.second)
-            if (fromServer.first.isEmpty()) {
-                // Subject terpecah per season: wakil kosong di
-                // season ini bukan berarti judul kosong.
-                // Subject dub gabungan lain dicoba urut Dub
-                // Indonesia -> Sub -> Original (batas 4),
-                // terisi di season pemiliknya. Jalur perangkat
-                // sudah mencoba semua dub yang sama paralel.
-                val dubSubjects = detail.dubs
-                    .filter { it.id != detail.item.id }
-                    .sortedBy { Logic.dubRank(it.label) }
-                    .distinctBy { it.id }
-                    .take(4)
-                for (dub in dubSubjects) {
-                    val found = try {
-                        api.serverSources(
-                            dub.provider.ifEmpty {
-                                detail.item.provider
-                            },
-                            dub.id,
-                            dub.detailPath,
-                            ep.se,
-                            ep.ep
-                        )
-                    } catch (e: Api.RoomGateException) {
-                        throw e
-                    } catch (_: Exception) {
-                        emptyList<PlaySource>() to emptyList()
-                    }
-                    if (found.first.isNotEmpty()) {
-                        emit(found.first, found.second)
-                        break
-                    }
-                }
+            serverLaneSources(detail, ep) { sources, captions ->
+                emit(sources, captions)
             }
         }
         waitSourceLanes(deviceFuture, serverFuture)
         synchronized(emitLock) {
             return Logic.sortSources(rawSources, hevcSupported) to
                 Logic.sortCaptions(rawCaptions)
+        }
+    }
+
+    /**
+     * Jalur sumber server: wakil dulu, kosong baru subject
+     * dub gabungan lain urut Dub Indonesia -> Sub ->
+     * Original (batas 4). Subject terpecah per season:
+     * wakil kosong di season ini bukan berarti judul
+     * kosong, subject pemilik season terisi. Jalur
+     * perangkat mencoba semua dub yang sama paralel.
+     * 401 server dilempar, gagal lain jalur kosong.
+     */
+    private fun serverLaneSources(
+        detail: Api.Detail,
+        ep: Episode,
+        emit: (List<PlaySource>, List<Caption>) -> Unit
+    ) {
+        fun serverCall(
+            provider: String,
+            id: String,
+            detailPath: String
+        ): Pair<List<PlaySource>, List<Caption>> = try {
+            api.serverSources(provider, id, detailPath, ep.se, ep.ep)
+        } catch (e: Api.RoomGateException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList<PlaySource>() to emptyList()
+        }
+        val fromServer = serverCall(
+            detail.item.provider,
+            detail.item.id,
+            detail.item.detailPath
+        )
+        emit(fromServer.first, fromServer.second)
+        if (fromServer.first.isNotEmpty()) return
+        val dubSubjects = detail.dubs
+            .filter { it.id != detail.item.id }
+            .sortedBy { Logic.dubRank(it.label) }
+            .distinctBy { it.id }
+            .take(4)
+        for (dub in dubSubjects) {
+            val found = serverCall(
+                dub.provider.ifEmpty { detail.item.provider },
+                dub.id,
+                dub.detailPath
+            )
+            if (found.first.isNotEmpty()) {
+                emit(found.first, found.second)
+                break
+            }
         }
     }
 
@@ -3654,69 +3666,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // Subject tercakup: wakil + semua dub gabungan.
         val coveredIds = detail.dubs.map { it.id }.toSet() +
             detail.item.id
-        val jobs: List<() -> Pair<List<PlaySource>, List<Caption>>>
-        if (Logic.isAdultItem(detail.item)) {
-            // Provider dewasa hanya untuk judul dewasa; film
-            // normal di Mode Dewasa tidak mengumpulkan
-            // sumber dewasa.
-            val providers = (listOf("moviebox", "moviebox-web") +
-                Logic.ADULT_PROVIDERS)
-                .filter { it != detail.item.provider }
-            jobs = providers.map { provider ->
-                {
-                    runCatching {
-                        val results = if (adultMode &&
-                            (provider == "moviebox" ||
-                                provider == "moviebox-web")
-                        ) {
-                            // Jalur perangkat MVB/MVW dewasa
-                            // identik: cukup moviebox,
-                            // moviebox-web dilewati.
-                            if (provider == "moviebox-web") {
-                                emptyList()
-                            } else {
-                                mobile.adultSearch(
-                                    Logic.cardTitle(detail.item),
-                                    1,
-                                    provider
-                                )
-                            }
-                        } else {
-                            api.search(
-                                provider,
-                                Logic.cardTitle(detail.item),
-                                1
-                            )
-                        }
-                        variantSources(
-                            provider, detail, ep, results,
-                            coveredIds, 3, onPartial
-                        )
-                    }.getOrDefault(
-                        emptyList<PlaySource>() to emptyList()
-                    )
-                }
-            }
+        val jobs = if (Logic.isAdultItem(detail.item)) {
+            adultVariantJobs(detail, ep, coveredIds, onPartial)
         } else {
-            val matches = Logic.selectVariantMatches(
-                detail.item,
-                variantCandidates(detail.item),
-                excludeIds = coveredIds
-            )
-            jobs = matches.groupBy { it.provider }
-                .map { (provider, providerMatches) ->
-                    {
-                        runCatching {
-                            variantSources(
-                                provider, detail, ep,
-                                providerMatches, coveredIds,
-                                Logic.MAX_VARIANT_DETAILS, onPartial
-                            )
-                        }.getOrDefault(
-                            emptyList<PlaySource>() to emptyList()
-                        )
-                    }
-                }
+            normalVariantJobs(detail, ep, coveredIds, onPartial)
         }
         val all = jobs.map { job -> submitIo { job() } }
             .map { f ->
@@ -3725,6 +3678,95 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
         return Logic.sortSources(all.flatMap { it.first }, hevcSupported) to
             Logic.sortCaptions(all.flatMap { it.second })
+    }
+
+    // Judul biasa: kandidat varian yang sama dengan detail
+    // gabungan (provider sendiri + lain, kata polos +
+    // "[indonesian]", server + perangkat, ter-cache),
+    // subject yang sudah jadi dub gabungan dilewati.
+    private fun normalVariantJobs(
+        detail: Api.Detail,
+        ep: Episode,
+        coveredIds: Set<String>,
+        onPartial: (List<PlaySource>, List<Caption>) -> Unit
+    ): List<() -> Pair<List<PlaySource>, List<Caption>>> {
+        val matches = Logic.selectVariantMatches(
+            detail.item,
+            variantCandidates(detail.item),
+            excludeIds = coveredIds
+        )
+        return matches.groupBy { it.provider }
+            .map { (_, providerMatches) ->
+                {
+                    runCatching {
+                        variantSources(
+                            detail,
+                            ep,
+                            providerMatches,
+                            coveredIds,
+                            Logic.MAX_VARIANT_DETAILS,
+                            onPartial
+                        )
+                    }.getOrDefault(
+                        emptyList<PlaySource>() to emptyList()
+                    )
+                }
+            }
+    }
+
+    // Judul dewasa: provider dewasa hanya untuk judul
+    // dewasa, film normal di Mode Dewasa tidak
+    // mengumpulkan sumber dewasa.
+    private fun adultVariantJobs(
+        detail: Api.Detail,
+        ep: Episode,
+        coveredIds: Set<String>,
+        onPartial: (List<PlaySource>, List<Caption>) -> Unit
+    ): List<() -> Pair<List<PlaySource>, List<Caption>>> {
+        val allProviders = listOf("moviebox", "moviebox-web") +
+            Logic.ADULT_PROVIDERS
+        val providers = allProviders
+            .filter { it != detail.item.provider }
+        return providers.map { provider ->
+            {
+                runCatching {
+                    val results = adultVariantSearch(provider, detail)
+                    variantSources(
+                        detail,
+                        ep,
+                        results,
+                        coveredIds,
+                        3,
+                        onPartial
+                    )
+                }.getOrDefault(
+                    emptyList<PlaySource>() to emptyList()
+                )
+            }
+        }
+    }
+
+    // Pencarian varian judul dewasa satu provider; jalur
+    // perangkat MVB/MVW dewasa identik, cukup moviebox.
+    private fun adultVariantSearch(
+        provider: String,
+        detail: Api.Detail
+    ): List<CatalogItem> {
+        val movieBoxProvider = provider == "moviebox" ||
+            provider == "moviebox-web"
+        return if (adultMode && movieBoxProvider) {
+            if (provider == "moviebox-web") {
+                emptyList()
+            } else {
+                mobile.adultSearch(
+                    Logic.cardTitle(detail.item),
+                    1,
+                    provider
+                )
+            }
+        } else {
+            api.search(provider, Logic.cardTitle(detail.item), 1)
+        }
     }
 
     /**
@@ -3737,7 +3779,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * salah season menjawab kosong dan yang benar terisi.
      */
     private fun variantSources(
-        provider: String,
         detail: Api.Detail,
         ep: Episode,
         results: List<CatalogItem>,
@@ -3746,7 +3787,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         onPartial: (List<PlaySource>, List<Caption>) -> Unit
     ): Pair<List<PlaySource>, List<Caption>> {
         val matches = Logic.selectVariantMatches(
-            detail.item, results, excludeIds, max
+            detail.item,
+            results,
+            excludeIds,
+            max
         )
         val sources = ArrayList<PlaySource>()
         val captions = ArrayList<Caption>()
@@ -3761,7 +3805,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 ep
             }
             val found = fetchSourcesForProgressive(
-                other, otherEp, onPartial
+                other,
+                otherEp,
+                onPartial
             )
             sources.addAll(found.first)
             captions.addAll(found.second)

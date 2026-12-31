@@ -2140,22 +2140,26 @@ class LogicTest {
             )
         val s4Saja = DetailParts(
             item("5767902122117418256", "Attack on Titan [Indonesian]"),
-            "", "",
+            "",
+            "",
             (1..16).map { Episode(4, it, "S4 E$it") },
             listOf(
                 Dub(
-                    "5767902122117418256", "Indonesian sub",
+                    "5767902122117418256",
+                    "Indonesian sub",
                     "d5767902122117418256"
                 )
             )
         )
         val utama = DetailParts(
             item("utama", "Attack on Titan"),
-            "Deskripsi series utama.", "Jepang",
+            "Deskripsi series utama.",
+            "Jepang",
             (1..3).flatMap { se ->
                 (1..12).map { ep ->
                     Episode(
-                        se, ep,
+                        se,
+                        ep,
                         if (se == 1 && ep == 1) "To You, in 2000 Years" else "S$se E$ep"
                     )
                 }
@@ -2249,6 +2253,47 @@ class LogicTest {
             excludeIds = merged.dubs.map { it.id }.toSet() + merged.item.id
         )
         assertEquals(listOf("rentang"), pilihan.map { it.id })
+    }
+
+    @Test fun detailWakilS1S6BukanVarianIndonesian66() {
+        fun item(id: String, title: String, rating: String) = CatalogItem(
+            id,
+            title,
+            "series",
+            "",
+            "2013",
+            "",
+            rating,
+            "d$id",
+            "moviebox",
+            indonesianDub = Logic.isIndonesianVariant(title)
+        )
+        val s4Saja = DetailParts(
+            item(
+                "5767902122117418256",
+                "Attack on Titan [Indonesian]",
+                "6.6"
+            ),
+            "",
+            "",
+            (1..16).map { Episode(4, it, "S4 E$it") },
+            listOf(
+                Dub(
+                    "5767902122117418256",
+                    "Indonesian sub",
+                    "d5767902122117418256"
+                )
+            )
+        )
+        val utama = DetailParts(
+            item("utama", "Attack on Titan", "9.0"),
+            "Deskripsi series utama.",
+            "Jepang",
+            (1..4).flatMap { se ->
+                (1..13).map { ep -> Episode(se, ep, "S$se E$ep") }
+            },
+            listOf(Dub("utama", "Original Audio", "dutama"))
+        )
         // Subject benar menurut aplikasi MovieBox pemilik:
         // "Attack on Titan S1-S6" 2013 rating 9.1, pemilih
         // Indonesian dub, episode 01 dst (rata satu
@@ -2257,9 +2302,9 @@ class LogicTest {
         // episode tidak dobel oleh penomoran per-season
         // varian lain.
         val s1s6 = DetailParts(
-            item("s1s6", "Attack on Titan S1-S6")
-                .copy(rating = "9.1"),
-            "Deskripsi S1-S6.", "Jepang",
+            item("s1s6", "Attack on Titan S1-S6", "9.1"),
+            "Deskripsi S1-S6.",
+            "Jepang",
             (1..87).map { Episode(1, it, "Episode $it") },
             listOf(
                 Dub("s1s6", "Original Audio", "ds1s6"),
@@ -2267,13 +2312,7 @@ class LogicTest {
             )
         )
         val gabungan = Logic.mergedDetailParts(
-            listOf(
-                s4Saja.copy(
-                    item = s4Saja.item.copy(rating = "6.6")
-                ),
-                utama,
-                s1s6
-            )
+            listOf(s4Saja, utama, s1s6)
         )
         assertEquals("s1s6", gabungan.item.id)
         assertEquals("Attack on Titan S1-S6", gabungan.item.title)

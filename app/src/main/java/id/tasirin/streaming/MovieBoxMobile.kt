@@ -765,7 +765,7 @@ class MovieBoxMobile(
                         .ifEmpty { d.optString("lan") }
                         .ifEmpty { d.optString("label") },
                     d.optString("detailPath"),
-                    "moviebox",
+                    "moviebox"
                 )
             }
         }.distinctBy { it.id }.take(MAX_DUBS)

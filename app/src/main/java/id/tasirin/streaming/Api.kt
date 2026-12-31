@@ -264,7 +264,7 @@ class Api {
                 id = id,
                 label = d.optString("label").ifEmpty { d.optString("lanName") },
                 detailPath = d.optString("detailPath"),
-                provider = provider,
+                provider = provider
             )
         }
         return Detail(item, o.optString("description"), o.optString("country"), episodes, dubs)
