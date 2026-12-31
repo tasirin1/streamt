@@ -2058,4 +2058,77 @@ class LogicTest {
         assertEquals("token-room", ready)
         assertFalse(slept)
     }
+
+    @Test fun pencarianNyataAttackOnTitanVarianIndonesianTeratas() {
+        // Data nyata server live 2026-12-31 (probe room tes):
+        // cari "attack on titan" halaman 1-3 TANPA series
+        // utama; pelengkap "attack on titan [indonesian]"
+        // mengembalikan series [Indonesian] 2013 teratas.
+        assertEquals(
+            "attack on titan [indonesian]",
+            Logic.indonesianSearchQuery("attack on titan")
+        )
+        assertEquals(
+            "",
+            Logic.indonesianSearchQuery("attack on titan [indonesian]")
+        )
+        assertEquals("", Logic.indonesianSearchQuery("film indonesia"))
+        fun item(title: String, type: String, year: String, rating: String) =
+            CatalogItem(
+                title + year, title, type, "", year, "", rating,
+                "d$title$year", "moviebox"
+            )
+        val server = listOf(
+            item("Attack on Titan", "movie", "2015", "5.0"),
+            item("Attack on Titan", "movie", "2023", "2.6"),
+            item(
+                "Attack on Titan: The Wings of Freedom",
+                "movie", "2015", "7.9"
+            ),
+            item(
+                "Attack on Titan the Movie: The Last Attack",
+                "movie", "2024", "9.2"
+            ),
+            item(
+                "Attack on Titan Final Season the Final Chapters",
+                "movie", "2023", "9.2"
+            ),
+            item(
+                "Attack on Titan: Junior High [English]",
+                "series", "2015", "7.2"
+            ),
+            item("Attack on Titan: Chronicle", "movie", "2020", "7.0"),
+            item(
+                "Attack on Titan: The Roar of Awakening",
+                "movie", "2018", "8.3"
+            ),
+            item(
+                "Attack on Titan: Crimson Bow and Arrow",
+                "movie", "2014", "7.7"
+            ),
+            item("Attack on Titan: Junior High", "series", "2015", "7.2")
+        )
+        val pelengkap = listOf(
+            item("Attack on Titan [Indonesian]", "series", "2013", "6.6"),
+            item(
+                "Attack on Titan: Junior High [English]",
+                "series", "2015", "7.2"
+            )
+        )
+        val ranked = Logic.rankSearchResults(
+            Logic.mergeCatalog(listOf(server, pelengkap)),
+            "attack on titan"
+        )
+        assertEquals("Attack on Titan", Logic.cardTitle(ranked[0]))
+        assertEquals("series", ranked[0].type)
+        assertEquals("2013", ranked[0].year)
+        assertEquals("Dub Indonesia", Logic.cardDubLabel(ranked[0]))
+        assertEquals(
+            1,
+            ranked.count {
+                it.type == "series" &&
+                    Logic.titleKey(it.title) == "attack on titan"
+            }
+        )
+    }
 }

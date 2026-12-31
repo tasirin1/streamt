@@ -1070,6 +1070,21 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     runCatching { mobile.deviceSearch(q, pg) }
                         .getOrElse { emptyList() }
                 }
+                // Pelengkap kata cari varian Dub Indonesia
+                // halaman 1 saja: data nyata 2026-12-31 cari
+                // "attack on titan" tidak memuat series utama
+                // di halaman 1-3 server, sedangkan kata cari
+                // + " [indonesian]" mengembalikannya teratas.
+                // Hasilnya menyatu satu kartu bertanda Dub
+                // Indonesia lewat mergeCatalog + ranking.
+                val indoQuery = Logic.indonesianSearchQuery(q)
+                if (pg == 1 && indoQuery.isNotEmpty()) {
+                    jobs.add {
+                        runCatching {
+                            api.search("moviebox", indoQuery, 1)
+                        }.getOrElse { emptyList() }
+                    }
+                }
             }
             if (adult) {
                 for (provider in Logic.ADULT_PROVIDERS) {

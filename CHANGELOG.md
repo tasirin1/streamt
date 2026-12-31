@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.1.35] - 2026-12-31
+
+### Fixed
+
+- Pencarian pelengkap varian Dub Indonesia: data nyata
+  server live membuktikan cari "attack on titan" halaman
+  1-3 tidak memuat series utama sama sekali (film
+  2015/2023 teratas, screenshot pemilik 09:26 sesudah
+  0.1.34), sedangkan kata cari + " [indonesian]"
+  mengembalikan "Attack on Titan [Indonesian]" series
+  2013 teratas. Pencarian halaman 1 kini menambah
+  pelengkap kata cari itu, hasilnya menyatu satu kartu
+  bertanda Dub Indonesia dan terangkat teratas. Tes
+  regresi data nyata
+  pencarianNyataAttackOnTitanVarianIndonesianTeratas.
+
 ## [0.1.34] - 2026-12-31
 
 ### Fixed

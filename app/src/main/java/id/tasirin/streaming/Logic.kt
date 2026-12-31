@@ -1470,6 +1470,28 @@ object Logic {
     fun isIndonesianVariant(title: String): Boolean =
         indonesianVariantRegex.containsMatchIn(title.trim())
 
+    /**
+     * Kata cari pelengkap varian Dub Indonesia. Bukti data
+     * nyata server live 2026-12-31: cari "attack on titan"
+     * halaman 1-3 tidak memuat series utama sama sekali
+     * (film 2015/2023, final, Junior High saja), sedangkan
+     * "attack on titan [indonesian]" mengembalikan
+     * "Attack on Titan [Indonesian]" series 2013 teratas.
+     * Pola sama terbukti Wednesday/Lucifer [Indonesian].
+     * Tanpa pelengkap ini ranking sebagus apa pun tidak
+     * bisa mengangkat judul yang tidak masuk hasil.
+     * Kosong bila kata cari sudah menyebut varian itu.
+     */
+    fun indonesianSearchQuery(query: String): String {
+        val q = query.trim()
+        if (q.isEmpty() || isIndonesianVariant(q)) return ""
+        val words = titleKey(q).split(" ")
+        if (words.any { it in setOf("indonesian", "indonesia", "indo") }) {
+            return ""
+        }
+        return "$q [indonesian]"
+    }
+
     /** Kartu punya varian Dub Indonesia (flag gabungan/tag). */
     fun hasIndonesianDub(item: CatalogItem): Boolean =
         item.indonesianDub || isIndonesianVariant(item.title)
