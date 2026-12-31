@@ -1002,8 +1002,12 @@ class LogicTest {
                 description = "Anthology series."
             )
         )
+    }
+
+    @Test fun chuhaiLipsLapisKatalogRiwayat() {
         // Lapis katalog/riwayat: mode biasa membuang, mode
         // dewasa tetap tampil dan ditandai adult.
+        val chuhai = "Chuhai Lips: Canned Flavor of Married Women"
         fun item(t: String, genre: String) = CatalogItem(
             t,
             t,
