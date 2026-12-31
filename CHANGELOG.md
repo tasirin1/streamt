@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.1.47] - 2026-12-31
+
+### Fixed
+
+- Anime hentai/ecchi upstream MovieBox lolos ke mode
+  biasa tanpa flag dewasa (laporan pemilik 2026-12-31):
+  pencarian perangkat, pencarian H5, katalog, riwayat,
+  dan detail kini menyaring judul terdeteksi dewasa dari
+  kata judul/genre/tag (hentai, ecchi, porn, erotic,
+  uncensored, xxx, 18+, genre Adult) selaras saringan
+  server web. Mode Dewasa tetap menampilkan dan
+  menandainya; anime normal dan "Sex Education" lolos.
+
 ## [0.1.46] - 2026-12-31
 
 ### Fixed

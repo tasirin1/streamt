@@ -1809,8 +1809,69 @@ object Logic {
     fun isAdultProvider(provider: String): Boolean =
         provider in ADULT_PROVIDERS
 
+    // Kata dewasa utuh di judul/genre/tag subject: upstream
+    // MovieBox mencampur anime hentai/ecchi ke katalog dan
+    // pencarian mode biasa tanpa flag dewasa (laporan
+    // pemilik 2026-12-31), jadi disaring di aplikasi,
+    // selaras saringan server web. Kata "sex" sengaja tidak
+    // diblokir ("Sex Education" lolos) dan "adult" hanya di
+    // genre/tag, judul film normal bisa mengandung kata itu.
+    // Anime normal genre Animation/Action tidak kena.
+    private val adultSubjectWords = setOf(
+        "hentai", "ecchi", "porn", "porno", "erotic",
+        "erotica", "uncensored", "xxx",
+    )
+
+    // Deskripsi hanya kata paling kuat: sinopsis film normal
+    // bisa menyebut industri porn/erotic tanpa jadi konten
+    // dewasa, tapi hentai/ecchi di deskripsi subject hampir
+    // selalu kontennya sendiri.
+    private val adultDescriptionWords = setOf("hentai", "ecchi")
+    private val adultAgeRegex = Regex("""18\s*\+""")
+
+    private fun isAdultPhrase(text: String): Boolean =
+        "adult film" in text.lowercase() ||
+            adultAgeRegex.containsMatchIn(text)
+
+    /**
+     * Subject terdeteksi dewasa dari flag upstream
+     * (isPornographic/adult) atau kata judul/genre/tag/
+     * deskripsi, walau flag-nya kosong/false.
+     */
+    fun isAdultSubject(
+        title: String,
+        genre: String,
+        tags: String = "",
+        description: String = "",
+        flagged: Boolean = false,
+    ): Boolean {
+        if (flagged) return true
+        val haystack = "$title $genre $tags"
+        return titleTokens(haystack).any { it in adultSubjectWords } ||
+            "adult" in titleTokens("$genre $tags") ||
+            isAdultPhrase(haystack) ||
+            titleTokens(description).any { it in adultDescriptionWords }
+    }
+
     fun isAdultItem(item: CatalogItem): Boolean =
-        item.adult || isAdultProvider(item.provider)
+        item.adult || isAdultProvider(item.provider) ||
+            isAdultSubject(item.title, item.genre)
+
+    /**
+     * Daftar tampil per mode: mode biasa membuang judul
+     * terdeteksi dewasa (termasuk dari server, lapis kedua
+     * sesudah saringan sumber), mode dewasa menandai
+     * adult=true supaya riwayat/detail ikut mengenalinya.
+     */
+    fun visibleItems(
+        items: List<CatalogItem>, adultMode: Boolean,
+    ): List<CatalogItem> = if (adultMode) {
+        items.map {
+            if (isAdultItem(it) && !it.adult) it.copy(adult = true) else it
+        }
+    } else {
+        items.filter { !isAdultItem(it) }
+    }
 
     /**
      * Judul provider dewasa sering nama berkas mentah penuh

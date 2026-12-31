@@ -916,6 +916,61 @@ class LogicTest {
         assertEquals("trending", Logic.sectionAfterAdultOff("trending"))
     }
 
+    @Test fun hentaiEcchiTidakLolosModeBiasa() {
+        // Laporan pemilik 2026-12-31: anime hentai upstream
+        // MovieBox masuk mode biasa tanpa flag dewasa.
+        // Genre Ecchi/Hentai judul polos terdeteksi.
+        assertTrue(Logic.isAdultSubject("Judul Polos", "Animation, Ecchi"))
+        assertTrue(Logic.isAdultSubject("Judul Polos", "Hentai"))
+        // Judul mengandung kata dewasa terdeteksi.
+        assertTrue(
+            Logic.isAdultSubject("Anime Hentai Sub Indo", "Animation")
+        )
+        assertTrue(Logic.isAdultSubject("Judul", "Adult"))
+        assertTrue(Logic.isAdultSubject("Judul 18+", "Animation"))
+        assertTrue(
+            Logic.isAdultSubject("Judul", "Animation", flagged = true)
+        )
+        // False positive dijaga: Sex Education dan anime
+        // normal lolos, kata adult di judul saja lolos,
+        // deskripsi menyebut porn bukan konten dewasa.
+        assertFalse(Logic.isAdultSubject("Sex Education", "Comedy, Drama"))
+        assertFalse(
+            Logic.isAdultSubject("Attack on Titan", "Animation, Action")
+        )
+        assertFalse(Logic.isAdultSubject("Adult Beginners", "Comedy"))
+        assertFalse(
+            Logic.isAdultSubject(
+                "Boogie Nights", "Drama",
+                description = "Industri porn era 70-an.",
+            )
+        )
+        // Lapis katalog/riwayat: mode biasa membuang, mode
+        // dewasa tetap tampil dan ditandai adult.
+        fun item(t: String, genre: String) = CatalogItem(
+            t, t, "series", "", "2024", genre, "", "d$t", "moviebox"
+        )
+        val items = listOf(
+            item("Attack on Titan", "Animation, Action"),
+            item("Judul Polos", "Animation, Ecchi"),
+        )
+        assertEquals(
+            listOf("Attack on Titan"),
+            Logic.visibleItems(items, adultMode = false).map { it.title },
+        )
+        val dewasa = Logic.visibleItems(items, adultMode = true)
+        assertEquals(2, dewasa.size)
+        assertTrue(dewasa[1].adult)
+        assertFalse(dewasa[0].adult)
+        assertTrue(Logic.isAdultItem(items[1]))
+        assertEquals(
+            listOf("Attack on Titan"),
+            Logic.historyForMode(items, adultMode = false).map { it.title },
+        )
+        // Kategori Mode Dewasa tetap mencocokkan item ecchi.
+        assertTrue(Logic.matchesAdultCategory(items[1], "hentai"))
+    }
+
     @Test fun katalogDewasaTampilDanChipPerMode() {
         fun item(t: String, provider: String) =
             CatalogItem(t, t, "movie", "", "2024", "", "", "d$t", provider)

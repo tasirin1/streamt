@@ -167,7 +167,7 @@ class Api {
 
     private fun parseItems(arr: JSONArray?, provider: String): List<CatalogItem> {
         if (arr == null) return emptyList()
-        return (0 until arr.length()).mapNotNull { i ->
+        val items = (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val title = o.optString("title")
             if (title.isEmpty()) return@mapNotNull null
@@ -188,6 +188,10 @@ class Api {
                 indonesianDub = Logic.isIndonesianVariant(title)
             )
         }
+        // Lapis kedua: judul dewasa yang lolos saringan
+        // server (mis. anime hentai genre Ecchi flag false)
+        // dibuang di mode biasa, ditandai di mode dewasa.
+        return Logic.visibleItems(items, adultMode)
     }
 
     fun home(
@@ -289,9 +293,16 @@ class Api {
             ),
             // Flag dewasa judul asal tidak hilang bila respons
             // detail server tidak menandainya: riwayat judul
-            // dewasa tidak bocor ke mode biasa.
+            // dewasa tidak bocor ke mode biasa. Deteksi
+            // judul/genre/deskripsi ikut menandai, gerbang
+            // detail mode biasa (isAdultItem) menutup sisanya.
             adult = o.optBoolean("adult") || knownAdult ||
-                Logic.isAdultProvider(provider),
+                Logic.isAdultProvider(provider) ||
+                Logic.isAdultSubject(
+                    title = o.optString("title"),
+                    genre = o.optString("genre"),
+                    description = o.optString("description"),
+                ),
             indonesianDub = Logic.isIndonesianVariant(o.optString("title"))
         )
         val eps = o.optJSONArray("episodes") ?: JSONArray()

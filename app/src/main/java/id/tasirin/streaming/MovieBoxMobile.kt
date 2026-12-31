@@ -352,6 +352,23 @@ class MovieBoxMobile(
             val detailUrl = item.optString("detailUrl")
             val slug = Regex("/detail/([^/?#]+)").find(detailUrl)
                 ?.groupValues?.get(1).orEmpty()
+            // Upstream mencampur anime hentai/ecchi ke hasil
+            // mode biasa tanpa flag dewasa (laporan pemilik
+            // 2026-12-31): deteksi judul/genre/tag/deskripsi
+            // di sini menutup pencarian perangkat, H5, dan
+            // katalog dewasa sekaligus. Mode biasa membuang,
+            // mode dewasa menandai adult=true.
+            val genre = item.optString("genre")
+            val detected = Logic.isAdultSubject(
+                title = title,
+                genre = genre,
+                tags = subjectTags(item),
+                description = item.optString("description")
+                    .ifEmpty { item.optString("introduction") },
+                flagged = item.optBoolean("isPornographic") ||
+                    item.optBoolean("adult"),
+            )
+            if (!adult && detected) continue
             out.add(
                 CatalogItem(
                     id = id, title = title,
@@ -360,16 +377,28 @@ class MovieBoxMobile(
                     } else "movie",
                     poster = if (Logic.isHttpUrl(cover)) cover else "",
                     year = item.optString("releaseDate").take(4),
-                    genre = item.optString("genre"),
+                    genre = genre,
                     rating = item.optString("imdbRatingValue"),
                     detailPath = item.optString("detailPath")
                         .ifEmpty { slug }.ifEmpty { id },
-                    provider = provider, adult = adult,
+                    provider = provider, adult = adult || detected,
                     indonesianDub = Logic.isIndonesianVariant(title)
                 ),
             )
         }
         return out
+    }
+
+    /** Tag subject bentuk string atau array, untuk deteksi dewasa. */
+    private fun subjectTags(item: JSONObject): String {
+        val arr = item.optJSONArray("tags")
+        return if (arr == null) {
+            item.optString("tags")
+        } else {
+            (0 until arr.length()).joinToString(" ") { i ->
+                arr.optString(i)
+            }
+        }
     }
 
     /**
