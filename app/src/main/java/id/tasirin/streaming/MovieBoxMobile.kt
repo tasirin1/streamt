@@ -177,7 +177,6 @@ class MovieBoxMobile(
     private fun request(
         path: String, method: String = "GET", body: String? = null,
         authRetry: Boolean = true, adult: Boolean = false,
-        modeValue: String = ""
     ): JSONObject? {
         val order = listOf(hostIndex) +
             (0 until HOST_COUNT).filter { it != hostIndex }
@@ -203,7 +202,7 @@ class MovieBoxMobile(
                     if (adult) {
                         header("X-Family-Mode", "0")
                         header("X-Content-Mode", "0")
-                    } else if (modeValue.isNotEmpty()) {
+                    } else if (path == S.P_SEARCH) {
                         // Pencarian mobile mode normal sama
                         // server web: mode 1. Tanpa header ini
                         // pencarian perangkat 2026-12-31 tidak
@@ -211,8 +210,8 @@ class MovieBoxMobile(
                         // (kartu 6.6 tetap wakil). Jalur sumber
                         // tetap tanpa header: mode 1 di sana
                         // terbukti hanya mp4 resource.
-                        header("X-Family-Mode", modeValue)
-                        header("X-Content-Mode", modeValue)
+                        header("X-Family-Mode", "1")
+                        header("X-Content-Mode", "1")
                     }
                 }
                 .header(S.H_CLIENT_BUILD, clientBuild)
@@ -260,8 +259,7 @@ class MovieBoxMobile(
                         ensureToken(adult)
                         return request(
                             path, method, body,
-                            authRetry = false, adult = adult,
-                            modeValue = modeValue
+                            authRetry = false, adult = adult
                         )
                     }
                     null
@@ -410,8 +408,7 @@ class MovieBoxMobile(
                 S.P_SEARCH,
                 "POST",
                 body,
-                adult = false,
-                modeValue = "1"
+                adult = false
             )
         )
         return subjectItems(deepSubjects(data), provider, adult = false)
@@ -432,58 +429,48 @@ class MovieBoxMobile(
             .put("perPage", 20)
             .toString()
         for (host in listOf(S.H5HOST0, S.H5HOST1, S.H5HOST2)) {
-            val builder = Request.Builder().url(host + S.P_H5_SEARCH)
-                .header("Accept", "application/json")
-                .header("Content-Type", "application/json")
-                .header("X-Request-Lang", "id")
-                .header(
-                    "X-Client-Info",
-                    "{\"timezone\":\"Asia/Kolkata\"}"
-                )
-                .header("X-No-High-Risk-Restrict", "1")
-            if (h5Bearer.isNotEmpty()) {
-                builder.header("Authorization", "Bearer $h5Bearer")
-            } else if (clientToken.isNotEmpty()) {
-                builder.header("X-Client-Token", clientToken)
-            }
-            builder.post(
-                body.toRequestBody("application/json".toMediaType())
-            )
-            try {
-                client.newCall(builder.build()).execute().use { resp ->
-                    resp.header("x-user")?.let { xUser ->
-                        try {
-                            val token = JSONObject(xUser)
-                                .optString("token")
-                            if (token.isNotEmpty()) h5Bearer = token
-                        } catch (_: Exception) {
-                            // abaikan
-                        }
-                    }
-                    val root = try {
-                        JSONObject(
-                            resp.peekBody(Api.MAX_BODY_BYTES).string()
-                        )
-                    } catch (_: Exception) {
-                        null
-                    }
-                    val data = root?.optJSONObject("data")
-                    if (resp.isSuccessful &&
-                        root?.optInt("code") == 0 &&
-                        data != null
-                    ) {
-                        return subjectItems(
-                            deepSubjects(data),
-                            "moviebox",
-                            adult = false
-                        )
-                    }
-                }
-            } catch (_: Exception) {
-                // coba host berikut
-            }
+            val items = h5SearchAttempt(host, body, clientToken)
+            if (items != null) return items
         }
         throw IllegalStateException(Logic.GENERIC_ERROR)
+    }
+
+    private fun h5SearchAttempt(
+        host: String, body: String, clientToken: String
+    ): List<CatalogItem>? {
+        val builder = Request.Builder().url(host + S.P_H5_SEARCH)
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json")
+            .header("X-Request-Lang", "id")
+            .header("X-Client-Info", "{\"timezone\":\"Asia/Kolkata\"}")
+            .header("X-No-High-Restrict", "1")
+        if (h5Bearer.isNotEmpty()) {
+            builder.header("Authorization", "Bearer $h5Bearer")
+        } else if (clientToken.isNotEmpty()) {
+            builder.header("X-Client-Token", clientToken)
+        }
+        builder.post(body.toRequestBody("application/json".toMediaType()))
+        return try {
+            client.newCall(builder.build()).execute().use { resp ->
+                resp.header("x-user")?.let { xUser ->
+                    val token = runCatching {
+                        JSONObject(xUser).optString("token")
+                    }.getOrDefault("")
+                    if (token.isNotEmpty()) h5Bearer = token
+                }
+                val root = runCatching {
+                    JSONObject(resp.peekBody(Api.MAX_BODY_BYTES).string())
+                }.getOrNull()
+                val data = root?.optJSONObject("data")
+                if (resp.isSuccessful && root?.optInt("code") == 0 && data != null) {
+                    subjectItems(deepSubjects(data), "moviebox", adult = false)
+                } else {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /**
