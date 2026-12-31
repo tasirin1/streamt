@@ -258,8 +258,11 @@ class MovieBoxMobile(
                         }
                         ensureToken(adult)
                         return request(
-                            path, method, body,
-                            authRetry = false, adult = adult
+                            path,
+                            method,
+                            body,
+                            authRetry = false,
+                            adult = adult
                         )
                     }
                     null
@@ -436,7 +439,9 @@ class MovieBoxMobile(
     }
 
     private fun h5SearchAttempt(
-        host: String, body: String, clientToken: String
+        host: String,
+        body: String,
+        clientToken: String
     ): List<CatalogItem>? {
         val builder = Request.Builder().url(host + S.P_H5_SEARCH)
             .header("Accept", "application/json")
@@ -452,23 +457,27 @@ class MovieBoxMobile(
         builder.post(body.toRequestBody("application/json".toMediaType()))
         return try {
             client.newCall(builder.build()).execute().use { resp ->
-                resp.header("x-user")?.let { xUser ->
-                    val token = runCatching {
-                        JSONObject(xUser).optString("token")
-                    }.getOrDefault("")
-                    if (token.isNotEmpty()) h5Bearer = token
-                }
-                val root = runCatching {
-                    JSONObject(resp.peekBody(Api.MAX_BODY_BYTES).string())
-                }.getOrNull()
-                val data = root?.optJSONObject("data")
-                if (resp.isSuccessful && root?.optInt("code") == 0 && data != null) {
-                    subjectItems(deepSubjects(data), "moviebox", adult = false)
-                } else {
-                    null
-                }
+                h5SearchParse(resp)
             }
         } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun h5SearchParse(resp: okhttp3.Response): List<CatalogItem>? {
+        resp.header("x-user")?.let { xUser ->
+            val token = runCatching {
+                JSONObject(xUser).optString("token")
+            }.getOrDefault("")
+            if (token.isNotEmpty()) h5Bearer = token
+        }
+        val root = runCatching {
+            JSONObject(resp.peekBody(Api.MAX_BODY_BYTES).string())
+        }.getOrNull()
+        val data = root?.optJSONObject("data")
+        return if (resp.isSuccessful && root?.optInt("code") == 0 && data != null) {
+            subjectItems(deepSubjects(data), "moviebox", adult = false)
+        } else {
             null
         }
     }
