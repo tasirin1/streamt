@@ -1061,6 +1061,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     else api.search(provider, q, pg)
                 }
             }
+            if (!adult) {
+                // Pelengkap dari perangkat: varian
+                // "... [Indonesian]" MovieBox ditemukan lalu
+                // menyatu satu kartu bertanda Dub Indonesia.
+                // Gagal jalur ini senyap, hasil server tetap.
+                jobs.add {
+                    runCatching { mobile.deviceSearch(q, pg) }
+                        .getOrElse { emptyList() }
+                }
+            }
             if (adult) {
                 for (provider in Logic.ADULT_PROVIDERS) {
                     jobs.add {
@@ -1098,7 +1108,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     // muncul di halaman 2 naik ke atas, bukan
                     // terkubur urutan mentah upstream.
                     val merged = Logic.rankSearchResults(
-                        Logic.appendCatalog(before, result.pages), q,
+                        Logic.appendCatalog(before, result.pages),
+                        q
                     )
                     if (result.roomGate) {
                         pendingAfterRejoin = {
@@ -1126,7 +1137,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             page = maxOf(page, next)
                             rawItems = merged
                             adapter.submit(
-                                Logic.orderCatalog(merged, adult),
+                                if (adult) {
+                                    Logic.orderCatalog(merged, adult)
+                                } else {
+                                    merged
+                                }
                             )
                             if (result.hadError) {
                                 // Sebagian provider gagal: halaman
@@ -1193,7 +1208,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 // Relevansi judul menentukan urutan, bukan
                 // urutan mentah upstream gabungan MVB+MVW.
                 val merged = Logic.rankSearchResults(
-                    Logic.mergeCatalog(result.pages), q,
+                    Logic.mergeCatalog(result.pages),
+                    q
                 )
                 postUi {
                     if (!Logic.shouldApplyAsync(
@@ -1216,7 +1232,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     }
                     ended = merged.isEmpty() && !result.hadError
                     rawItems = merged
-                    adapter.submit(Logic.orderCatalog(merged, adult))
+                    adapter.submit(
+                        if (adult) Logic.orderCatalog(merged, adult) else merged
+                    )
                     if (merged.isEmpty() && result.hadError) {
                         setStatus(Logic.NETWORK_ERROR)
                         retryAction = { doSearch() }
@@ -2287,7 +2305,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             catalogPage = maxOf(catalogPage, next)
                             rawItems = merged
                             adapter.submit(
-                                Logic.orderCatalog(merged, adult),
+                                Logic.orderCatalog(merged, adult)
                             )
                             cachedCatalogItems = merged
                             cachedCatalogPage = catalogPage
@@ -2542,9 +2560,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     .filter { it.isNotEmpty() }.joinToString(" · ")
             } else {
                 listOf(
+                    Logic.cardDubLabel(item),
                     item.year,
                     Logic.providerInitial(item.provider),
-                    if (item.rating.isNotEmpty()) "★ ${item.rating}" else "",
+                    if (item.rating.isNotEmpty()) "★ ${item.rating}" else ""
                 ).filter { it.isNotEmpty() }.joinToString(" · ")
             }
             // Thumbnail dewasa lebar persis 16:9 dari lebar kartu
@@ -2655,14 +2674,25 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private fun fetchDetail(item: CatalogItem): Api.Detail =
         try {
-            enrichDetail(
+            val detail = enrichDetail(
                 api.detail(
                     item.provider,
                     item.detailPath,
                     knownAdult = Logic.isAdultItem(item),
-                    id = item.id,
+                    id = item.id
                 )
             )
+            // Tanda Dub Indonesia kartu gabungan tidak hilang
+            // di detail walau judul detail server polos.
+            if (Logic.hasIndonesianDub(item) &&
+                !Logic.hasIndonesianDub(detail.item)
+            ) {
+                detail.copy(
+                    item = detail.item.copy(indonesianDub = true)
+                )
+            } else {
+                detail
+            }
         } catch (e: Api.RoomGateException) {
             throw e
         } catch (e: Exception) {
@@ -3070,14 +3100,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             setPadding(dp(16), 0, 0, 0)
         }
         info.addView(text(Logic.cardTitle(item), 24f, bold = true))
+        val detailMeta = listOf(
+            Logic.cardDubLabel(item),
+            item.year,
+            detail.country,
+            item.genre,
+            if (item.rating.isNotEmpty()) "★ ${item.rating}" else "",
+            Logic.providerInitial(item.provider)
+        ).filter { it.isNotEmpty() }.joinToString(" · ")
         info.addView(
-            text(
-                listOf(item.year, detail.country, item.genre,
-                    if (item.rating.isNotEmpty()) "★ ${item.rating}" else "",
-                    Logic.providerInitial(item.provider))
-                    .filter { it.isNotEmpty() }.joinToString(" · "),
-                14f, Color.rgb(154, 163, 178),
-            ).apply { setPadding(0, dp(6), 0, 0) },
+            text(detailMeta, 14f, Color.rgb(154, 163, 178))
+                .apply { setPadding(0, dp(6), 0, 0) }
         )
         if (detail.description.isNotEmpty()) {
             info.addView(
@@ -3328,31 +3361,51 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         if (provider == "moviebox-web") {
                             emptyList()
                         } else {
-                            mobile.adultSearch(detail.item.title, 1, provider)
+                            mobile.adultSearch(
+                                Logic.cardTitle(detail.item), 1, provider
+                            )
                         }
                     } else {
-                        api.search(provider, detail.item.title, 1)
+                        api.search(provider, Logic.cardTitle(detail.item), 1)
                     }
-                    val match = results.firstOrNull {
+                    // Semua varian judul sama dikumpulkan,
+                    // termasuk subject "... [Indonesian]",
+                    // bukan hanya hasil pertama: satu kartu
+                    // menyatu, detailnya lengkap. Batas 3
+                    // subject per provider menjaga fetch wajar.
+                    val matches = results.filter {
                         Logic.canCrossMatch(detail.item, it)
-                    } ?: return@runCatching emptyList<PlaySource>() to emptyList<Caption>()
-                    val other = enrichDetail(
-                        api.detail(
-                            provider, match.detailPath,
-                            knownAdult = Logic.isAdultItem(match) ||
-                                Logic.isAdultItem(detail.item),
-                            id = match.id,
+                    }.distinctBy { it.detailPath + "|" + it.id }.take(3)
+                    val sources = ArrayList<PlaySource>()
+                    val captions = ArrayList<Caption>()
+                    for (match in matches) {
+                        val other = enrichDetail(
+                            api.detail(
+                                provider,
+                                match.detailPath,
+                                knownAdult = Logic.isAdultItem(match) ||
+                                    Logic.isAdultItem(detail.item),
+                                id = match.id
+                            )
                         )
-                    )
-                    val otherEp = other.episodes.firstOrNull {
-                        it.se == ep.se && it.ep == ep.ep
-                    } ?: if (ep.se == 0 && ep.ep == 0) {
-                        other.episodes.firstOrNull() ?: ep
-                    } else {
-                        return@runCatching emptyList<PlaySource>() to
-                            emptyList<Caption>()
+                        val otherEp = other.episodes.firstOrNull {
+                            it.se == ep.se && it.ep == ep.ep
+                        } ?: if (ep.se == 0 && ep.ep == 0) {
+                            other.episodes.firstOrNull() ?: ep
+                        } else {
+                            null
+                        }
+                        if (otherEp != null) {
+                            val found = fetchSourcesForProgressive(
+                                other,
+                                otherEp,
+                                onPartial
+                            )
+                            sources.addAll(found.first)
+                            captions.addAll(found.second)
+                        }
                     }
-                    fetchSourcesForProgressive(other, otherEp, onPartial)
+                    sources to captions
                 }.getOrDefault(emptyList<PlaySource>() to emptyList())
             }
         }

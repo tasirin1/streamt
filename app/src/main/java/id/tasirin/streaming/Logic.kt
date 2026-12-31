@@ -15,6 +15,10 @@ data class CatalogItem(
     val detailPath: String,
     val provider: String,
     val adult: Boolean = false,
+    // Judul ini punya varian Dub Indonesia (kartu wakil
+    // gabungan "... [Indonesian]"): satu kartu menyatu,
+    // tanda Dub Indonesia tampil di kartu.
+    val indonesianDub: Boolean = false
 )
 
 data class Episode(val se: Int, val ep: Int, val name: String)
@@ -869,6 +873,10 @@ object Logic {
      * dulu runtuh jadi satu kunci kosong), membedakan film vs
      * series dan poster film vs thumbnail dewasa lebar, dan
      * tahun kosong cocok dengan tahun berapa pun (tidak dobel).
+     * Varian "... [Indonesian]" menyatu ke kartu judul yang
+     * sama (keputusan pemilik 2026-12-31 08:43: satu kartu,
+     * bukan kartu terpisah): kartu wakilnya diberi tanda
+     * Dub Indonesia, bukan hilang ter-dedupe.
      */
     fun mergeCatalog(lists: List<List<CatalogItem>>): List<CatalogItem> {
         // Indeks hash, bukan pindai ulang daftar tampil per item
@@ -877,14 +885,39 @@ object Logic {
         val out = ArrayList<CatalogItem>()
         val seenYears = HashMap<String, HashSet<String>>()
         val seenAdult = HashSet<String>()
+        val indexByKey = HashMap<String, MutableList<Int>>()
         for (list in lists) {
             for (item in list) {
-                if (!isCatalogDuplicate(item, seenYears, seenAdult)) {
+                if (isCatalogDuplicate(item, seenYears, seenAdult)) {
+                    upgradeIndonesianCard(out, indexByKey, item)
+                } else {
+                    val key = titleKey(item.title) + "|" + item.type
+                    indexByKey.getOrPut(key) { ArrayList() }.add(out.size)
                     out.add(item)
                 }
             }
         }
         return out
+    }
+
+    // Duplikat varian Dub Indonesia menandai kartu wakil
+    // judul sama yang sudah tampil: satu kartu bertanda
+    // Dub Indonesia, diangkat urutannya, detailnya
+    // mengumpulkan semua varian.
+    private fun upgradeIndonesianCard(
+        out: MutableList<CatalogItem>,
+        indexByKey: Map<String, List<Int>>,
+        item: CatalogItem
+    ) {
+        if (!hasIndonesianDub(item)) return
+        val key = titleKey(item.title) + "|" + item.type
+        val index = indexByKey[key]?.firstOrNull { i ->
+            out[i].year.isEmpty() || item.year.isEmpty() ||
+                out[i].year == item.year
+        } ?: return
+        if (!hasIndonesianDub(out[index])) {
+            out[index] = out[index].copy(indonesianDub = true)
+        }
     }
 
     /**
@@ -1073,10 +1106,15 @@ object Logic {
     fun orderCatalog(
         items: List<CatalogItem>, adultMode: Boolean,
     ): List<CatalogItem> {
-        if (!adultMode) return items
+        // Varian Dub Indonesia ("... [Indonesian]") diangkat
+        // ke depan katalog juga, bukan hanya pencarian:
+        // kelihatan jelas, tidak tersembunyi di detail.
+        if (!adultMode) return raiseIndonesian(items)
         val wide = items.filter { isAdultProvider(it.provider) }
-        if (wide.isEmpty()) return items
-        val posters = items.filter { !isAdultProvider(it.provider) }
+        if (wide.isEmpty()) return raiseIndonesian(items)
+        val posters = raiseIndonesian(
+            items.filter { !isAdultProvider(it.provider) }
+        )
         return posters.take(12) + wide + posters.drop(12)
     }
 
@@ -1254,6 +1292,38 @@ object Logic {
         }
     }
 
+    // Varian Dub Indonesia MovieBox tampil sebagai kartu
+    // tersendiri berjudul "... [Indonesian]" (bukti pemilik
+    // 2026-12-31 dari aplikasi lain): bukan sekadar pilihan
+    // dub tersembunyi di detail. Tag bahasa di ekor judul
+    // inilah penandanya; kata Indonesia di tengah judul
+    // film biasa bukan varian dub.
+    private val indonesianVariantRegex = Regex(
+        "[\\[(]\\s*(indonesian|indonesia|indo)" +
+            "(\\s+dub)?\\s*[\\])]\\s*$" +
+            "|[-:]\\s*(dub\\s+indonesia|indonesian\\s+dub)\\s*$",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** Kartu varian Dub Indonesia ("... [Indonesian]"). */
+    fun isIndonesianVariant(title: String): Boolean =
+        indonesianVariantRegex.containsMatchIn(title.trim())
+
+    /** Kartu punya varian Dub Indonesia (flag gabungan/tag). */
+    fun hasIndonesianDub(item: CatalogItem): Boolean =
+        item.indonesianDub || isIndonesianVariant(item.title)
+
+    /** Label kartu Dub Indonesia, kosong bila bukan. */
+    fun cardDubLabel(item: CatalogItem): String =
+        if (hasIndonesianDub(item)) "Dub Indonesia" else ""
+
+    // Kartu bertanda Dub Indonesia diangkat ke depan,
+    // urutan lain stabil: kelihatan dari katalog, tidak
+    // terkubur sesudah varian bahasa lain/original.
+    private fun raiseIndonesian(items: List<CatalogItem>): List<CatalogItem> =
+        items.filter { hasIndonesianDub(it) } +
+            items.filter { !hasIndonesianDub(it) }
+
     // Sisa judul sesudah kata cari persis berupa penanda
     // season/rentang season series utama: "s1 s4",
     // "season 1 4", "s4", "1 4" (tanda baca sudah jadi
@@ -1272,8 +1342,18 @@ object Logic {
      * pemilik 2026-12-31 08:36, 21 hasil).
      */
     fun searchRelevance(title: String, query: String): Int {
-        val t = titleKey(title)
-        val q = titleKey(query)
+        // Tag [Indonesian] bukan bagian judul inti: varian
+        // Dub Indonesia judul persis tetap tingkat persis,
+        // bukan turun ke awalan di bawah film berjudul sama.
+        // Kata indonesian/indo pada kata cari juga penanda
+        // varian, bukan kata judul yang wajib cocok.
+        val t = titleKey(title.replace(indonesianVariantRegex, ""))
+        val queryWords = titleKey(query).split(" ")
+            .filter { it.isNotEmpty() }
+        val coreWords = queryWords.filter {
+            it !in setOf("indonesian", "indonesia", "indo")
+        }
+        val q = (coreWords.ifEmpty { queryWords }).joinToString(" ")
         if (q.isEmpty() || t.isEmpty()) return SEARCH_TIER_NONE
         val rest = t.removePrefix(q).trim()
         return when {
@@ -1295,17 +1375,16 @@ object Logic {
      * Urutkan hasil pencarian gabungan perangkat+server
      * menurut relevansi, bukan urutan mentah upstream.
      * Judul persis dan persis+season satu kelompok judul
-     * inti: di kelompok itu series di atas film berjudul
-     * sama (film "Attack on Titan" 2015 tidak lagi di
-     * atas series utama S1-S4), lalu judul persis di atas
-     * rentang season. Rating hanya tie-break kecil di
-     * tingkat+tipe yang sama; urutan upstream jadi
-     * penentu terakhir. Katalog tanpa kata cari tidak
-     * lewat sini, urutan etalase tetap.
+     * inti: di kelompok itu varian Dub Indonesia
+     * ("... [Indonesian]") paling atas, lalu series di
+     * atas film berjudul sama (film "Attack on Titan"
+     * 2015 tidak lagi di atas series utama S1-S4), lalu
+     * judul persis di atas rentang season. Rating hanya
+     * tie-break kecil di tingkat+tipe yang sama; urutan
+     * upstream jadi penentu terakhir. Katalog etalase
+     * diangkat varian Indonesian-nya lewat orderCatalog.
      */
-    fun rankSearchResults(
-        items: List<CatalogItem>, query: String,
-    ): List<CatalogItem> {
+    fun rankSearchResults(items: List<CatalogItem>, query: String): List<CatalogItem> {
         if (titleKey(query).isEmpty()) return items
         val scored = items.mapIndexed { index, item ->
             Triple(searchRelevance(item.title, query), index, item)
@@ -1313,12 +1392,15 @@ object Logic {
         return scored.sortedWith(
             compareBy<Triple<Int, Int, CatalogItem>> {
                 if (it.first <= 1) 0 else it.first
-            }.thenBy { if (it.third.type == "series") 0 else 1 }
+            }.thenBy {
+                if (hasIndonesianDub(it.third)) 0 else 1
+            }
+                .thenBy { if (it.third.type == "series") 0 else 1 }
                 .thenBy { it.first }
                 .thenByDescending {
                     it.third.rating.toDoubleOrNull() ?: 0.0
                 }
-                .thenBy { it.second },
+                .thenBy { it.second }
         ).map { it.third }
     }
 
@@ -1364,11 +1446,17 @@ object Logic {
         items.take(30).joinToString("\n") { item ->
             val ep = episodes[historyKey(item)]
             listOf(
-                item.provider, item.detailPath, item.id,
+                item.provider,
+                item.detailPath,
+                item.id,
                 item.title.replace("\t", " ").replace("\n", " "),
-                item.poster, item.year, if (isAdultItem(item)) "1" else "0",
-                (ep?.se ?: 0).toString(), (ep?.ep ?: 0).toString(),
+                item.poster,
+                item.year,
+                if (isAdultItem(item)) "1" else "0",
+                (ep?.se ?: 0).toString(),
+                (ep?.ep ?: 0).toString(),
                 item.type,
+                if (hasIndonesianDub(item)) "1" else "0"
             ).joinToString("\t")
         }
 
@@ -1397,6 +1485,8 @@ object Logic {
                 genre = "", rating = "", detailPath = c[1], provider = c[0],
                 adult = c.getOrElse(6) { "0" } == "1",
                 type = c.getOrElse(9) { "movie" }.ifEmpty { "movie" },
+                indonesianDub = c.getOrElse(10) { "0" } == "1" ||
+                    isIndonesianVariant(c[3])
             )
         }
 
@@ -1437,10 +1527,19 @@ object Logic {
         return cleaned.replaceFirstChar { it.uppercaseChar() }
     }
 
-    /** Judul tampil kartu/detail/riwayat; film normal utuh. */
+    /**
+     * Judul tampil kartu/detail/riwayat; film normal utuh.
+     * Tag "[Indonesian]" tidak ikut judul tampil: tanda
+     * Dub Indonesia tampil sebagai label kartu tersendiri
+     * (cardDubLabel), satu kartu judul menyatu.
+     */
     fun cardTitle(item: CatalogItem): String =
-        if (isAdultProvider(item.provider)) cleanAdultTitle(item.title)
-        else item.title
+        if (isAdultProvider(item.provider)) {
+            cleanAdultTitle(item.title)
+        } else {
+            item.title.replace(indonesianVariantRegex, "").trim()
+                .ifEmpty { item.title }
+        }
 
     /** Tinggi thumbnail lebar persis 16:9 dari lebar isi kartu. */
     fun wideThumbHeightDp(cardInnerWidthDp: Int): Int =
@@ -1748,9 +1847,16 @@ object Logic {
 
     private val titleKeyRegex = Regex("[^\\p{L}\\p{N}]+")
 
-    /** Kunci judul untuk mencocokkan judul sama antar-provider. */
+    /**
+     * Kunci judul untuk mencocokkan judul sama antar-provider.
+     * Tag varian "... [Indonesian]" dibuang dari kunci:
+     * varian Dub Indonesia adalah judul yang sama, menyatu
+     * satu kartu dan cocok dikumpulkan di detail, bukan
+     * judul berbeda.
+     */
     fun titleKey(title: String): String =
-        title.trim().lowercase().replace(titleKeyRegex, " ").trim()
+        title.replace(indonesianVariantRegex, "").trim().lowercase()
+            .replace(titleKeyRegex, " ").trim()
 
     /**
      * Judul sama antar-provider hanya bila kunci judul persis

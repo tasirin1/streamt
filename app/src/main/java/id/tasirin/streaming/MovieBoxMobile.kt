@@ -321,8 +321,10 @@ class MovieBoxMobile(
         return out
     }
 
-    private fun adultItems(
-        raw: List<JSONObject>, provider: String,
+    private fun subjectItems(
+        raw: List<JSONObject>,
+        provider: String,
+        adult: Boolean
     ): List<CatalogItem> {
         val seen = HashSet<String>()
         val out = ArrayList<CatalogItem>()
@@ -347,7 +349,8 @@ class MovieBoxMobile(
                     rating = item.optString("imdbRatingValue"),
                     detailPath = item.optString("detailPath")
                         .ifEmpty { slug }.ifEmpty { id },
-                    provider = provider, adult = true,
+                    provider = provider, adult = adult,
+                    indonesianDub = Logic.isIndonesianVariant(title)
                 ),
             )
         }
@@ -371,7 +374,33 @@ class MovieBoxMobile(
             S.P_SEARCH,
             "POST", body, adult = true,
         ))
-        return adultItems(deepSubjects(data), provider)
+        return subjectItems(deepSubjects(data), provider, adult = true)
+    }
+
+    /**
+     * Pencarian MovieBox dari perangkat (IP pengguna, jalur
+     * mobile yang ditolak IP datacenter server): pelengkap
+     * pencarian server supaya varian "... [Indonesian]"
+     * yang tampil tersendiri di aplikasi MovieBox ikut
+     * ditemukan, lalu menyatu satu kartu bertanda Dub
+     * Indonesia. Kegagalan jalur pelengkap ini tidak
+     * mengosongkan hasil server (ditangkap pemanggil).
+     */
+    fun deviceSearch(
+        query: String,
+        page: Int,
+        provider: String = "moviebox"
+    ): List<CatalogItem> {
+        ensureToken(adult = false)
+        val body = JSONObject()
+            .put("page", page.coerceIn(1, 50))
+            .put("perPage", 50)
+            .put("keyword", query.take(100))
+            .toString()
+        val data = Logic.requireMobileData(
+            request(S.P_SEARCH, "POST", body, adult = false)
+        )
+        return subjectItems(deepSubjects(data), provider, adult = false)
     }
 
     /**
@@ -427,7 +456,7 @@ class MovieBoxMobile(
                 raw.addAll(deepSubjects(data))
             }
         }
-        val items = adultItems(raw, provider).toMutableList()
+        val items = subjectItems(raw, provider, adult = true).toMutableList()
         if (p == 1 || items.size < 24) {
             val seen = items.map { it.id }.toHashSet()
             var supplementError: Exception? = null

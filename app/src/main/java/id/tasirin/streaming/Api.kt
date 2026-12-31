@@ -185,6 +185,7 @@ class Api {
                     provider
                 ),
                 adult = o.optBoolean("adult"),
+                indonesianDub = Logic.isIndonesianVariant(title)
             )
         }
     }
@@ -247,6 +248,7 @@ class Api {
             // dewasa tidak bocor ke mode biasa.
             adult = o.optBoolean("adult") || knownAdult ||
                 Logic.isAdultProvider(provider),
+            indonesianDub = Logic.isIndonesianVariant(o.optString("title"))
         )
         val eps = o.optJSONArray("episodes") ?: JSONArray()
         val episodes = (0 until eps.length()).mapNotNull { i ->

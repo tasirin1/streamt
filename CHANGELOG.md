@@ -17,6 +17,14 @@
   ikut diurutkan bersama hasil lama; katalog etalase
   tanpa kata cari tidak berubah. Tes regresi
   pencarianAttackOnTitanSeriesUtamaTeratas.
+- Varian "Attack on Titan [Indonesian]" menyatu satu
+  kartu judul sama (bukan kartu terpisah, keputusan
+  pemilik 08:43): kartu bertanda jelas Dub Indonesia di
+  pencarian/katalog/riwayat/detail dan diangkat
+  urutannya, pencarian perangkat MovieBox pelengkap
+  menemukan varian itu, dan detail mengumpulkan semua
+  varian judul sama termasuk subject [Indonesian]
+  provider lain dengan sumber Dub Indonesia teratas.
 
 ## [0.1.33] - 2026-12-31
 
