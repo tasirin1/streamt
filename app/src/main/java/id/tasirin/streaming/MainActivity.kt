@@ -6718,9 +6718,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 if (queuedNext != null && exo.currentMediaItemIndex > 0) {
                     applyQueuedTransition(exo)
                 }
-                Log.i("TasirinPlayer",
-                    "event=player-error code=${error.errorCode}")
-                clogError("player", error.errorCode)
+                logPlayerError(error)
                 val decoderError = Logic.isDecoderErrorCode(error.errorCode)
                 if (tryViewerDirectMp4(exo, decoderError)) return
                 val detail = nowDetail
@@ -7306,7 +7304,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             .getFloat(resumeKey, 0f).toDouble()
         val queue = Logic.shouldQueueNextEpisode(
             api.isHost,
-            true,
             exo.mediaItemCount > exo.currentMediaItemIndex + 1,
             screenKind,
             manualLeave,
@@ -7342,17 +7339,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val ready = queuedNext ?: return
         queuedNext = null
         if (!Logic.isReallyEnded(lastPosSec, lastDurSec)) {
-            Log.i(
-                "TasirinPlayer",
-                "event=ended-rejected posSec=${lastPosSec.toInt()} " +
-                    "durSec=${lastDurSec.toInt()}"
-            )
-            preloadedNext = null
-            preloadFailedKey = ready.forKey
-            exo.seekTo(0, (lastPosSec * 1000).toLong())
-            if (exo.mediaItemCount > 1) exo.removeMediaItem(1)
-            exo.playWhenReady = false
-            showPlayerControlsAfterError()
+            revertQueuedTransition(exo, ready)
             return
         }
         val detail = ready.detail
@@ -7399,6 +7386,32 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         clogPlay("mulai", source, ep)
         applyQueuedSync(exo, ready, playTitle)
         maybePreloadNext()
+    }
+
+    private fun logPlayerError(error: PlaybackException) {
+        Log.i(
+            "TasirinPlayer",
+            "event=player-error code=${error.errorCode}"
+        )
+        clogError("player", error.errorCode)
+    }
+
+    /** Ended palsu: balik episode kini, antrean dibuang. */
+    private fun revertQueuedTransition(
+        exo: ExoPlayer,
+        ready: PreloadedNext
+    ) {
+        Log.i(
+            "TasirinPlayer",
+            "event=ended-rejected posSec=${lastPosSec.toInt()} " +
+                "durSec=${lastDurSec.toInt()}"
+        )
+        preloadedNext = null
+        preloadFailedKey = ready.forKey
+        exo.seekTo(0, (lastPosSec * 1000).toLong())
+        if (exo.mediaItemCount > 1) exo.removeMediaItem(1)
+        exo.playWhenReady = false
+        showPlayerControlsAfterError()
     }
 
     /** Tampilan + sync room sesudah transisi antrean. */

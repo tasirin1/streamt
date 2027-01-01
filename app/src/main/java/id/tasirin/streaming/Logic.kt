@@ -2507,14 +2507,12 @@ object Logic {
      */
     fun shouldQueueNextEpisode(
         isHost: Boolean,
-        hasPlayer: Boolean,
         hasQueued: Boolean,
         screen: String,
         manualLeave: Boolean,
         hasResume: Boolean
     ): Boolean = listOf(
         isHost,
-        hasPlayer,
         !hasQueued,
         screen == "player",
         !manualLeave,
