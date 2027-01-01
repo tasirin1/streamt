@@ -210,11 +210,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     )
 
     /** Hasil sumber: kosong bersebab hitungan dub/varian. */
-    private fun clogSumberHasil(
-        detail: Api.Detail,
-        ep: Episode,
-        jumlah: Int
-    ) = clogSumber(
+    private fun clogSumberHasil(detail: Api.Detail, ep: Episode, jumlah: Int) = clogSumber(
         if (jumlah == 0) "kosong" else "ok",
         detail.item.provider,
         ep,
@@ -4085,8 +4081,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         detail: Api.Detail,
         ep: Episode,
         ownEmpty: Boolean = false
-    ): Pair<List<PlaySource>, List<Caption>> =
-        fetchOtherProviderSourcesProgressive(
+    ): Pair<List<PlaySource>, List<Caption>> = fetchOtherProviderSourcesProgressive(
             detail,
             ep,
             ownEmpty
@@ -4372,11 +4367,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     /** Tombol coba lagi sumber kosong, fokus TV ikut. */
-    private fun sourcesRetryButton(
-        detail: Api.Detail,
-        ep: Episode,
-        box: LinearLayout
-    ): Button {
+    private fun sourcesRetryButton(detail: Api.Detail, ep: Episode, box: LinearLayout): Button {
         val retry = button("Coba lagi", accent = true)
         retry.setOnClickListener { loadSources(detail, ep, box) }
         if (isTv) retry.requestFocus()
