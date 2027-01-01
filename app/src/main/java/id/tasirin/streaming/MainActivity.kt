@@ -6714,9 +6714,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             override fun onPlayerError(error: PlaybackException) {
                 if (exo !== player) return
                 // Error antrean: keadaan berikut diterapkan dulu.
-                if (queuedNext != null && exo.currentMediaItemIndex > 0) {
-                    applyQueuedTransition(exo)
-                }
+                applyQueuedOnError(exo)
                 logPlayerError(error)
                 val decoderError = Logic.isDecoderErrorCode(error.errorCode)
                 if (tryViewerDirectMp4(exo, decoderError)) return
@@ -7385,6 +7383,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         clogPlay("mulai", source, ep)
         applyQueuedSync(exo, ready, playTitle)
         maybePreloadNext()
+    }
+
+    private fun applyQueuedOnError(exo: ExoPlayer) {
+        if (queuedNext != null && exo.currentMediaItemIndex > 0) {
+            applyQueuedTransition(exo)
+        }
     }
 
     private fun logPlayerError(error: PlaybackException) {
