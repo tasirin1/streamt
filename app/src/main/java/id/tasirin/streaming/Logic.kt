@@ -2265,10 +2265,10 @@ object Logic {
      * dulu tampil "Judul Film".
      */
     fun playerTitle(item: CatalogItem, episode: Episode): String = if (episode.se > 0) {
-            "${cardTitle(item)} · ${episodeLabel(episode)}"
-        } else {
-            cardTitle(item)
-        }
+        "${cardTitle(item)} · ${episodeLabel(episode)}"
+    } else {
+        cardTitle(item)
+    }
 
     /**
      * Episode lanjut dari riwayat (klik Riwayat langsung putar,

@@ -1233,9 +1233,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /** Satu baris riwayat pencarian: kata cari + Hapus. */
     private fun searchHistoryRow(
-        query: String,
-        onPick: () -> Unit,
-        onDelete: () -> Unit
+        query: String, onPick: () -> Unit, onDelete: () -> Unit
     ): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1381,17 +1379,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 )
             }
             if (hist.isEmpty()) return
-            historyBox.addView(searchHistoryHead {
+            val head = searchHistoryHead {
                 askConfirm(
                     "Hapus riwayat pencarian?",
                     "Hapus semua riwayat pencarian di perangkat ini?",
-                    "Hapus semua",
+                    "Hapus semua"
                 ) {
                     searchHistoryUndo = hist
                     saveSearchHistory(emptyList())
                     renderHistory()
                 }
-            })
+            }
+            historyBox.addView(head)
             for (q in hist.take(10)) {
                 val row = searchHistoryRow(
                     q,
@@ -1990,10 +1989,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             layoutManager.spanSizeLookup =
                 object : GridLayoutManager.SpanSizeLookup() {
                     override fun getSpanSize(position: Int): Int = if (adapter.isWide(position)) {
-                            Logic.wideSpanSize(isTv, span)
-                        } else {
-                            1
-                        }
+                        Logic.wideSpanSize(isTv, span)
+                    } else {
+                        1
+                    }
                 }
             adapter.submit(items)
             rootCol.addView(
@@ -3612,14 +3611,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /** Error muat detail: spinner berhenti, tombol coba lagi. */
     private fun showDetailLoadError(
-        error: Exception,
-        instance: Int,
-        generation: Int
+        error: Exception, instance: Int, generation: Int
     ) {
-        if (!Logic.shouldApplyAsync(
-                instance, screenInstance, generation, detailGeneration
-            )
-        ) {
+        val current = Logic.shouldApplyAsync(
+            instance,
+            screenInstance,
+            generation,
+            detailGeneration
+        )
+        if (!current) {
             return
         }
         toast(Logic.friendlyError(error))
@@ -4046,19 +4046,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 val epChips = ArrayList<Button>()
                 var selectedChip: Button? = null
                 for (ep in list) {
-                    val chip = chip(
-                        Logic.episodeLabel(ep), selected = ep == selected,
-                    )
-                    if (ep == selected) selectedChip = chip
-                    chip.setOnClickListener {
+                    val chip = detailEpisodeChip(ep, selected) { picked ->
                         // Episode yang sama: sumber sudah/sedang
                         // dimuat, klik ulang tidak mengosongkan
                         // daftar dan memuat dari nol.
-                        if (ep == selected) return@setOnClickListener
-                        selected = ep
-                        epChips.forEach { it.isSelected = it == chip }
-                        loadSources(detail, ep, sourcesBox)
+                        if (ep != selected) {
+                            selected = ep
+                            epChips.forEach { it.isSelected = it == picked }
+                            loadSources(detail, ep, sourcesBox)
+                        }
                     }
+                    if (ep == selected) selectedChip = chip
                     epChips.add(chip)
                     epRow.addView(chip, chipParams())
                 }
@@ -4113,6 +4111,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         attachChatPanel()
         loadSources(detail, selected, sourcesBox)
         back.requestFocus()
+    }
+
+    /** Chip episode detail; terpilih bila episode kini. */
+    private fun detailEpisodeChip(
+        episode: Episode,
+        selected: Episode,
+        onPick: (Button) -> Unit
+    ): Button = chip(
+        Logic.episodeLabel(episode),
+        selected = episode == selected
+    ).apply {
+        setOnClickListener { onPick(this) }
     }
 
     /** Chip grup episode detail; terpilih bila memuat episode kini. */
@@ -7174,19 +7184,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 it.episode.ep == next.ep
         }
         when {
-            ready != null && next != null -> {
-                preloadedNext = null
-                pendingEndedNext = true
-                pendingPreloadedPlay = ready
-                playerErrorFallbacks = 0
-                playSource(
-                    detail,
-                    next,
-                    ready.source,
-                    ready.captions,
-                    ready.sources
-                )
-            }
+            ready != null && next != null ->
+                playReadyNextEpisode(detail, next, ready)
             preloadActiveKey.isNotEmpty() &&
                 preloadActiveKey == forKey -> {
                 // Ditunggu diam-diam: frame terakhir tetap,
@@ -7199,6 +7198,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 playNextEpisodeNow()
             }
         }
+    }
+
+    /** Episode berikut dari preload siap, tanpa resolve ulang. */
+    private fun playReadyNextEpisode(
+        detail: Api.Detail,
+        next: Episode,
+        ready: PreloadedNext
+    ) {
+        preloadedNext = null
+        pendingEndedNext = true
+        pendingPreloadedPlay = ready
+        playerErrorFallbacks = 0
+        playSource(detail, next, ready.source, ready.captions, ready.sources)
     }
 
     /** Batalkan preload berjalan; hasil siap tetap disimpan. */
@@ -7914,10 +7926,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 // Room sudah memutar + gabung pertama: banner
                 // Gabung nonton/Chat saja di katalog (website),
                 // penonton memilih, tidak diseret masuk player.
-                state != null && Logic.shouldAutoEnterRoomFilm(
-                    restore,
-                    state.optString("url").isNotEmpty()
-                ) -> applyRemoteState(state)
+                state != null &&
+                    Logic.shouldAutoEnterRoomFilm(
+                        restore,
+                        state.optString("url").isNotEmpty()
+                    ) -> applyRemoteState(state)
                 restore == "detail" && detailItem != null ->
                     openDetail(detailItem)
                 else -> refreshRoomBanner()
