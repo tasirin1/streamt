@@ -7233,7 +7233,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 playNextEpisodeNow()
             }
         }
-        }
+    }
 
     /** Episode berikut dari preload siap, tanpa resolve ulang. */
     private fun playReadyNextEpisode(detail: Api.Detail, next: Episode, ready: PreloadedNext) {
