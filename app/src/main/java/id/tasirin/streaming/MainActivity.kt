@@ -6713,12 +6713,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
             override fun onPlayerError(error: PlaybackException) {
                 if (exo !== player) return
-                // Error item antrean sesudah transisi: keadaan
-                // episode berikut diterapkan dulu supaya
-                // fallback sumber tidak memakai episode lama.
-                if (queuedNext != null &&
-                    exo.currentMediaItemIndex > 0
-                ) {
+                // Error item antrean: keadaan episode berikut
+                // diterapkan dulu (fallback tidak memakai lama).
+                if (queuedNext != null && exo.currentMediaItemIndex > 0) {
                     applyQueuedTransition(exo)
                 }
                 Log.i("TasirinPlayer",
@@ -7310,8 +7307,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val queue = Logic.shouldQueueNextEpisode(
             api.isHost,
             true,
-            exo.mediaItemCount,
-            exo.currentMediaItemIndex,
+            exo.mediaItemCount > exo.currentMediaItemIndex + 1,
             screenKind,
             manualLeave,
             Logic.shouldResume(savedPos)
@@ -7401,6 +7397,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         lastDurSec = 0.0
         recordHistory(detail.item, ep)
         clogPlay("mulai", source, ep)
+        applyQueuedSync(exo, ready, playTitle)
+        maybePreloadNext()
+    }
+
+    /** Tampilan + sync room sesudah transisi antrean. */
+    private fun applyQueuedSync(
+        exo: ExoPlayer,
+        ready: PreloadedNext,
+        playTitle: String
+    ) {
+        val detail = ready.detail
+        val ep = ready.episode
+        val source = ready.source
         playerView?.let { suppressControllerForTransition(it) }
         playerTitleView?.text = playTitle
         playerQualityView?.text = nowQualityLabel
@@ -7442,7 +7451,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     )
             )
         }
-        maybePreloadNext()
     }
 
     /** Batalkan preload berjalan; hasil siap tetap disimpan. */

@@ -1859,40 +1859,40 @@ class LogicTest {
         // ganti episode pemilik 2027-01-01).
         assertTrue(
             Logic.shouldQueueNextEpisode(
-                true, true, 1, 0, "player", false, false
+                true, true, false, "player", false, false
             )
         )
         // Penonton tidak mendahului sync host.
         assertFalse(
             Logic.shouldQueueNextEpisode(
-                false, true, 1, 0, "player", false, false
+                false, true, false, "player", false, false
             )
         )
         // Sudah ada antrean di playlist: jangan dobel.
         assertFalse(
             Logic.shouldQueueNextEpisode(
-                true, true, 2, 0, "player", false, false
+                true, true, true, "player", false, false
             )
         )
         // Resume tersimpan episode berikut: jalur lama.
         assertFalse(
             Logic.shouldQueueNextEpisode(
-                true, true, 1, 0, "player", false, true
+                true, true, false, "player", false, true
             )
         )
         assertFalse(
             Logic.shouldQueueNextEpisode(
-                true, false, 0, -1, "player", false, false
+                true, false, false, "player", false, false
             )
         )
         assertFalse(
             Logic.shouldQueueNextEpisode(
-                true, true, 1, 0, "detail", false, false
+                true, true, false, "detail", false, false
             )
         )
         assertFalse(
             Logic.shouldQueueNextEpisode(
-                true, true, 1, 0, "player", true, false
+                true, true, false, "player", true, false
             )
         )
     }

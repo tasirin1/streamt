@@ -2508,16 +2508,14 @@ object Logic {
     fun shouldQueueNextEpisode(
         isHost: Boolean,
         hasPlayer: Boolean,
-        mediaItemCount: Int,
-        currentIndex: Int,
+        hasQueued: Boolean,
         screen: String,
         manualLeave: Boolean,
         hasResume: Boolean
     ): Boolean = listOf(
         isHost,
         hasPlayer,
-        mediaItemCount >= 1,
-        currentIndex == mediaItemCount - 1,
+        !hasQueued,
         screen == "player",
         !manualLeave,
         !hasResume
