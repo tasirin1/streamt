@@ -724,6 +724,7 @@ class MovieBoxMobile(
         // Indonesia (paritas caption hunt website).
         val streamIds = ArrayList<String>()
         val resourceIds = ArrayList<String>()
+
         // Ep absolut chunk dari label resource dub ini,
         // petunjuk jalur TV server (0 = tidak ada).
         var absEp = 0

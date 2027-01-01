@@ -561,11 +561,13 @@ class Api {
      * item se/ep persis. 0 = tanpa petunjuk.
      */
     fun serverSources(
-        provider: String, id: String, detailPath: String, se: Int, ep: Int,
-        absEp: Int = 0,
+        provider: String, id: String, detailPath: String,
+        episode: Episode, absEp: Int = 0
     ): Pair<List<PlaySource>, List<Caption>> {
+        val se = episode.se
+        val ep = episode.ep
         val absQuery = if (absEp > ep && ep > 0) {
-            "&absEp=${absEp.coerceAtMost(10000)}"
+            "&absEp=${absEp.coerceAtMost(Logic.MAX_ABS_EP)}"
         } else {
             ""
         }

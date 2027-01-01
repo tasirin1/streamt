@@ -103,6 +103,9 @@ data class ClientLogEvent(
 object Logic {
     private const val EP_CODE_BASE = 100
 
+    /** Batas episode absolut chunk yang diterima server. */
+    const val MAX_ABS_EP = 10000
+
     // Satu-satunya alamat server aplikasi: asal Koyeb langsung
     // (keputusan pemilik 2026-12-29; alamat perantara dibuang total
     // sesudah terbukti timeout dari jaringan operator pemilik).
@@ -4150,50 +4153,42 @@ object Logic {
      * 100 (awal chunk), terkecil menang. 0 = tidak ada.
      */
     fun absoluteEpisodeOf(
-        labels: List<Pair<String?, String?>>,
-        se: Int,
-        ep: Int
+        labels: List<Pair<String?, String?>>, se: Int, ep: Int
     ): Int {
         if (labels.isEmpty() || se <= 0 || ep <= 0) return 0
-        var best = 0
-        for ((rawEp, rawSe) in labels) {
-            val text = rawEp?.trim().orEmpty()
-            val m = Regex(
-                "^s(\\d+)[\\s._-]*e(\\d+)$",
-                RegexOption.IGNORE_CASE
-            ).find(text)
+        return labels.mapNotNull { (rawEp, rawSe) ->
+            val (abs, codeSeason) = absoluteCandidate(rawEp, se)
             val label = rawSe?.trim()?.toIntOrNull() ?: 0
-            var abs = 0
-            var codeSeason = 0
-            if (m != null) {
-                codeSeason = m.groupValues[1].toIntOrNull() ?: 0
-                abs = m.groupValues[2].toIntOrNull() ?: 0
-            } else {
-                val code = text.toIntOrNull()
-                if (code != null) {
-                    when {
-                        code > se * 10000 &&
-                            code < (se + 1) * 10000 -> {
-                            codeSeason = se
-                            abs = code - se * 10000
-                        }
-                        code > se * 100 && code <= se * 100 + 99 -> {
-                            codeSeason = se
-                            abs = code - se * 100
-                        }
-                        else -> abs = code
-                    }
-                }
-            }
             val itemSeason = if (label != 0) label else codeSeason
-            if (itemSeason != se || abs <= ep || abs > 10000 ||
-                (abs - ep) % 100 != 0
-            ) {
-                continue
+            abs.takeIf {
+                itemSeason == se && it > ep && it <= MAX_ABS_EP &&
+                    (it - ep) % EP_CODE_BASE == 0
             }
-            if (best == 0 || abs < best) best = abs
+        }.minOrNull() ?: 0
+    }
+
+    /** Pasangan (ep absolut, season kode) satu label. */
+    private fun absoluteCandidate(
+        rawEp: String?, se: Int
+    ): Pair<Int, Int> {
+        val text = rawEp?.trim().orEmpty()
+        val m = Regex(
+            "^s(\\d+)[\\s._-]*e(\\d+)$", RegexOption.IGNORE_CASE
+        ).find(text)
+        if (m != null) {
+            return (m.groupValues[2].toIntOrNull() ?: 0) to
+                (m.groupValues[1].toIntOrNull() ?: 0)
         }
-        return best
+        val code = text.toIntOrNull() ?: return 0 to 0
+        val bigBase = EP_CODE_BASE * EP_CODE_BASE
+        return when {
+            code > se * bigBase && code < (se + 1) * bigBase ->
+                (code - se * bigBase) to se
+            code > se * EP_CODE_BASE &&
+                code <= se * EP_CODE_BASE + EP_CODE_BASE - 1 ->
+                (code - se * EP_CODE_BASE) to se
+            else -> code to 0
+        }
     }
 
     /**
@@ -4205,12 +4200,11 @@ object Logic {
      * resources TV terputar proksi server).
      */
     fun needsTvServerFallback(
-        sources: List<PlaySource>,
-        ep: Int,
-        absEp: Int
-    ): Boolean = absEp > ep && ep > 0 && sources.none {
-        it.origin == "server" ||
-            it.ext.lowercase() == "mpd" ||
-            it.ext.lowercase() == "m3u8"
-    }
+        sources: List<PlaySource>, ep: Int, absEp: Int
+    ): Boolean =
+        absEp > ep && ep > 0 && sources.none {
+            it.origin == "server" ||
+                it.ext.lowercase() == "mpd" ||
+                it.ext.lowercase() == "m3u8"
+        }
 }

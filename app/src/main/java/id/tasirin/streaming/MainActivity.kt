@@ -3438,8 +3438,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 val detail = fetchDetail(item)
                 val ep = detail.episodes.firstOrNull() ?: Episode(0, 0, "Film")
                 val (sources, captions) = api.serverSources(
-                    item.provider, detail.item.id, detail.item.detailPath,
-                    ep.se, ep.ep,
+                    item.provider, detail.item.id,
+                    detail.item.detailPath, ep
                 )
                 val sorted = Logic.sortSources(sources, hevcSupported)
                 postUi {
@@ -3990,20 +3990,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 emit(sources, captions)
             }
         }
-        // Jalur TV server (website 0.20.277): petunjuk ep
-        // absolut chunk diteruskan ke rute sources server,
-        // tahap TV-BFF + identitas APK TV jalan di server.
-        // Hanya bila belum ada DASH/HLS/sumber server, sama
-        // gerbang website; judul normal tidak berubah.
-        val tvAbsEp = absEpHint.get()
-        val needTv = synchronized(emitLock) {
-            Logic.needsTvServerFallback(rawSources, ep.ep, tvAbsEp)
+        val current = synchronized(emitLock) {
+            ArrayList(rawSources)
         }
-        if (needTv) {
-            serverLaneSources(detail, ep, tvAbsEp) {
-                sources, captions ->
-                emit(sources, captions)
-            }
+        maybeTvServerFallback(detail, ep, absEpHint.get(), current) {
+            sources, captions -> emit(sources, captions)
         }
         synchronized(emitLock) {
             return Logic.sortSources(rawSources, hevcSupported) to
@@ -4016,14 +4007,30 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * updateAndGet butuh API 24, STB Android 6 API 23.
      */
     private fun noteAbsEpHint(
-        holder: java.util.concurrent.atomic.AtomicInteger,
-        abs: Int
+        holder: java.util.concurrent.atomic.AtomicInteger, abs: Int
     ) {
-        if (abs <= 0) return
-        while (true) {
+        var done = abs <= 0
+        while (!done) {
             val old = holder.get()
-            if (old != 0 && abs >= old) return
-            if (holder.compareAndSet(old, abs)) return
+            done = (old != 0 && abs >= old) ||
+                holder.compareAndSet(old, abs)
+        }
+    }
+
+    /**
+     * Jalur TV server (website 0.20.277): petunjuk ep
+     * absolut chunk diteruskan ke rute sources server,
+     * tahap TV-BFF + identitas APK TV jalan di server.
+     * Hanya bila belum ada DASH/HLS/sumber server, sama
+     * gerbang website; judul normal tidak berubah.
+     */
+    private fun maybeTvServerFallback(
+        detail: Api.Detail, ep: Episode, absEp: Int,
+        current: List<PlaySource>,
+        emit: (List<PlaySource>, List<Caption>) -> Unit
+    ) {
+        if (Logic.needsTvServerFallback(current, ep.ep, absEp)) {
+            serverLaneSources(detail, ep, absEp, emit)
         }
     }
 
@@ -4076,8 +4083,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
         }
         val retryServer = submitIo {
-            serverLaneSources(detail, ep, absEpHint.get()) {
-                sources, captions ->
+            serverLaneSources(
+                detail, ep, absEpHint.get()
+            ) { sources, captions ->
                 emit(sources, captions)
             }
         }
@@ -4104,9 +4112,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             id: String,
             detailPath: String
         ): Pair<List<PlaySource>, List<Caption>> = try {
-            api.serverSources(
-                provider, id, detailPath, ep.se, ep.ep, absEp
-            )
+            api.serverSources(provider, id, detailPath, ep, absEp)
         } catch (e: Api.RoomGateException) {
             throw e
         } catch (_: Exception) {
