@@ -911,10 +911,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
 
     /** Geser baris chip horizontal sampai chip terpilih terlihat. */
-    private fun scrollChipIntoView(
-        scroll: HorizontalScrollView,
-        chip: View?,
-    ) {
+    private fun scrollChipIntoView(scroll: HorizontalScrollView, chip: View?) {
         if (chip == null) {
             scroll.post { scroll.scrollTo(0, 0) }
             return
@@ -1061,7 +1058,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             roomInput.requestFocus()
             true
         }
-        roomInput.setOnEditorActionListener { _, _, _ -> doJoin(); true }
+        roomInput.setOnEditorActionListener { _, _, _ ->
+            doJoin()
+            true
+        }
         joinBtn.setOnClickListener { doJoin() }
         retry.setOnClickListener { doJoin() }
         col.addView(
@@ -1211,6 +1211,62 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         return list
     }
 
+    /** Kepala riwayat pencarian: judul + Hapus semua. */
+    private fun searchHistoryHead(onClearAll: () -> Unit): View {
+        val headRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headRow.addView(
+            text("Pencarian terakhir", 15f, bold = true),
+            LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+        )
+        val clearAll = smallButton("Hapus semua")
+        clearAll.setOnClickListener { onClearAll() }
+        headRow.addView(clearAll)
+        return headRow
+    }
+
+    /** Satu baris riwayat pencarian: kata cari + Hapus. */
+    private fun searchHistoryRow(
+        query: String,
+        onPick: () -> Unit,
+        onDelete: () -> Unit
+    ): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val pick = button(query)
+        pick.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        pick.maxLines = 1
+        pick.ellipsize = android.text.TextUtils.TruncateAt.END
+        pick.setOnClickListener { onPick() }
+        row.addView(
+            pick,
+            LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+        )
+        val del = smallButton("Hapus")
+        del.contentDescription = "Hapus pencarian $query"
+        del.setOnClickListener { onDelete() }
+        row.addView(
+            del,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dp(8) }
+        )
+        return row
+    }
+
     private fun showSearch() {
         val instance = ++screenInstance
         screenKind = "search"
@@ -1320,23 +1376,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     undoBtn,
                     LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ).apply { topMargin = dp(8) },
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(8) }
                 )
             }
             if (hist.isEmpty()) return
-            val headRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            headRow.addView(
-                text("Pencarian terakhir", 15f, bold = true),
-                LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                ),
-            )
-            val clearAll = smallButton("Hapus semua")
-            clearAll.setOnClickListener {
+            historyBox.addView(searchHistoryHead {
                 askConfirm(
                     "Hapus riwayat pencarian?",
                     "Hapus semua riwayat pencarian di perangkat ini?",
@@ -1346,48 +1391,26 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     saveSearchHistory(emptyList())
                     renderHistory()
                 }
-            }
-            headRow.addView(clearAll)
-            historyBox.addView(headRow)
+            })
             for (q in hist.take(10)) {
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                }
-                val b = button(q)
-                b.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                b.maxLines = 1
-                b.ellipsize = android.text.TextUtils.TruncateAt.END
-                b.setOnClickListener {
-                    inputBox.setText(q)
-                    go.performClick()
-                }
-                row.addView(
-                    b,
-                    LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                    ),
-                )
-                val del = smallButton("Hapus")
-                del.contentDescription = "Hapus pencarian $q"
-                del.setOnClickListener {
-                    searchHistoryUndo = hist
-                    saveSearchHistory(Logic.removeSearchHistory(hist, q))
-                    renderHistory()
-                }
-                row.addView(
-                    del,
-                    LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ).apply { marginStart = dp(8) },
+                val row = searchHistoryRow(
+                    q,
+                    onPick = {
+                        inputBox.setText(q)
+                        go.performClick()
+                    },
+                    onDelete = {
+                        searchHistoryUndo = hist
+                        saveSearchHistory(Logic.removeSearchHistory(hist, q))
+                        renderHistory()
+                    }
                 )
                 historyBox.addView(
                     row,
                     LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ).apply { topMargin = dp(6) },
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(6) }
                 )
             }
         }
@@ -1561,7 +1584,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     "searchHistory",
                     Logic.encodeSearchHistory(
                         Logic.pushSearchHistory(hist, query)
-                    ),
+                    )
                 ).apply()
             }
             historyBox.removeAllViews()
@@ -1966,8 +1989,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             grid.adapter = adapter
             layoutManager.spanSizeLookup =
                 object : GridLayoutManager.SpanSizeLookup() {
-                    override fun getSpanSize(position: Int): Int =
-                        if (adapter.isWide(position)) {
+                    override fun getSpanSize(position: Int): Int = if (adapter.isWide(position)) {
                             Logic.wideSpanSize(isTv, span)
                         } else {
                             1
@@ -1977,8 +1999,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             rootCol.addView(
                 grid,
                 LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-                ),
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    0,
+                    1f
+                )
             )
             if (isTv) {
                 grid.post { grid.getChildAt(0)?.requestFocus() }
@@ -2015,8 +2039,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 clear,
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(12) },
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(12) }
             )
             // Fokus awal TV: poster pertama bila ada, tombol
             // hapus hanya bila riwayat kosong.
@@ -3052,12 +3076,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(0, dp(6), 0, 0)
             })
-            col.addView(text("", 12f, Color.rgb(154, 163, 178)).apply {
+            val metaView = text("", 12f, Color.rgb(154, 163, 178)).apply {
                 // Meta satu baris elipsis ala website, tidak
                 // melipat 2-3 baris di kolom poster sempit.
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-            })
+            }
+            col.addView(metaView)
             return Holder(col)
         }
 
@@ -3487,8 +3512,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             retryDetail,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) },
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
         )
         val sourcesTitle = text("Sumber putar", 16f, bold = true)
         sourcesTitle.setPadding(0, dp(16), 0, dp(6))
@@ -3580,16 +3605,29 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     "gagal", item.provider,
                     sebab = Logic.clientLogSebabKelas(e)
                 )
-                if (Logic.shouldApplyAsync(instance, screenInstance, generation, detailGeneration)) {
-                    toast(Logic.friendlyError(e))
-                    postUi {
-                        setStatus(Logic.friendlyError(e))
-                        detailSkeletonProgress?.visibility = View.GONE
-                        detailSkeletonRetry?.visibility = View.VISIBLE
-                        if (isTv) detailSkeletonRetry?.requestFocus()
-                    }
-                }
+                showDetailLoadError(e, instance, generation)
             }
+        }
+    }
+
+    /** Error muat detail: spinner berhenti, tombol coba lagi. */
+    private fun showDetailLoadError(
+        error: Exception,
+        instance: Int,
+        generation: Int
+    ) {
+        if (!Logic.shouldApplyAsync(
+                instance, screenInstance, generation, detailGeneration
+            )
+        ) {
+            return
+        }
+        toast(Logic.friendlyError(error))
+        postUi {
+            setStatus(Logic.friendlyError(error))
+            detailSkeletonProgress?.visibility = View.GONE
+            detailSkeletonRetry?.visibility = View.VISIBLE
+            if (isTv) detailSkeletonRetry?.requestFocus()
         }
     }
 
@@ -4043,15 +4081,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 val groupChips = ArrayList<Button>()
                 var selectedGroupChip: Button? = null
                 for ((label, group) in groups) {
-                    val isSelectedGroup = group.any {
-                        it.se == selected.se && it.ep == selected.ep
-                    }
-                    val gChip = chip(label, selected = isSelectedGroup)
-                    if (isSelectedGroup) selectedGroupChip = gChip
-                    gChip.setOnClickListener {
-                        groupChips.forEach { it.isSelected = it == gChip }
+                    val gChip = detailGroupChip(label, group, selected) { picked ->
+                        groupChips.forEach { it.isSelected = it == picked }
                         renderEpisodes(group)
                     }
+                    if (gChip.isSelected) selectedGroupChip = gChip
                     groupChips.add(gChip)
                     groupRow.addView(gChip, chipParams())
                 }
@@ -4079,6 +4113,21 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         attachChatPanel()
         loadSources(detail, selected, sourcesBox)
         back.requestFocus()
+    }
+
+    /** Chip grup episode detail; terpilih bila memuat episode kini. */
+    private fun detailGroupChip(
+        label: String,
+        group: List<Episode>,
+        selected: Episode,
+        onPick: (Button) -> Unit
+    ): Button {
+        val isSelectedGroup = group.any {
+            it.se == selected.se && it.ep == selected.ep
+        }
+        return chip(label, selected = isSelectedGroup).apply {
+            setOnClickListener { onPick(this) }
+        }
     }
 
     /** Sumber satu detail: perangkat + server digabung. */
@@ -5398,7 +5447,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         } else {
             ""
         }
-        renderEpisodeGroups(detail, groups, groupIndex, current, focusCurrent)
+        renderEpisodeGroups(detail, groups, groupIndex, current)
         renderEpisodeRows(detail, groups[groupIndex].second, current, focusCurrent)
     }
 
@@ -5407,8 +5456,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         detail: Api.Detail,
         groups: List<Pair<String, List<Episode>>>,
         groupIndex: Int,
-        current: Episode?,
-        focusCurrent: Boolean
+        current: Episode?
     ) {
         val groupsBox = playerEpisodeGroups ?: return
         groupsBox.removeAllViews()
@@ -6652,10 +6700,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     )
                 } else {
                     toast("Film tidak bisa diputar. Coba sumber lain.")
-                    // Jalan keluar terlihat: kontrol tampil,
-                    // bukan layar hitam tanpa tombol.
-                    clearControllerSuppression()
-                    showPlayerControls(focusPlayPause = isTv)
+                    showPlayerControlsAfterError()
                 }
             }
         })
@@ -6718,6 +6763,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         if (!isTv) pv.requestFocus()
         startPlayerTick()
         scheduleAnchor()
+    }
+
+    /** Error/tamat player: kontrol tampil, bukan layar hitam. */
+    private fun showPlayerControlsAfterError() {
+        clearControllerSuppression()
+        showPlayerControls(focusPlayPause = isTv)
     }
 
     /** Ikon+label tombol layar penuh mengikuti keadaan nyata. */
@@ -7111,8 +7162,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             // kontrol tampil buat putar ulang/kembali, tidak
             // tertinggal frame akhir tanpa jalan keluar.
             if (api.isHost && next == null) {
-                clearControllerSuppression()
-                showPlayerControls(focusPlayPause = isTv)
+                showPlayerControlsAfterError()
             }
             return
         }
@@ -7642,6 +7692,26 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     // ---------- chat ----------
 
+    /** Kepala panel chat + Tutup (panel HP menutupi bar bawah). */
+    private fun chatPanelHead(): View {
+        val headRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headRow.addView(
+            text("Chat room $roomCode", 16f, bold = true),
+            LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+        )
+        val closeChat = smallButton("Tutup")
+        closeChat.setOnClickListener { toggleChat() }
+        headRow.addView(closeChat)
+        return headRow
+    }
+
     private fun attachChatPanel() {
         chatPanel?.let { root.removeView(it) }
         val panel = LinearLayout(this).apply {
@@ -7650,22 +7720,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             visibility = View.GONE
         }
-        // Kepala panel + Tutup: panel HP menutupi bar bawah,
-        // dulu tidak ada jalan tutup selain tombol Back.
-        val headRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        headRow.addView(
-            text("Chat room $roomCode", 16f, bold = true),
-            LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-            ),
-        )
-        val closeChat = smallButton("Tutup")
-        closeChat.setOnClickListener { toggleChat() }
-        headRow.addView(closeChat)
-        panel.addView(headRow)
+        panel.addView(chatPanelHead())
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         chatListView = list
         val scroll = ScrollView(this).apply { addView(list) }
@@ -7859,10 +7914,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 // Room sudah memutar + gabung pertama: banner
                 // Gabung nonton/Chat saja di katalog (website),
                 // penonton memilih, tidak diseret masuk player.
-                Logic.shouldAutoEnterRoomFilm(
+                state != null && Logic.shouldAutoEnterRoomFilm(
                     restore,
-                    state != null && state.optString("url").isNotEmpty()
-                ) && state != null -> applyRemoteState(state)
+                    state.optString("url").isNotEmpty()
+                ) -> applyRemoteState(state)
                 restore == "detail" && detailItem != null ->
                     openDetail(detailItem)
                 else -> refreshRoomBanner()
@@ -8271,43 +8326,49 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         return shouldClose
     }
 
+    /** Nama tombol media remote dari keyCode. */
+    private fun mediaKeyName(keyCode: Int): String = when (keyCode) {
+        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "play-pause"
+        KeyEvent.KEYCODE_MEDIA_PLAY -> "play"
+        KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
+        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "fast-forward"
+        KeyEvent.KEYCODE_MEDIA_REWIND -> "rewind"
+        else -> ""
+    }
+
+    /** Terapkan aksi tombol media ke player aktif. */
+    private fun applyMediaAction(action: String) {
+        val exo = player ?: return
+        when (action) {
+            "toggle" -> exo.playWhenReady = !exo.playWhenReady
+            "play" -> exo.playWhenReady = true
+            "pause" -> exo.playWhenReady = false
+            "forward" -> exo.seekTo(
+                Logic.skipPositionMs(
+                    exo.currentPosition,
+                    Logic.SKIP_MS,
+                    exo.duration.coerceAtLeast(0)
+                )
+            )
+            "rewind" -> exo.seekTo(
+                Logic.skipPositionMs(
+                    exo.currentPosition,
+                    -Logic.SKIP_MS,
+                    exo.duration.coerceAtLeast(0)
+                )
+            )
+        }
+    }
+
     /** Tombol media remote STB/TV di player; true = tertangani. */
     private fun handleMediaKey(event: KeyEvent): Boolean {
-        val mediaName = when (event.keyCode) {
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "play-pause"
-            KeyEvent.KEYCODE_MEDIA_PLAY -> "play"
-            KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "fast-forward"
-            KeyEvent.KEYCODE_MEDIA_REWIND -> "rewind"
-            else -> ""
-        }
-        val mediaAction = Logic.mediaKeyAction(mediaName)
-        if (mediaAction.isEmpty() || screenKind != "player") return false
+        val action = Logic.mediaKeyAction(mediaKeyName(event.keyCode))
+        if (action.isEmpty() || screenKind != "player") return false
         if (event.action == KeyEvent.ACTION_DOWN &&
             event.repeatCount == 0
         ) {
             clearControllerSuppression()
-            player?.let { exo ->
-                when (mediaAction) {
-                    "toggle" -> exo.playWhenReady = !exo.playWhenReady
-                    "play" -> exo.playWhenReady = true
-                    "pause" -> exo.playWhenReady = false
-                    "forward" -> exo.seekTo(
-                        Logic.skipPositionMs(
-                            exo.currentPosition,
-                            Logic.SKIP_MS,
-                            exo.duration.coerceAtLeast(0)
-                        )
-                    )
-                    "rewind" -> exo.seekTo(
-                        Logic.skipPositionMs(
-                            exo.currentPosition,
-                            -Logic.SKIP_MS,
-                            exo.duration.coerceAtLeast(0)
-                        )
-                    )
-                }
-            }
+            applyMediaAction(action)
             showPlayerControls()
         }
         return true

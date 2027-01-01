@@ -513,11 +513,14 @@ object Logic {
      * berarti 72 detik per tekan di film 2 jam dan 3 detik
      * di klip 5 menit.
      */
+    const val SEEK_KEY_INCREMENT_DEFAULT = 10
+    const val SEEK_KEY_INCREMENT_MAX = 50
+
     fun seekKeyIncrement(durationMs: Long): Int = if (durationMs <= 0) {
-        10
+        SEEK_KEY_INCREMENT_DEFAULT
     } else {
         ((SKIP_MS * SEEK_BAR_MAX + durationMs / 2) / durationMs)
-            .toInt().coerceIn(1, 50)
+            .toInt().coerceIn(1, SEEK_KEY_INCREMENT_MAX)
     }
 
     /** Tombol media remote STB/TV -> aksi player. */
@@ -2261,8 +2264,7 @@ object Logic {
      * [Indonesian]) + episode hanya untuk series; film
      * dulu tampil "Judul Film".
      */
-    fun playerTitle(item: CatalogItem, episode: Episode): String =
-        if (episode.se > 0) {
+    fun playerTitle(item: CatalogItem, episode: Episode): String = if (episode.se > 0) {
             "${cardTitle(item)} · ${episodeLabel(episode)}"
         } else {
             cardTitle(item)
@@ -3539,17 +3541,19 @@ object Logic {
     /** Pencarian Mode Dewasa tidak disimpan ke riwayat permanen. */
     fun shouldSaveSearchHistory(adultMode: Boolean): Boolean = !adultMode
 
+    const val SEARCH_HISTORY_MAX = 20
+
     /** Riwayat pencarian tersimpan per baris, maks 20. */
     fun parseSearchHistory(raw: String): List<String> =
         raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
-            .distinct().take(20)
+            .distinct().take(SEARCH_HISTORY_MAX)
 
     fun encodeSearchHistory(items: List<String>): String =
-        items.distinct().take(20).joinToString("\n")
+        items.distinct().take(SEARCH_HISTORY_MAX).joinToString("\n")
 
     /** Kata cari baru naik ke atas riwayat, tanpa duplikat. */
     fun pushSearchHistory(items: List<String>, query: String): List<String> =
-        (listOf(query) + items.filter { it != query }).take(20)
+        (listOf(query) + items.filter { it != query }).take(SEARCH_HISTORY_MAX)
 
     /** Hapus satu entri riwayat pencarian (paritas website). */
     fun removeSearchHistory(items: List<String>, query: String): List<String> =
@@ -3569,8 +3573,7 @@ object Logic {
      * (atau panel baru dibuka): pesan masuk tidak merampas
      * posisi baca riwayat chat di atas.
      */
-    fun chatShouldAutoScroll(atBottom: Boolean, force: Boolean): Boolean =
-        force || atBottom
+    fun chatShouldAutoScroll(atBottom: Boolean, force: Boolean): Boolean = force || atBottom
 
     /** Ekstensi stream dari meta, atau dari path URL tanpa query. */
     fun streamExt(url: String, metaExt: String): String {
