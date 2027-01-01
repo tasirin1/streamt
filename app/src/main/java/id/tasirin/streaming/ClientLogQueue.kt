@@ -1,14 +1,14 @@
 package id.tasirin.streaming
 
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.Executors
-import java.util.concurrent.ScheduledExecutorService
-import java.util.concurrent.TimeUnit
 
 /**
  * Antre log aplikasi batch ke server, dipisah dari Api
@@ -53,7 +53,7 @@ class ClientLogQueue(
      * masuk. Aman dari thread mana pun, termasuk sebelum
      * gabung room (antre menunggu token) dan sesudah keluar.
      */
-    fun clientLog(raw: ClientLogEvent) {
+    fun enqueue(raw: ClientLogEvent) {
         runCatching {
             val stamped = if (raw.t > 0) {
                 raw
@@ -72,7 +72,7 @@ class ClientLogQueue(
                     ensureClientLogSchedulerLocked()
                     clientLogQueue.size >= Logic.CLIENT_LOG_BATCH
                 }
-                if (penuh) flushClientLogSoon()
+                if (penuh) flushSoon()
             }
         }
     }
@@ -127,12 +127,11 @@ class ClientLogQueue(
     }
 
     /** Ambil batch berikut dari antre; kosong = belum waktunya. */
-    private fun nextClientLogBatch(): List<ClientLogEvent> =
-        synchronized(clientLogLock) {
+    private fun nextClientLogBatch(): List<ClientLogEvent> {
+        return synchronized(clientLogLock) {
             val now = System.currentTimeMillis()
-            val due = Logic.shouldFlushClientLog(
-                clientLogQueue.size, clientLogLastFlushMs, now
-            ) || clientLogLastFlushMs == 0L
+            val due = Logic.shouldFlushClientLog(clientLogQueue.size, clientLogLastFlushMs, now) ||
+                clientLogLastFlushMs == 0L
             val ambil = if (due) {
                 minOf(Logic.CLIENT_LOG_BATCH, clientLogQueue.size)
             } else {
@@ -140,6 +139,7 @@ class ClientLogQueue(
             }
             List(ambil) { clientLogQueue.removeFirst() }
         }
+    }
 
     private fun flushClientLog() {
         // Maks beberapa batch sekali jalan: antre panjang
@@ -166,10 +166,7 @@ class ClientLogQueue(
     }
 
     /** True hanya bila batch terkirim dan antre boleh lanjut. */
-    private fun sendClientLogBatch(
-        token: String,
-        batch: List<ClientLogEvent>
-    ): Boolean {
+    private fun sendClientLogBatch(token: String, batch: List<ClientLogEvent>): Boolean {
         val status = runCatching {
             val body = clientLogBody(batch)
                 .toRequestBody("application/json".toMediaType())
@@ -184,9 +181,7 @@ class ClientLogQueue(
             if (sukses) {
                 clientLogFailures = 0
             } else {
-                val action = Logic.clientLogFailureAction(
-                    status, clientLogFailures + 1
-                )
+                val action = Logic.clientLogFailureAction(status, clientLogFailures + 1)
                 if (action != "tahan") clientLogFailures++
                 if (action == "buang") {
                     clientLogFailures = 0
@@ -205,4 +200,5 @@ class ClientLogQueue(
             }
         }
         return sukses
-    }}
+    }
+}

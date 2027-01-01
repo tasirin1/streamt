@@ -284,7 +284,7 @@ class Api {
             clientLogQueue.appVersion = value
         }
 
-    fun clientLog(raw: ClientLogEvent) = clientLogQueue.clientLog(raw)
+    fun clientLog(raw: ClientLogEvent) = clientLogQueue.enqueue(raw)
 
     /** Kirim antre log sekarang (mis. sesudah joined). */
     fun flushClientLogSoon() = clientLogQueue.flushSoon()
