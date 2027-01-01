@@ -4058,15 +4058,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val section = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        section.addView(text("Episode", 16f, bold = true).apply {
+        val episodeTitle = text("Episode", 16f, bold = true).apply {
             setPadding(0, dp(16), 0, dp(6))
-        })
+        }
+        section.addView(episodeTitle)
         val epRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val epScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
             addView(epRow)
         }
+
         // Episode panjang digrup per 50: dulu chip dipotong
         // 200 sehingga episode 201+ tidak terjangkau.
         fun renderEpisodes(list: List<Episode>) {
@@ -4093,30 +4095,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             scrollChipIntoView(epScroll, selectedChip)
         }
         val groups = Logic.episodeGroups(episodes)
-        if (groups.size > 1) {
-            val groupRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-            }
-            val groupScroll = HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false
-                clipToPadding = false
-                addView(groupRow)
-                setPadding(0, 0, 0, dp(6))
-            }
-            section.addView(groupScroll)
-            val groupChips = ArrayList<Button>()
-            var selectedGroupChip: Button? = null
-            for ((label, group) in groups) {
-                val gChip = detailGroupChip(label, group, selected) { picked ->
-                    groupChips.forEach { it.isSelected = it == picked }
-                    renderEpisodes(group)
-                }
-                if (gChip.isSelected) selectedGroupChip = gChip
-                groupChips.add(gChip)
-                groupRow.addView(gChip, chipParams())
-            }
-            scrollChipIntoView(groupScroll, selectedGroupChip)
-        }
+        detailGroupScroll(groups, selected) { group ->
+            renderEpisodes(group)
+        }?.let { section.addView(it) }
         section.addView(epScroll)
         renderEpisodes(
             groups.firstOrNull { (_, group) ->
@@ -4124,6 +4105,37 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }?.second ?: groups.first().second
         )
         return section
+    }
+
+    /** Baris chip grup episode; null bila grup hanya satu. */
+    private fun detailGroupScroll(
+        groups: List<Pair<String, List<Episode>>>,
+        selected: Episode,
+        onGroup: (List<Episode>) -> Unit
+    ): View? {
+        if (groups.size <= 1) return null
+        val groupRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val groupScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            addView(groupRow)
+            setPadding(0, 0, 0, dp(6))
+        }
+        val groupChips = ArrayList<Button>()
+        var selectedGroupChip: Button? = null
+        for ((label, group) in groups) {
+            val gChip = detailGroupChip(label, group, selected) { picked ->
+                groupChips.forEach { it.isSelected = it == picked }
+                onGroup(group)
+            }
+            if (gChip.isSelected) selectedGroupChip = gChip
+            groupChips.add(gChip)
+            groupRow.addView(gChip, chipParams())
+        }
+        scrollChipIntoView(groupScroll, selectedGroupChip)
+        return groupScroll
     }
 
     /** Chip episode detail; terpilih bila episode kini. */
@@ -7206,22 +7218,22 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         ready: PreloadedNext?,
         forKey: String
     ) {
-    when {
-        ready != null && next != null ->
-            playReadyNextEpisode(detail, next, ready)
-        preloadActiveKey.isNotEmpty() &&
-            preloadActiveKey == forKey -> {
-            // Ditunggu diam-diam: frame terakhir tetap,
-            // tanpa toast/kontrol, terasa satu video.
-            pendingEndedNext = true
+        when {
+            ready != null && next != null ->
+                playReadyNextEpisode(detail, next, ready)
+            preloadActiveKey.isNotEmpty() &&
+                preloadActiveKey == forKey -> {
+                // Ditunggu diam-diam: frame terakhir tetap,
+                // tanpa toast/kontrol, terasa satu video.
+                pendingEndedNext = true
+            }
+            else -> {
+                // Preload gagal: resolve biasa diam-diam,
+                // tanpa pemberitahuan apa pun (pemilik 13:51).
+                playNextEpisodeNow()
+            }
         }
-        else -> {
-            // Preload gagal: resolve biasa diam-diam,
-            // tanpa pemberitahuan apa pun (pemilik 13:51).
-            playNextEpisodeNow()
         }
-    }
-    }
 
     /** Episode berikut dari preload siap, tanpa resolve ulang. */
     private fun playReadyNextEpisode(detail: Api.Detail, next: Episode, ready: PreloadedNext) {
