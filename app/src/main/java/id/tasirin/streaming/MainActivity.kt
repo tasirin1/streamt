@@ -269,6 +269,28 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var playerChatSheet: View? = null
     private var playerDetailBox: View? = null
     private var playerMenuBox: View? = null
+
+    // Panel episode samping kanan (D-pad kanan / ikon
+    // episode): daftar episode judul yang diputar, pilih
+    // langsung tanpa keluar player.
+    private var playerEpisodeBox: View? = null
+    private var playerEpisodeTitle: TextView? = null
+    private var playerEpisodeMeta: TextView? = null
+    private var playerEpisodeGroups: LinearLayout? = null
+    private var playerEpisodeList: LinearLayout? = null
+    private var playerEpisodeScroll: ScrollView? = null
+    private var playerEpisodeStatus: TextView? = null
+    private var playerEpisodeBtn: android.widget.ImageButton? = null
+    private var playerChatBtn: android.widget.ImageButton? = null
+    private var playerDetailBtn: android.widget.ImageButton? = null
+    private var playerGearBtn: android.widget.ImageButton? = null
+    private var playerFwdBtn: android.widget.ImageButton? = null
+
+    // Detail panel episode penonton (nowDetail kosong saat
+    // mengikuti host): diisi dari meta host, tidak menimpa
+    // nowDetail sebelum episode benar-benar dipilih.
+    private var episodePanelDetail: Api.Detail? = null
+    private var episodePanelLoading = false
     private var nowQualityLabel = String()
     private var nowDetail: Api.Detail? = null
     private var nowEpisode: Episode? = null
@@ -4769,7 +4791,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun playerSheetOpen(): Boolean = listOf(
         playerChatSheet,
         playerDetailBox,
-        playerMenuBox
+        playerMenuBox,
+        playerEpisodeBox
     ).any { it?.visibility == View.VISIBLE }
 
     /**
@@ -4779,9 +4802,280 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      */
     private fun refreshPlayerChrome() {
         val sheet = playerChatSheet?.visibility == View.VISIBLE ||
-            playerDetailBox?.visibility == View.VISIBLE
+            playerDetailBox?.visibility == View.VISIBLE ||
+            playerEpisodeBox?.visibility == View.VISIBLE
         playerCenterRow?.visibility = if (sheet) View.GONE else View.VISIBLE
         playerBottomBar?.visibility = if (sheet) View.GONE else View.VISIBLE
+    }
+
+    /** Episode yang sedang diputar (lokal atau meta host). */
+    private fun currentPlayingEpisode(): Episode? = nowEpisode
+        ?: remoteMeta?.let {
+            Episode(it.optInt("se"), it.optInt("ep"), "")
+        }
+
+    /**
+     * Isi panel episode: judul + meta + grup per 50 (series
+     * panjang) + daftar episode grup terpilih. Episode kini
+     * terpilih, terfokus, dan digeser ke pandangan supaya
+     * D-pad atas/bawah langsung memilih dari posisi kini.
+     */
+    private fun renderEpisodePanel(
+        detail: Api.Detail,
+        focusCurrent: Boolean
+    ) {
+        val list = playerEpisodeList ?: return
+        val groupsBox = playerEpisodeGroups ?: return
+        val current = currentPlayingEpisode()
+        playerEpisodeTitle?.text = Logic.cardTitle(detail.item)
+        playerEpisodeMeta?.text = listOf(
+            detail.item.year, detail.country, detail.item.genre
+        ).filter { it.isNotEmpty() }.joinToString(" · ")
+        val episodes = detail.episodes
+            .ifEmpty { listOf(Episode(0, 0, "Film")) }
+        val groups = Logic.episodeGroups(episodes)
+        var groupIndex = Logic.episodePanelGroupIndex(episodes, current)
+
+        fun renderRows() {
+            list.removeAllViews()
+            var currentRow: Button? = null
+            for (ep in groups[groupIndex].second) {
+                val isCurrent = current != null &&
+                    ep.se == current.se && ep.ep == current.ep
+                val row = button(
+                    Logic.episodeRowLabel(ep, current),
+                    accent = isCurrent
+                ).apply {
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    tag = "episode-row"
+                    isSelected = isCurrent
+                }
+                row.setOnClickListener {
+                    playEpisodeFromPanel(detail, ep)
+                }
+                if (isCurrent) currentRow = row
+                list.addView(
+                    row,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(6) }
+                )
+            }
+            val target = currentRow
+                ?: list.getChildAt(0) as? Button
+            if (focusCurrent && target != null) {
+                // Fokus + geser sesudah layout: baris kini
+                // langsung terlihat walau E25 di tengah grup.
+                list.post {
+                    playerEpisodeScroll?.scrollTo(
+                        0, (target.top - dp(72)).coerceAtLeast(0)
+                    )
+                    target.requestFocus()
+                }
+            }
+        }
+
+        groupsBox.removeAllViews()
+        groupsBox.visibility =
+            if (groups.size > 1) View.VISIBLE else View.GONE
+        if (groups.size > 1) {
+            val groupChips = ArrayList<Button>()
+            for ((index, group) in groups.withIndex()) {
+                val gChip = chip(
+                    group.first, selected = index == groupIndex
+                ).apply { tag = "episode-group" }
+                gChip.setOnClickListener {
+                    groupIndex = index
+                    groupChips.forEach { it.isSelected = it == gChip }
+                    renderRows()
+                }
+                groupChips.add(gChip)
+                groupsBox.addView(gChip, chipParams())
+            }
+        }
+        playerEpisodeStatus?.text = if (
+            episodes.size <= 1 && episodes.first().se == 0
+        ) {
+            "Film ini tidak punya daftar episode."
+        } else {
+            ""
+        }
+        renderRows()
+    }
+
+    /**
+     * Buka panel episode samping kanan. Host/lokal memakai
+     * detail yang sedang diputar; penonton mengambil detail
+     * dari meta host (nowDetail kosong saat mengikuti host)
+     * tanpa menimpa keadaan sync sebelum episode dipilih.
+     */
+    private fun openEpisodePanel() {
+        if (screenKind != "player") return
+        val box = playerEpisodeBox ?: return
+        playerChatSheet?.visibility = View.GONE
+        playerDetailBox?.visibility = View.GONE
+        playerMenuBox?.visibility = View.GONE
+        playerChatBtn?.isSelected = false
+        playerDetailBtn?.isSelected = false
+        playerGearBtn?.isSelected = false
+        box.visibility = View.VISIBLE
+        playerEpisodeBtn?.isSelected = true
+        clearControllerSuppression()
+        showPlayerControls()
+        refreshPlayerChrome()
+        scheduleControlsHide()
+        val detail = nowDetail ?: episodePanelDetail
+        if (detail != null) {
+            renderEpisodePanel(detail, focusCurrent = true)
+            return
+        }
+        val meta = remoteMeta
+        val detailPath = meta?.optString("detailPath").orEmpty()
+        playerEpisodeTitle?.text = remoteTitle.ifEmpty { nowTitle }
+        playerEpisodeMeta?.text = ""
+        playerEpisodeGroups?.removeAllViews()
+        playerEpisodeList?.removeAllViews()
+        if (detailPath.isEmpty() || episodePanelLoading) {
+            playerEpisodeStatus?.text =
+                "Daftar episode belum tersedia."
+            return
+        }
+        episodePanelLoading = true
+        playerEpisodeStatus?.text = "Memuat episode…"
+        val item = CatalogItem(
+            id = meta?.optString("id").orEmpty(),
+            title = remoteTitle.ifEmpty { nowTitle },
+            type = if ((meta?.optInt("se") ?: 0) > 0) {
+                "series"
+            } else {
+                "movie"
+            },
+            poster = "",
+            year = "",
+            genre = "",
+            rating = "",
+            detailPath = detailPath,
+            provider = meta?.optString("provider")
+                ?.ifEmpty { "moviebox" } ?: "moviebox",
+            adult = nowAdult
+        )
+        val instance = screenInstance
+        runIo {
+            val fetched = runCatching { fetchDetail(item) }
+            postUi {
+                episodePanelLoading = false
+                if (instance != screenInstance ||
+                    screenKind != "player" ||
+                    box.visibility != View.VISIBLE
+                ) {
+                    return@postUi
+                }
+                fetched.onSuccess { loaded ->
+                    // Meta host sudah pindah judul selagi
+                    // memuat: detail lama tidak ditampilkan.
+                    if (remoteMeta?.optString("detailPath") !=
+                        detailPath && nowDetail == null
+                    ) {
+                        playerEpisodeStatus?.text =
+                            "Daftar episode belum tersedia."
+                        return@onSuccess
+                    }
+                    episodePanelDetail = loaded
+                    renderEpisodePanel(loaded, focusCurrent = true)
+                }.onFailure {
+                    playerEpisodeStatus?.text =
+                        "Gagal memuat episode. Coba lagi."
+                }
+            }
+        }
+    }
+
+    /** Tutup panel episode, fokus balik ke player. */
+    private fun closeEpisodePanel() {
+        playerEpisodeBox?.visibility = View.GONE
+        playerEpisodeBtn?.isSelected = false
+        if (screenKind == "player") {
+            refreshPlayerChrome()
+            showPlayerControls(focusPlayPause = isTv)
+        }
+    }
+
+    /**
+     * Pilih episode dari panel: resolve sumber jalur sama
+     * auto-next (Dub Indonesia teratas), lalu playSource.
+     * Host menyiarkan ke room; penonton memilih sendiri
+     * berhenti mengikuti sync supaya tidak diseret balik.
+     */
+    private fun playEpisodeFromPanel(detail: Api.Detail, ep: Episode) {
+        val current = currentPlayingEpisode()
+        val sameTitle = (nowDetail ?: episodePanelDetail)
+            ?.item?.detailPath == detail.item.detailPath
+        if (sameTitle && current != null &&
+            ep.se == current.se && ep.ep == current.ep
+        ) {
+            closeEpisodePanel()
+            return
+        }
+        playerEpisodeStatus?.text =
+            "Mencari sumber ${Logic.episodeLabel(ep)}…"
+        val generation = ++playGeneration
+        runIo {
+            try {
+                val resolved = resolveEpisodeSources(detail, ep)
+                val sorted = resolved.first
+                postUi {
+                    if (!Logic.isCurrentGeneration(
+                            generation, playGeneration
+                        ) || screenKind != "player"
+                    ) {
+                        return@postUi
+                    }
+                    val first = Logic.preferredAutoSource(
+                        sorted, resolutionChoice
+                    )
+                    if (first == null) {
+                        playerEpisodeStatus?.text =
+                            "Sumber episode ini kosong."
+                        toast("Sumber episode ini kosong.")
+                    } else {
+                        if (!api.isHost) followingRoom = false
+                        playerErrorFallbacks = 0
+                        closeEpisodePanel()
+                        playSource(
+                            detail, ep, first, resolved.second, sorted
+                        )
+                    }
+                }
+            } catch (e: Api.RoomGateException) {
+                postUi {
+                    if (Logic.isCurrentGeneration(
+                            generation, playGeneration
+                        ) && screenKind == "player" && !manualLeave
+                    ) {
+                        pendingAfterRejoin = {
+                            if (screenKind == "player" && !manualLeave) {
+                                playEpisodeFromPanel(detail, ep)
+                            }
+                        }
+                        scheduleRejoin(immediate = true)
+                        playerEpisodeStatus?.text =
+                            "Koneksi room putus, menyambung lagi…"
+                    }
+                }
+            } catch (e: Exception) {
+                postUi {
+                    if (Logic.isCurrentGeneration(
+                            generation, playGeneration
+                        )
+                    ) {
+                        playerEpisodeStatus?.text =
+                            Logic.friendlyError(e)
+                        toast(Logic.friendlyError(e))
+                    }
+                }
+            }
+        }
     }
 
     /** Tampilkan kontrol gambar sendiri + jadwal auto-hide. */
@@ -4910,6 +5204,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         playerQualityView?.visibility =
             if (nowQualityLabel.isEmpty()) View.GONE else View.VISIBLE
         suppressControllerForTransition(pv)
+        // Panel episode terbuka selagi auto-next: penanda
+        // episode kini mengikuti, fokus tidak direbut.
+        if (playerEpisodeBox?.visibility == View.VISIBLE) {
+            (nowDetail ?: episodePanelDetail)?.let {
+                renderEpisodePanel(it, focusCurrent = false)
+            }
+        }
         nowResumeKey = pendingResumeKey
         pendingResumeKey = ""
         lastResumeSavedPos = -1.0
@@ -5104,6 +5405,72 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 Gravity.END,
             ),
         )
+        // Panel episode samping kanan (pemilik 2027-01-01):
+        // D-pad kanan / ikon episode memunculkannya, episode
+        // dipilih langsung di sini tanpa keluar player.
+        // Padding atas memberi ruang ikon bar atas di atasnya.
+        val episodeBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.argb(235, 15, 17, 21))
+            setPadding(dp(16), dp(56), dp(16), dp(12))
+            visibility = View.GONE
+        }
+        playerEpisodeBox = episodeBox
+        val episodeTitle = text("", 16f, bold = true).apply {
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        playerEpisodeTitle = episodeTitle
+        episodeBox.addView(episodeTitle)
+        val episodeMeta = text(
+            "", 13f, Color.rgb(154, 163, 178)
+        ).apply { setPadding(0, dp(4), 0, 0) }
+        playerEpisodeMeta = episodeMeta
+        episodeBox.addView(episodeMeta)
+        episodeBox.addView(
+            text("Episode", 15f, bold = true).apply {
+                setPadding(0, dp(14), 0, dp(2))
+            }
+        )
+        val episodeGroups = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        playerEpisodeGroups = episodeGroups
+        val episodeGroupScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            addView(episodeGroups)
+            setPadding(0, dp(4), 0, dp(2))
+        }
+        episodeBox.addView(episodeGroupScroll)
+        val episodeList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        playerEpisodeList = episodeList
+        val episodeScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(episodeList)
+        }
+        playerEpisodeScroll = episodeScroll
+        episodeBox.addView(
+            episodeScroll,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+        )
+        val episodeStatus = text(
+            "", 13f, Color.rgb(154, 163, 178)
+        ).apply { setPadding(0, dp(8), 0, 0) }
+        playerEpisodeStatus = episodeStatus
+        episodeBox.addView(episodeStatus)
+        frame.addView(
+            episodeBox,
+            FrameLayout.LayoutParams(
+                dp(if (isTv) 460 else 340),
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.END,
+            ),
+        )
         // Menu gear/kualitas sementara.
         val menuBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -5218,6 +5585,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             params.marginStart = dp(2)
             topBar.addView(btn, params)
         }
+        val episodeBtn = playerIconButton(
+            R.drawable.ic_player_episodes, "Episode"
+        )
+        playerEpisodeBtn = episodeBtn
+        episodeBtn.setOnClickListener {
+            if (episodeBox.visibility == View.VISIBLE) {
+                closeEpisodePanel()
+            } else {
+                openEpisodePanel()
+            }
+        }
+        topIcon(episodeBtn)
         val ccBtn = playerIconButton(R.drawable.ic_player_cc, "Subtitle (CC)")
         ccBtn.setOnClickListener {
             showSubtitleMenu(currentExt)
@@ -5225,8 +5604,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         topIcon(ccBtn)
         val chatBtn = playerIconButton(R.drawable.ic_nav_chat, "Chat")
+        playerChatBtn = chatBtn
         chatBtn.setOnClickListener {
             detailBox.visibility = View.GONE
+            episodeBox.visibility = View.GONE
+            episodeBtn.isSelected = false
             menuBox.visibility = View.GONE
             chatSheet.visibility =
                 if (chatSheet.visibility == View.VISIBLE) View.GONE
@@ -5238,9 +5620,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         topIcon(chatBtn)
         val detailBtn = playerIconButton(R.drawable.ic_player_info, "Detail")
+        playerDetailBtn = detailBtn
         detailBtn.setOnClickListener {
             chatSheet.visibility = View.GONE
             chatBtn.isSelected = false
+            episodeBox.visibility = View.GONE
+            episodeBtn.isSelected = false
             menuBox.visibility = View.GONE
             val open = detailBox.visibility != View.VISIBLE
             detailBox.visibility = if (open) View.VISIBLE else View.GONE
@@ -5253,6 +5638,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             R.drawable.ic_nav_gear,
             "Pengaturan player"
         )
+        playerGearBtn = gearBtn
         gearBtn.setOnClickListener {
             menuBox.visibility =
                 if (menuBox.visibility == View.VISIBLE) View.GONE
@@ -5318,6 +5704,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             sizeDp = 48,
             center = true
         ).apply { setPadding(dp(12), dp(12), dp(12), dp(12)) }
+        playerFwdBtn = fwdBtn
         fwdBtn.setOnClickListener {
             player?.let { exo ->
                 exo.seekTo(
@@ -6615,6 +7002,20 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             playerChatSheet = null
             playerDetailBox = null
             playerMenuBox = null
+            playerEpisodeBox = null
+            playerEpisodeTitle = null
+            playerEpisodeMeta = null
+            playerEpisodeGroups = null
+            playerEpisodeList = null
+            playerEpisodeScroll = null
+            playerEpisodeStatus = null
+            playerEpisodeBtn = null
+            playerChatBtn = null
+            playerDetailBtn = null
+            playerGearBtn = null
+            playerFwdBtn = null
+            episodePanelDetail = null
+            episodePanelLoading = false
             playerSideCol = null
             playerControlsBox = null
             playerTopBar = null
@@ -7178,8 +7579,54 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
             else -> ""
         }
-        val sheetOpen = listOf(playerChatSheet, playerDetailBox, playerMenuBox)
-            .any { it?.visibility == View.VISIBLE }
+        val panelOpen =
+            playerEpisodeBox?.visibility == View.VISIBLE
+        val otherSheetOpen = listOf(
+            playerChatSheet, playerDetailBox, playerMenuBox
+        ).any { it?.visibility == View.VISIBLE }
+        val sheetOpen = panelOpen || otherSheetOpen
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            screenKind == "player" && keyName.isNotEmpty()
+        ) {
+            // Panel episode: kanan membuka (kontrol sembunyi
+            // atau fokus tepi kanan), kiri dari baris episode
+            // / grup pertama menutup, kanan di baris episode
+            // diam di panel (fokus tidak lari ke kontrol).
+            val focus = currentFocus
+            val focusAtRightEdge = focus != null && listOf(
+                playerGearBtn, playerFsBtn, playerFwdBtn
+            ).any { it === focus }
+            when (
+                Logic.episodePanelKeyAction(
+                    screenKind, panelOpen, otherSheetOpen, keyName,
+                    controllerVisible, focusAtRightEdge
+                )
+            ) {
+                "open" -> {
+                    clearControllerSuppression()
+                    openEpisodePanel()
+                    return true
+                }
+                "close" -> {
+                    val tag = focus?.tag as? String
+                    val groupFirst = tag == "episode-group" &&
+                        focus != null &&
+                        (focus.parent as? ViewGroup)
+                            ?.indexOfChild(focus) == 0
+                    if (tag == "episode-row" || groupFirst ||
+                        focus == null
+                    ) {
+                        closeEpisodePanel()
+                        return true
+                    }
+                }
+            }
+            if (panelOpen && keyName == "right" &&
+                focus?.tag == "episode-row"
+            ) {
+                return true
+            }
+        }
         if (event.action == KeyEvent.ACTION_DOWN &&
             Logic.wakeController(screenKind, controllerVisible, sheetOpen, keyName)
         ) {
@@ -7196,11 +7643,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             val openSheet = listOf(
-                playerChatSheet, playerDetailBox, playerMenuBox, chatPanel,
+                playerEpisodeBox, playerChatSheet, playerDetailBox,
+                playerMenuBox, chatPanel,
             ).firstOrNull { it?.visibility == View.VISIBLE }
             when (Logic.backAction(screenKind, openSheet != null)) {
                 "close-sheet" -> {
                     openSheet?.visibility = View.GONE
+                    if (openSheet === playerEpisodeBox) {
+                        playerEpisodeBtn?.isSelected = false
+                    }
                     if (screenKind == "player") {
                         refreshPlayerChrome()
                         showPlayerControls(focusPlayPause = isTv)

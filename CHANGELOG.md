@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.1.50] - 2027-01-01
+
+### Added
+
+- Panel episode samping kanan di player (pemilik
+  2027-01-01): D-pad kanan saat kontrol sembunyi atau
+  fokus di tepi kanan kontrol (juga ikon episode bar
+  atas) memunculkan panel judul + daftar episode grup
+  per 50, episode kini terfokus bertanda "Sedang
+  diputar"; memilih episode memutarnya langsung jalur
+  sumber sama auto-next (Dub Indonesia teratas), host
+  menyiarkan ke room, penonton memilih sendiri berhenti
+  mengikuti sync. Kiri/Kembali menutup panel dan fokus
+  balik ke player; navigasi kanan antar-ikon dan seek
+  bar tidak dirampas. Penonton mengambil daftar episode
+  dari meta host tanpa menimpa keadaan sync.
+
 ## [0.1.49] - 2027-01-01
 
 ### Fixed

@@ -321,6 +321,59 @@ object Logic {
         !sheetOpen &&
         keyName in DPAD_WAKE_KEYS
 
+    /**
+     * Panel episode samping kanan (pemilik 2027-01-01:
+     * "muncul saat klik kanan dpad dan bisa memilih episode
+     * di sini"). Kanan membuka panel saat kontrol sembunyi
+     * (keadaan nonton biasa) atau fokus sudah di tepi kanan
+     * kontrol (gear/layar penuh/maju), supaya navigasi
+     * kanan antar-ikon dan seek di seek bar tidak dirampas.
+     * Kiri saat panel terbuka menutupnya. Lembar lain
+     * terbuka: D-pad menavigasi lembar itu dulu.
+     */
+    fun episodePanelKeyAction(
+        screen: String,
+        panelOpen: Boolean,
+        otherSheetOpen: Boolean,
+        keyName: String,
+        controllerVisible: Boolean,
+        focusAtRightEdge: Boolean
+    ): String = when {
+        screen != "player" -> ""
+        panelOpen && keyName == "left" -> "close"
+        panelOpen -> ""
+        otherSheetOpen -> ""
+        keyName == "right" &&
+            (!controllerVisible || focusAtRightEdge) -> "open"
+        else -> ""
+    }
+
+    /** Indeks grup episode (per 50) yang memuat episode kini. */
+    fun episodePanelGroupIndex(
+        episodes: List<Episode>,
+        current: Episode?
+    ): Int {
+        if (current == null) return 0
+        val idx = episodeGroups(episodes).indexOfFirst { (_, group) ->
+            group.any { it.se == current.se && it.ep == current.ep }
+        }
+        return if (idx < 0) 0 else idx
+    }
+
+    /** Baris episode panel: label + nama + penanda kini. */
+    fun episodeRowLabel(episode: Episode, current: Episode?): String {
+        val label = episodeLabel(episode)
+        val name = episode.name.trim()
+        val named = if (name.isNotEmpty() && name != label) {
+            "$label · $name"
+        } else {
+            label
+        }
+        val isCurrent = current != null &&
+            episode.se == current.se && episode.ep == current.ep
+        return if (isCurrent) "$named · Sedang diputar" else named
+    }
+
     // Kontrol player gambar sendiri ala YouTube (pemilik
     // 2026-12-30 15:54: kontrol bawaan ExoPlayer jelek):
     // seek bar merah 0..1000, waktu ringkas, auto-hide.

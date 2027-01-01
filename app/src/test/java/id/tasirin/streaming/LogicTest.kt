@@ -2038,6 +2038,51 @@ class LogicTest {
         assertEquals(false, Logic.wakeController("player", false, false, "back"))
     }
 
+    @Test fun panelEpisodeDpadKananKiri() {
+        // Pemilik 2027-01-01: kanan memunculkan panel episode,
+        // kiri menutupnya. Kontrol sembunyi (nonton biasa)
+        // atau fokus tepi kanan membuka; navigasi kanan
+        // antar-ikon/seek bar tidak dirampas.
+        fun action(
+            panel: Boolean = false,
+            sheet: Boolean = false,
+            key: String = "right",
+            visible: Boolean = false,
+            edge: Boolean = false,
+            screen: String = "player",
+        ) = Logic.episodePanelKeyAction(
+            screen, panel, sheet, key, visible, edge,
+        )
+        assertEquals("open", action())
+        assertEquals("open", action(visible = true, edge = true))
+        assertEquals("", action(visible = true, edge = false))
+        assertEquals("", action(sheet = true))
+        assertEquals("", action(screen = "catalog"))
+        assertEquals("", action(key = "up"))
+        assertEquals("close", action(panel = true, key = "left"))
+        assertEquals("", action(panel = true, key = "right"))
+        assertEquals("", action(panel = true, key = "down"))
+        // Grup panel memuat episode kini (AoT S1 E25 grup 1,
+        // episode 230 grup terakhir), baris kini bertanda.
+        val eps = (1..230).map { Episode(1, it, "") }
+        assertEquals(0, Logic.episodePanelGroupIndex(eps, Episode(1, 25, "")))
+        assertEquals(4, Logic.episodePanelGroupIndex(eps, Episode(1, 230, "")))
+        assertEquals(0, Logic.episodePanelGroupIndex(eps, null))
+        assertEquals(0, Logic.episodePanelGroupIndex(eps, Episode(9, 9, "")))
+        assertEquals(
+            "S1 E25 · Sedang diputar",
+            Logic.episodeRowLabel(Episode(1, 25, ""), Episode(1, 25, "")),
+        )
+        assertEquals(
+            "S1 E26",
+            Logic.episodeRowLabel(Episode(1, 26, "S1 E26"), Episode(1, 25, "")),
+        )
+        assertEquals(
+            "Film",
+            Logic.episodeRowLabel(Episode(0, 0, "Film"), null),
+        )
+    }
+
     @Test fun kontrolPlayerGambarSendiriWaktuSeekAutoHide() {
         // Pemilik 2026-12-30 15:54: kontrol bawaan ExoPlayer
         // jelek; kontrol gambar sendiri ala YouTube: waktu
