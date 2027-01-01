@@ -20,42 +20,42 @@
         <error line="413" column="36" source="standard:function-signature" />
         <error line="430" column="29" source="standard:argument-list-wrapping" />
         <error line="467" column="28" source="standard:trailing-comma-on-declaration-site" />
-        <error line="471" column="27" source="standard:parameter-list-wrapping" />
-        <error line="471" column="27" source="standard:function-signature" />
-        <error line="471" column="47" source="standard:parameter-list-wrapping" />
-        <error line="471" column="47" source="standard:function-signature" />
-        <error line="472" column="24" source="standard:trailing-comma-on-declaration-site" />
-        <error line="499" column="46" source="standard:condition-wrapping" />
-        <error line="525" column="31" source="standard:multiline-if-else" />
-        <error line="550" column="27" source="standard:parameter-list-wrapping" />
-        <error line="550" column="27" source="standard:function-signature" />
-        <error line="550" column="39" source="standard:parameter-list-wrapping" />
-        <error line="550" column="39" source="standard:function-signature" />
-        <error line="550" column="59" source="standard:parameter-list-wrapping" />
-        <error line="550" column="59" source="standard:function-signature" />
-        <error line="550" column="68" source="standard:parameter-list-wrapping" />
-        <error line="550" column="68" source="standard:function-signature" />
-        <error line="550" column="75" source="standard:trailing-comma-on-declaration-site" />
-        <error line="646" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="647" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="647" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="649" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="651" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="749" column="36" source="standard:trailing-comma-on-call-site" />
-        <error line="757" column="31" source="standard:statement-wrapping" />
-        <error line="757" column="48" source="standard:statement-wrapping" />
-        <error line="757" column="73" source="standard:statement-wrapping" />
-        <error line="757" column="80" source="standard:statement-wrapping" />
-        <error line="765" column="45" source="standard:argument-list-wrapping" />
-        <error line="765" column="49" source="standard:argument-list-wrapping" />
-        <error line="765" column="75" source="standard:trailing-comma-on-call-site" />
-        <error line="796" column="53" source="standard:trailing-comma-on-call-site" />
-        <error line="806" column="35" source="standard:trailing-comma-on-call-site" />
-        <error line="814" column="35" source="standard:trailing-comma-on-call-site" />
-        <error line="825" column="74" source="standard:trailing-comma-on-call-site" />
-        <error line="826" column="30" source="standard:trailing-comma-on-call-site" />
-        <error line="874" column="28" source="standard:trailing-comma-on-call-site" />
-        <error line="914" column="66" source="standard:trailing-comma-on-call-site" />
+        <error line="477" column="31" source="standard:multiline-if-else" />
+        <error line="501" column="27" source="standard:parameter-list-wrapping" />
+        <error line="501" column="27" source="standard:function-signature" />
+        <error line="501" column="47" source="standard:parameter-list-wrapping" />
+        <error line="501" column="47" source="standard:function-signature" />
+        <error line="502" column="24" source="standard:trailing-comma-on-declaration-site" />
+        <error line="529" column="46" source="standard:condition-wrapping" />
+        <error line="557" column="27" source="standard:parameter-list-wrapping" />
+        <error line="557" column="27" source="standard:function-signature" />
+        <error line="557" column="39" source="standard:parameter-list-wrapping" />
+        <error line="557" column="39" source="standard:function-signature" />
+        <error line="557" column="59" source="standard:parameter-list-wrapping" />
+        <error line="557" column="59" source="standard:function-signature" />
+        <error line="557" column="68" source="standard:parameter-list-wrapping" />
+        <error line="557" column="68" source="standard:function-signature" />
+        <error line="557" column="75" source="standard:trailing-comma-on-declaration-site" />
+        <error line="653" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="654" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="654" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="656" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="658" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="756" column="36" source="standard:trailing-comma-on-call-site" />
+        <error line="764" column="31" source="standard:statement-wrapping" />
+        <error line="764" column="48" source="standard:statement-wrapping" />
+        <error line="764" column="73" source="standard:statement-wrapping" />
+        <error line="764" column="80" source="standard:statement-wrapping" />
+        <error line="772" column="45" source="standard:argument-list-wrapping" />
+        <error line="772" column="49" source="standard:argument-list-wrapping" />
+        <error line="772" column="75" source="standard:trailing-comma-on-call-site" />
+        <error line="803" column="53" source="standard:trailing-comma-on-call-site" />
+        <error line="813" column="35" source="standard:trailing-comma-on-call-site" />
+        <error line="821" column="35" source="standard:trailing-comma-on-call-site" />
+        <error line="832" column="74" source="standard:trailing-comma-on-call-site" />
+        <error line="833" column="30" source="standard:trailing-comma-on-call-site" />
+        <error line="881" column="28" source="standard:trailing-comma-on-call-site" />
+        <error line="921" column="66" source="standard:trailing-comma-on-call-site" />
     </file>
     <file name="src/main/java/id/tasirin/streaming/Logic.kt">
         <error line="76" column="38" source="standard:trailing-comma-on-declaration-site" />
@@ -825,8 +825,9 @@
         <error line="1247" column="61" source="standard:argument-list-wrapping" />
         <error line="1247" column="65" source="standard:trailing-comma-on-call-site" />
         <error line="1256" column="25" source="standard:trailing-comma-on-call-site" />
-        <error line="1291" column="13" source="standard:function-signature" />
-        <error line="1291" column="49" source="standard:function-signature" />
+        <error line="1287" column="1" source="standard:indent" />
+        <error line="1336" column="13" source="standard:function-signature" />
+        <error line="1336" column="49" source="standard:function-signature" />
     </file>
     <file name="src/test/java/id/tasirin/streaming/LogicTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -982,24 +983,9 @@
         <error line="2016" column="65" source="standard:trailing-comma-on-call-site" />
         <error line="2021" column="67" source="standard:trailing-comma-on-call-site" />
         <error line="2025" column="67" source="standard:trailing-comma-on-call-site" />
-        <error line="2940" column="22" source="standard:argument-list-wrapping" />
-        <error line="2940" column="40" source="standard:argument-list-wrapping" />
-        <error line="2941" column="30" source="standard:argument-list-wrapping" />
-        <error line="2946" column="23" source="standard:argument-list-wrapping" />
-        <error line="2946" column="32" source="standard:argument-list-wrapping" />
-        <error line="2946" column="58" source="standard:argument-list-wrapping" />
-        <error line="2965" column="24" source="standard:argument-list-wrapping" />
-        <error line="2965" column="33" source="standard:argument-list-wrapping" />
-        <error line="2965" column="59" source="standard:argument-list-wrapping" />
-        <error line="2985" column="28" source="standard:argument-list-wrapping" />
-        <error line="2985" column="46" source="standard:argument-list-wrapping" />
-        <error line="2986" column="37" source="standard:argument-list-wrapping" />
-        <error line="3027" column="26" source="standard:argument-list-wrapping" />
-        <error line="3027" column="44" source="standard:argument-list-wrapping" />
-        <error line="3028" column="34" source="standard:argument-list-wrapping" />
-        <error line="3379" column="25" source="standard:argument-list-wrapping" />
-        <error line="3379" column="35" source="standard:argument-list-wrapping" />
-        <error line="3387" column="25" source="standard:argument-list-wrapping" />
-        <error line="3387" column="35" source="standard:argument-list-wrapping" />
+        <error line="3394" column="25" source="standard:argument-list-wrapping" />
+        <error line="3394" column="35" source="standard:argument-list-wrapping" />
+        <error line="3402" column="25" source="standard:argument-list-wrapping" />
+        <error line="3402" column="35" source="standard:argument-list-wrapping" />
     </file>
 </baseline>
