@@ -2962,48 +2962,43 @@ object Logic {
      */
     fun variantEpisode(title: String, episodes: List<Episode>, target: Episode): Episode {
         val marker = seasonMarker(title)
-        val singleSeason = episodes.map { it.se }
-            .distinct().size == 1
-        val remap = marker != null &&
-            marker.first == marker.last &&
-            marker.first == target.se &&
-            singleSeason
-        val relativeSe = relativeChunkSe(marker, episodes, target)
-        return when {
-            target.se == 0 && target.ep == 0 ->
-                episodes.firstOrNull() ?: target
-            else -> episodes.firstOrNull {
-                it.se == target.se && it.ep == target.ep
-            } ?: if (remap) {
-                episodes.firstOrNull { it.ep == target.ep }
-                    ?: target
-            } else if (relativeSe > 0) {
-                episodes.firstOrNull {
-                    it.se == relativeSe && it.ep == target.ep
-                } ?: target
-            } else {
-                target
-            }
+        val candidates = listOf(
+            target.se,
+            singleChunkSe(marker, episodes, target),
+            relativeChunkSe(marker, episodes, target)
+        )
+        val seUse = candidates.firstOrNull { se ->
+            se > 0 && episodes.any { it.se == se && it.ep == target.ep }
+        } ?: target.se
+        return if (target.se == 0 && target.ep == 0) {
+            episodes.firstOrNull() ?: target
+        } else {
+            episodes.firstOrNull { it.se == seUse && it.ep == target.ep }
+                ?: target
         }
+    }
+
+    // Subject satu-season berjudul season tujuan tapi
+    // episode internalnya season tunggal lain: season
+    // tunggal itu. 0 = bukan subject begitu.
+    private fun singleChunkSe(marker: IntRange?, eps: List<Episode>, target: Episode): Int {
+        val single = eps.map { it.se }.distinct()
+        val owner = marker != null && marker.first == marker.last &&
+            marker.first == target.se && single.size == 1
+        return if (owner) single.first() else 0
     }
 
     // Rentang relatif: season daftar episode persis
     // 1..(akhir-awal+1) dan tujuan di dalam rentang
     // judul; daftar absolut 16..30 ketemu tepat, daftar
     // rata satu season tidak lolos sini. 0 = bukan relatif.
-    private fun relativeChunkSe(
-        marker: IntRange?,
-        episodes: List<Episode>,
-        target: Episode
-    ): Int {
-        if (marker == null || marker.first <= 1) return 0
-        if (target.se !in marker) return 0
-        val seasons = episodes.map { it.se }.distinct().sorted()
-        val relative = (1..(marker.last - marker.first + 1)).toList()
-        return if (seasons == relative) {
-            target.se - marker.first + 1
-        } else {
-            0
+    private fun relativeChunkSe(marker: IntRange?, eps: List<Episode>, target: Episode): Int {
+        val seasons = eps.map { it.se }.distinct().sorted()
+        return when {
+            marker == null || marker.first <= 1 || target.se !in marker -> 0
+            seasons == (1..(marker.last - marker.first + 1)).toList() ->
+                target.se - marker.first + 1
+            else -> 0
         }
     }
 
@@ -3933,14 +3928,11 @@ object Logic {
      * episode/format. Angka saja, maks 30 char selaras
      * whitelist sebab server.
      */
-    fun clientLogSumberKosongDiag(
-        jumlahDub: Int,
-        jumlahVarian: Int,
-        diag: SourceDiag
-    ): String = clientLogSumberKosongSebab(
-        jumlahDub.coerceIn(0, CLIENT_LOG_MAX_DUB_DIAG),
-        jumlahVarian
-    ) + "-pi${diag.playInfo.coerceIn(0, 9)}" +
+    fun clientLogSumberKosongDiag(jumlahDub: Int, jumlahVarian: Int, diag: SourceDiag): String =
+        clientLogSumberKosongSebab(
+            jumlahDub.coerceIn(0, CLIENT_LOG_MAX_DUB_DIAG),
+            jumlahVarian
+        ) + "-pi${diag.playInfo.coerceIn(0, 9)}" +
         "-rs${diag.resource.coerceIn(0, 9)}" +
         "-dt${diag.detector.coerceIn(0, 9)}" +
         "-h5${diag.h5.coerceIn(0, 9)}"
