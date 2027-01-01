@@ -1232,9 +1232,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     /** Satu baris riwayat pencarian: kata cari + Hapus. */
-    private fun searchHistoryRow(
-        query: String, onPick: () -> Unit, onDelete: () -> Unit
-    ): View {
+    private fun searchHistoryRow(query: String, onPick: () -> Unit, onDelete: () -> Unit): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -3610,9 +3608,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     /** Error muat detail: spinner berhenti, tombol coba lagi. */
-    private fun showDetailLoadError(
-        error: Exception, instance: Int, generation: Int
-    ) {
+    private fun showDetailLoadError(error: Exception, instance: Int, generation: Int) {
         val current = Logic.shouldApplyAsync(
             instance,
             screenInstance,
@@ -4030,70 +4026,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             historyEp != null && it.se == historyEp.se && it.ep == historyEp.ep
         } ?: episodes.first()
         if (episodes.size > 1 || selected.se > 0) {
-            col.addView(text("Episode", 16f, bold = true).apply {
-                setPadding(0, dp(16), 0, dp(6))
-            })
-            val epRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            val epScroll = HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false
-                clipToPadding = false
-                addView(epRow)
-            }
-            // Episode panjang digrup per 50: dulu chip dipotong
-            // 200 sehingga episode 201+ tidak terjangkau.
-            fun renderEpisodes(list: List<Episode>) {
-                epRow.removeAllViews()
-                val epChips = ArrayList<Button>()
-                var selectedChip: Button? = null
-                for (ep in list) {
-                    val chip = detailEpisodeChip(ep, selected) { picked ->
-                        // Episode yang sama: sumber sudah/sedang
-                        // dimuat, klik ulang tidak mengosongkan
-                        // daftar dan memuat dari nol.
-                        if (ep != selected) {
-                            selected = ep
-                            epChips.forEach { it.isSelected = it == picked }
-                            loadSources(detail, ep, sourcesBox)
-                        }
-                    }
-                    if (ep == selected) selectedChip = chip
-                    epChips.add(chip)
-                    epRow.addView(chip, chipParams())
-                }
-                // Episode lanjut dari riwayat (mis. E37) wajib
-                // terlihat terpilih, bukan tersembunyi di kanan.
-                scrollChipIntoView(epScroll, selectedChip)
-            }
-            val groups = Logic.episodeGroups(episodes)
-            if (groups.size > 1) {
-                val groupRow = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                }
-                val groupScroll = HorizontalScrollView(this).apply {
-                    isHorizontalScrollBarEnabled = false
-                    clipToPadding = false
-                    addView(groupRow)
-                    setPadding(0, 0, 0, dp(6))
-                }
-                col.addView(groupScroll)
-                val groupChips = ArrayList<Button>()
-                var selectedGroupChip: Button? = null
-                for ((label, group) in groups) {
-                    val gChip = detailGroupChip(label, group, selected) { picked ->
-                        groupChips.forEach { it.isSelected = it == picked }
-                        renderEpisodes(group)
-                    }
-                    if (gChip.isSelected) selectedGroupChip = gChip
-                    groupChips.add(gChip)
-                    groupRow.addView(gChip, chipParams())
-                }
-                scrollChipIntoView(groupScroll, selectedGroupChip)
-            }
-            col.addView(epScroll)
-            renderEpisodes(
-                groups.firstOrNull { (_, group) ->
-                    group.any { it.se == selected.se && it.ep == selected.ep }
-                }?.second ?: groups.first().second,
+            col.addView(
+                detailEpisodeSection(detail, episodes, selected, sourcesBox)
             )
         }
         col.addView(status)
@@ -4111,6 +4045,85 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         attachChatPanel()
         loadSources(detail, selected, sourcesBox)
         back.requestFocus()
+    }
+
+    /** Seksi chip episode+grup detail; klik memuat sumber. */
+    private fun detailEpisodeSection(
+        detail: Api.Detail,
+        episodes: List<Episode>,
+        initialSelected: Episode,
+        sourcesBox: LinearLayout
+    ): View {
+        var selected = initialSelected
+        val section = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        section.addView(text("Episode", 16f, bold = true).apply {
+            setPadding(0, dp(16), 0, dp(6))
+        })
+        val epRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val epScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            addView(epRow)
+        }
+        // Episode panjang digrup per 50: dulu chip dipotong
+        // 200 sehingga episode 201+ tidak terjangkau.
+        fun renderEpisodes(list: List<Episode>) {
+            epRow.removeAllViews()
+            val epChips = ArrayList<Button>()
+            var selectedChip: Button? = null
+            for (ep in list) {
+                val chip = detailEpisodeChip(ep, selected) { picked ->
+                    // Episode yang sama: sumber sudah/sedang
+                    // dimuat, klik ulang tidak mengosongkan
+                    // daftar dan memuat dari nol.
+                    if (ep != selected) {
+                        selected = ep
+                        epChips.forEach { it.isSelected = it == picked }
+                        loadSources(detail, ep, sourcesBox)
+                    }
+                }
+                if (ep == selected) selectedChip = chip
+                epChips.add(chip)
+                epRow.addView(chip, chipParams())
+            }
+            // Episode lanjut dari riwayat (mis. E37) wajib
+            // terlihat terpilih, bukan tersembunyi di kanan.
+            scrollChipIntoView(epScroll, selectedChip)
+        }
+        val groups = Logic.episodeGroups(episodes)
+        if (groups.size > 1) {
+            val groupRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            val groupScroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                clipToPadding = false
+                addView(groupRow)
+                setPadding(0, 0, 0, dp(6))
+            }
+            section.addView(groupScroll)
+            val groupChips = ArrayList<Button>()
+            var selectedGroupChip: Button? = null
+            for ((label, group) in groups) {
+                val gChip = detailGroupChip(label, group, selected) { picked ->
+                    groupChips.forEach { it.isSelected = it == picked }
+                    renderEpisodes(group)
+                }
+                if (gChip.isSelected) selectedGroupChip = gChip
+                groupChips.add(gChip)
+                groupRow.addView(gChip, chipParams())
+            }
+            scrollChipIntoView(groupScroll, selectedGroupChip)
+        }
+        section.addView(epScroll)
+        renderEpisodes(
+            groups.firstOrNull { (_, group) ->
+                group.any { it.se == selected.se && it.ep == selected.ep }
+            }?.second ?: groups.first().second
+        )
+        return section
     }
 
     /** Chip episode detail; terpilih bila episode kini. */
@@ -7183,29 +7196,35 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 it.episode.se == next.se &&
                 it.episode.ep == next.ep
         }
-        when {
-            ready != null && next != null ->
-                playReadyNextEpisode(detail, next, ready)
-            preloadActiveKey.isNotEmpty() &&
-                preloadActiveKey == forKey -> {
-                // Ditunggu diam-diam: frame terakhir tetap,
-                // tanpa toast/kontrol, terasa satu video.
-                pendingEndedNext = true
-            }
-            else -> {
-                // Preload gagal: resolve biasa diam-diam,
-                // tanpa pemberitahuan apa pun (pemilik 13:51).
-                playNextEpisodeNow()
-            }
+        startNextEpisode(detail, next, ready, forKey)
+    }
+
+    /** Mulai episode berikut: preload siap, tunggu, atau resolve. */
+    private fun startNextEpisode(
+        detail: Api.Detail,
+        next: Episode?,
+        ready: PreloadedNext?,
+        forKey: String
+    ) {
+    when {
+        ready != null && next != null ->
+            playReadyNextEpisode(detail, next, ready)
+        preloadActiveKey.isNotEmpty() &&
+            preloadActiveKey == forKey -> {
+            // Ditunggu diam-diam: frame terakhir tetap,
+            // tanpa toast/kontrol, terasa satu video.
+            pendingEndedNext = true
         }
+        else -> {
+            // Preload gagal: resolve biasa diam-diam,
+            // tanpa pemberitahuan apa pun (pemilik 13:51).
+            playNextEpisodeNow()
+        }
+    }
     }
 
     /** Episode berikut dari preload siap, tanpa resolve ulang. */
-    private fun playReadyNextEpisode(
-        detail: Api.Detail,
-        next: Episode,
-        ready: PreloadedNext
-    ) {
+    private fun playReadyNextEpisode(detail: Api.Detail, next: Episode, ready: PreloadedNext) {
         preloadedNext = null
         pendingEndedNext = true
         pendingPreloadedPlay = ready
