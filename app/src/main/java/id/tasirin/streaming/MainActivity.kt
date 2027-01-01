@@ -2614,9 +2614,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             cachedCatalogAt,
             System.currentTimeMillis()
         )
-        val restoreCache = restore && cachedCatalogItems.isNotEmpty() &&
+        val restoreCache = restore &&
+            cachedCatalogItems.isNotEmpty() &&
             cachedCatalogSection == currentSection &&
-            cachedCatalogAdult == adultMode && cacheFresh
+            cachedCatalogAdult == adultMode &&
+            cacheFresh
         if (restoreCache) {
             // Kembali dari detail/pencarian: katalog, halaman,
             // dan posisi scroll dipulihkan, bukan halaman 1 lagi.
