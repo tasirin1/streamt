@@ -208,7 +208,7 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   commit/tes dibaca/cek perangkat; belum terverifikasi
   dinyatakan belum.
 
-- Feed per mode (0.1.61): modul etalase provider
+- Feed per mode (0.1.62): modul etalase provider
   tabId=0 normal dan tabId=9 dewasa sama-sama jadi
   chip dinamis sinkron harian, tersimpan terpisah per
   mode; modul dewasa diambil per tabCode murni

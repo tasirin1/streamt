@@ -2639,9 +2639,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 } else emptyList()) {
                     jobs.add {
                         if (keyword == null) {
-                            mobile.adultCatalog(
-                                page, provider, adultFeedCode
-                            )
+                            mobile.adultCatalog(page, provider, adultFeedCode)
                         } else {
                             // Pencarian dewasa perangkat gagal tidak
                             // boleh jadi "sebagian sumber gagal"
@@ -2660,9 +2658,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 for (provider in Logic.ADULT_PROVIDERS) {
                     jobs.add {
                         val items = when {
-                            // Modul feed dewasa murni MovieBox:
-                            // thumbnail provider tidak ikut
-                            // mengotori etalase asli.
                             adultFeedCode.isNotEmpty() -> emptyList()
                             parsedSection != null ->
                                 if (parsedSection.first == provider) {
@@ -2961,9 +2956,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 Logic.adultChips(emptyList(), mobile.adultFeedSections)
             )
             rerenderFeedChips = {
-                if (screenKind == "catalog" && adultMode &&
-                    instance == screenInstance &&
+                val feedReady = adultMode &&
                     mobile.adultFeedSections.isNotEmpty()
+                if (screenKind == "catalog" && feedReady &&
+                    instance == screenInstance
                 ) {
                     renderChips(
                         Logic.adultChips(
