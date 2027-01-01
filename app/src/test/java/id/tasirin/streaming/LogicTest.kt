@@ -2049,15 +2049,13 @@ class LogicTest {
             key: String = "right",
             visible: Boolean = false,
             edge: Boolean = false
-        ): String {
-            return Logic.episodePanelKeyAction(
-                panel,
-                sheet,
-                key,
-                visible,
-                edge
-            )
-        }
+        ): String = Logic.episodePanelKeyAction(
+            panel,
+            sheet,
+            key,
+            visible,
+            edge
+        )
         assertEquals("open", action())
         assertEquals("open", action(visible = true, edge = true))
         assertEquals("", action(visible = true, edge = false))

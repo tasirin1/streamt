@@ -4810,11 +4810,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     /** Episode yang sedang diputar (lokal atau meta host). */
-    private fun currentPlayingEpisode(): Episode? {
-        return nowEpisode ?: remoteMeta?.let {
-            Episode(it.optInt("se"), it.optInt("ep"), "")
-        }
-    }
+    private fun currentPlayingEpisode(): Episode? = nowEpisode
+        ?: remoteMeta?.let { Episode(it.optInt("se"), it.optInt("ep"), "") }
 
     /**
      * Isi panel episode: judul + meta + grup per 50 (series
@@ -4886,8 +4883,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         list.removeAllViews()
         var currentRow: Button? = null
         for (ep in episodes) {
-            val isCurrent = current != null
-                && ep.se == current.se && ep.ep == current.ep
+            val isCurrent = current != null &&
+                ep.se == current.se &&
+                ep.ep == current.ep
             val row = button(Logic.episodeRowLabel(ep, current), accent = isCurrent)
             row.gravity = Gravity.START or Gravity.CENTER_VERTICAL
             row.tag = "episode-row"
@@ -4989,14 +4987,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         instance: Int,
         detailPath: String
     ) {
-        val stillOpen = instance == screenInstance
-            && screenKind == "player" && box.visibility == View.VISIBLE
+        val stillOpen = instance == screenInstance &&
+            screenKind == "player" &&
+            box.visibility == View.VISIBLE
         if (!stillOpen) return
         fetched.onSuccess { loaded ->
             // Meta host sudah pindah judul selagi memuat:
             // detail lama tidak ditampilkan.
-            val moved = remoteMeta?.optString("detailPath") != detailPath
-                && nowDetail == null
+            val moved = remoteMeta?.optString("detailPath") != detailPath &&
+                nowDetail == null
             if (moved) {
                 playerEpisodeStatus?.text = "Daftar episode belum tersedia."
             } else {
@@ -5028,8 +5027,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val current = currentPlayingEpisode()
         val sameTitle = (nowDetail ?: episodePanelDetail)
             ?.item?.detailPath == detail.item.detailPath
-        val sameEpisode = current != null
-            && ep.se == current.se && ep.ep == current.ep
+        val sameEpisode = current != null &&
+            ep.se == current.se &&
+            ep.ep == current.ep
         if (sameTitle && sameEpisode) {
             closeEpisodePanel()
             return
@@ -5040,11 +5040,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     /** Resolve sumber episode pilihan panel (thread io). */
-    private fun resolveEpisodeFromPanel(
-        detail: Api.Detail,
-        ep: Episode,
-        generation: Int
-    ) {
+    private fun resolveEpisodeFromPanel(detail: Api.Detail, ep: Episode, generation: Int) {
         try {
             val resolved = resolveEpisodeSources(detail, ep)
             postUi {
@@ -5069,8 +5065,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         generation: Int,
         resolved: Pair<List<PlaySource>, List<Caption>>
     ) {
-        val current = Logic.isCurrentGeneration(generation, playGeneration)
-            && screenKind == "player"
+        val current = Logic.isCurrentGeneration(generation, playGeneration) &&
+            screenKind == "player"
         if (!current) return
         val sorted = resolved.first
         val first = Logic.preferredAutoSource(sorted, resolutionChoice)
@@ -5086,13 +5082,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     /** Register kena 401: sambung ulang lalu ulangi pilihan. */
-    private fun retryEpisodeFromPanel(
-        detail: Api.Detail,
-        ep: Episode,
-        generation: Int
-    ) {
-        val current = Logic.isCurrentGeneration(generation, playGeneration)
-            && screenKind == "player" && !manualLeave
+    private fun retryEpisodeFromPanel(detail: Api.Detail, ep: Episode, generation: Int) {
+        val current = Logic.isCurrentGeneration(generation, playGeneration) &&
+            screenKind == "player" &&
+            !manualLeave
         if (!current) return
         pendingAfterRejoin = {
             if (screenKind == "player" && !manualLeave) {
@@ -5447,9 +5440,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         playerEpisodeTitle = episodeTitle
         episodeBox.addView(episodeTitle)
-        val episodeMeta = text(
-            "", 13f, Color.rgb(154, 163, 178)
-        ).apply { setPadding(0, dp(4), 0, 0) }
+        val episodeMeta = text("", 13f, Color.rgb(154, 163, 178))
+            .apply { setPadding(0, dp(4), 0, 0) }
         playerEpisodeMeta = episodeMeta
         episodeBox.addView(episodeMeta)
         episodeBox.addView(
@@ -5480,12 +5472,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         episodeBox.addView(
             episodeScroll,
             LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
             )
         )
-        val episodeStatus = text(
-            "", 13f, Color.rgb(154, 163, 178)
-        ).apply { setPadding(0, dp(8), 0, 0) }
+        val episodeStatus = text("", 13f, Color.rgb(154, 163, 178))
+            .apply { setPadding(0, dp(8), 0, 0) }
         playerEpisodeStatus = episodeStatus
         episodeBox.addView(episodeStatus)
         frame.addView(
@@ -5493,8 +5486,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             FrameLayout.LayoutParams(
                 dp(if (isTv) 460 else 340),
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                Gravity.END,
-            ),
+                Gravity.END
+            )
         )
         // Menu gear/kualitas sementara.
         val menuBox = LinearLayout(this).apply {
@@ -5610,9 +5603,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             params.marginStart = dp(2)
             topBar.addView(btn, params)
         }
-        val episodeBtn = playerIconButton(
-            R.drawable.ic_player_episodes, "Episode"
-        )
+        val episodeBtn = playerIconButton(R.drawable.ic_player_episodes, "Episode")
         playerEpisodeBtn = episodeBtn
         episodeBtn.setOnClickListener {
             if (episodeBox.visibility == View.VISIBLE) {
@@ -7608,6 +7599,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         panelOpen: Boolean,
         otherSheetOpen: Boolean
     ): Boolean {
+        if (screenKind != "player" || keyName.isEmpty()) return false
         val focus = currentFocus
         val focusAtRightEdge = focus != null && listOf(
             playerGearBtn,
@@ -7628,18 +7620,23 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 true
             }
             "close" -> closeEpisodePanelFromKey(focus)
-            else -> panelOpen && keyName == "right"
-                && focus?.tag == "episode-row"
+            else -> {
+                panelOpen &&
+                    keyName == "right" &&
+                    focus?.tag == "episode-row"
+            }
         }
     }
 
     /** Kiri menutup panel hanya dari baris/grup pertama. */
     private fun closeEpisodePanelFromKey(focus: View?): Boolean {
         val tag = focus?.tag as? String
-        val groupFirst = tag == "episode-group" && focus != null
-            && (focus.parent as? ViewGroup)?.indexOfChild(focus) == 0
-        val shouldClose = tag == "episode-row" || groupFirst
-            || focus == null
+        val groupFirst = tag == "episode-group" &&
+            focus != null &&
+            (focus.parent as? ViewGroup)?.indexOfChild(focus) == 0
+        val shouldClose = tag == "episode-row" ||
+            groupFirst ||
+            focus == null
         if (shouldClose) closeEpisodePanel()
         return shouldClose
     }
@@ -7654,36 +7651,41 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
             else -> ""
         }
-        val panelOpen =
-            playerEpisodeBox?.visibility == View.VISIBLE
+        val panelOpen = playerEpisodeBox?.visibility == View.VISIBLE
         val otherSheetOpen = listOf(
-            playerChatSheet, playerDetailBox, playerMenuBox
+            playerChatSheet,
+            playerDetailBox,
+            playerMenuBox
         ).any { it?.visibility == View.VISIBLE }
         val sheetOpen = panelOpen || otherSheetOpen
-        if (event.action == KeyEvent.ACTION_DOWN
-            && screenKind == "player" && keyName.isNotEmpty()
-            && handleEpisodePanelKey(keyName, panelOpen, otherSheetOpen)
-        ) {
-            return true
+        val down = event.action == KeyEvent.ACTION_DOWN
+        return when {
+            down && handleEpisodePanelKey(keyName, panelOpen, otherSheetOpen) -> true
+            down && Logic.wakeController(
+                screenKind,
+                controllerVisible,
+                sheetOpen,
+                keyName
+            ) -> {
+                // Tekanan D-pad pertama hanya memunculkan kontrol
+                // gambar sendiri + fokus play/pause, tidak seek/
+                // pause tak sengaja (kontrak terbukti pemilik).
+                clearControllerSuppression()
+                showPlayerControls(focusPlayPause = true)
+                true
+            }
+            else -> super.dispatchKeyEvent(event)
         }
-        if (event.action == KeyEvent.ACTION_DOWN &&
-            Logic.wakeController(screenKind, controllerVisible, sheetOpen, keyName)
-        ) {
-            // Tekanan D-pad pertama hanya memunculkan kontrol
-            // gambar sendiri + fokus play/pause, tidak seek/
-            // pause tak sengaja (kontrak terbukti pemilik).
-            clearControllerSuppression()
-            showPlayerControls(focusPlayPause = true)
-            return true
-        }
-        return super.dispatchKeyEvent(event)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             val openSheet = listOf(
-                playerEpisodeBox, playerChatSheet, playerDetailBox,
-                playerMenuBox, chatPanel,
+                playerEpisodeBox,
+                playerChatSheet,
+                playerDetailBox,
+                playerMenuBox,
+                chatPanel
             ).firstOrNull { it?.visibility == View.VISIBLE }
             when (Logic.backAction(screenKind, openSheet != null)) {
                 "close-sheet" -> {

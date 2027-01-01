@@ -341,8 +341,8 @@ object Logic {
         panelOpen && keyName == "left" -> "close"
         panelOpen -> ""
         otherSheetOpen -> ""
-        keyName == "right"
-            && (!controllerVisible || focusAtRightEdge) -> "open"
+        keyName == "right" &&
+            (!controllerVisible || focusAtRightEdge) -> "open"
         else -> ""
     }
 
@@ -364,8 +364,9 @@ object Logic {
         } else {
             label
         }
-        val isCurrent = current != null
-            && episode.se == current.se && episode.ep == current.ep
+        val isCurrent = current != null &&
+            episode.se == current.se &&
+            episode.ep == current.ep
         return if (isCurrent) "$named · Sedang diputar" else named
     }
 
