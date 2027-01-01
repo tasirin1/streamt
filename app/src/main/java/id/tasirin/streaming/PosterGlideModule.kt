@@ -53,9 +53,8 @@ private class PosterLoaderFactory : ModelLoaderFactory<GlideUrl, InputStream> {
         .addNetworkInterceptor(HttpGuard.tokenStripInterceptor())
         .build()
 
-    override fun build(multiFactory: MultiModelLoaderFactory): ModelLoader<GlideUrl, InputStream> {
-        return PosterLoader(client)
-    }
+    override fun build(multiFactory: MultiModelLoaderFactory): ModelLoader<GlideUrl, InputStream> =
+        PosterLoader(client)
 
     override fun teardown() {
         client.dispatcher.executorService.shutdown()
@@ -69,9 +68,7 @@ private class PosterLoader(private val client: OkHttpClient) : ModelLoader<Glide
         width: Int,
         height: Int,
         options: Options
-    ): ModelLoader.LoadData<InputStream> {
-        return ModelLoader.LoadData(model, PosterFetcher(client, model))
-    }
+    ): ModelLoader.LoadData<InputStream> = ModelLoader.LoadData(model, PosterFetcher(client, model))
 
     override fun handles(model: GlideUrl): Boolean = true
 }
@@ -79,7 +76,8 @@ private class PosterLoader(private val client: OkHttpClient) : ModelLoader<Glide
 private class PosterFetcher(
     private val client: OkHttpClient,
     private val model: GlideUrl
-) : DataFetcher<InputStream> {
+) :
+    DataFetcher<InputStream> {
     @Volatile
     private var call: Call? = null
 

@@ -530,10 +530,7 @@ class MovieBoxMobile(
         throw IllegalStateException(Logic.GENERIC_ERROR)
     }
 
-    private fun h5SearchAttempt(
-        host: String,
-        body: String
-    ): List<CatalogItem>? {
+    private fun h5SearchAttempt(host: String, body: String): List<CatalogItem>? {
         val generation = tokenGeneration
         val builder = Request.Builder().url(host + S.P_H5_SEARCH)
             .header("Accept", "application/json")

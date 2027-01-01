@@ -46,7 +46,6 @@ class Api {
         const val MAX_WS_ID_CHARS = 64
         const val MAX_SYNC_STATE_CHARS = 16384
         const val MAX_SYNC_FRAME_CHARS = 15000
-
     }
 
     // Timeout sambung pendek supaya gagal cepat terasa; baca tetap
@@ -630,12 +629,8 @@ class Api {
         return sources to captions
     }
 
-    // T2 challenge v0.1.63: client-token H5 tidak lagi diambil
-    // dari server sendiri lalu diteruskan ke host H5 pihak
-    // ketiga. Nilainya bukan rahasia (detik + MD5 detik
-    // terbalik, deterministik) dan kini dibuat lokal di
-    // MovieBoxMobile persis rumus yang sama; tidak ada token
-    // server yang menyeberang ke pihak ketiga.
+    // T2: client-token H5 dibuat lokal MovieBoxMobile
+    // (rumus publik), bukan dari server ke host pihak ketiga.
 
     /**
      * Daftarkan sumber hasil resolve perangkat ke proksi server
@@ -789,9 +784,7 @@ class Api {
                 // Pesan socket lama (sesudah keluar/ganti room)
                 // tidak boleh menghidupkan sesi atau menimpa token.
                 if (generation != joinGeneration) return
-                // S3: frame raksasa ditolak sebelum parse;
-                // frame sah terbesar (joined+riwayat chat)
-                // jauh di bawah cap ini.
+                // S3: frame raksasa ditolak sebelum parse.
                 if (!Logic.isWsFrameAllowed(text.length)) return
                 val m = try { JSONObject(text) } catch (_: Exception) { return }
                 when (m.optString("type")) {
@@ -849,8 +842,7 @@ class Api {
                         val action = m.optString("action")
                         val state = m.optJSONObject("state")
                             ?: JSONObject()
-                        // S3: aksi asing/state raksasa dari relay
-                        // tidak diteruskan ke UI/player.
+                        // S3: aksi asing/state raksasa ditolak.
                         if (Logic.isSyncRecvAction(action) &&
                             state.toString().length <= MAX_SYNC_STATE_CHARS
                         ) {
@@ -942,16 +934,13 @@ class Api {
         return sent
     }
 
-    // Ember jeda sync keluar per aksi (S3 lapis klien,
-    // cermin server): anchor 2 detik, aksi lain 200 ms.
+    // Ember jeda sync keluar per aksi (S3, cermin server).
     private val lastSyncSentMs = HashMap<String, Long>()
 
     fun sendSync(action: String, extra: JSONObject = JSONObject()): Boolean {
         val now = System.currentTimeMillis()
         val allowed = synchronized(lastSyncSentMs) {
-            val ok = Logic.syncSendAllowed(
-                action, lastSyncSentMs[action] ?: 0L, now
-            )
+            val ok = Logic.syncSendAllowed(action, lastSyncSentMs[action] ?: 0L, now)
             if (ok) lastSyncSentMs[action] = now
             ok
         }

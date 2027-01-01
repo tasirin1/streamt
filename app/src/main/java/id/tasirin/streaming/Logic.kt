@@ -816,30 +816,23 @@ object Logic {
      * SecureRandom di UI, bukan Random biasa): indeks di luar
      * rentang dilipat modulo supaya tidak crash.
      */
-    fun randomRoomCode(nextInt: (Int) -> Int): String =
-        (1..ROOM_CODE_RANDOM_LENGTH).map {
-            val i = nextInt(ROOM_CODE_ALPHABET.length)
-            ROOM_CODE_ALPHABET[
-                ((i % ROOM_CODE_ALPHABET.length) +
-                    ROOM_CODE_ALPHABET.length) %
-                    ROOM_CODE_ALPHABET.length
-            ]
+    fun randomRoomCode(nextInt: (Int) -> Int): String {
+        val alphabet = ROOM_CODE_ALPHABET
+        return (1..ROOM_CODE_RANDOM_LENGTH).map {
+            val i = nextInt(alphabet.length)
+            alphabet[((i % alphabet.length) + alphabet.length) % alphabet.length]
         }.joinToString("")
+    }
 
     /** Aksi sync yang boleh dikirim klien (sama server). */
-    val SYNC_SEND_ACTIONS = setOf(
-        "anchor", "stop", "url", "play", "pause", "seek",
-        "caption"
-    )
+    val SYNC_SEND_ACTIONS = setOf("anchor", "stop", "url", "play", "pause", "seek", "caption")
 
     /** Aksi sync masuk sah: kirim + promoted dari server. */
     val SYNC_RECV_ACTIONS = SYNC_SEND_ACTIONS + "promoted"
 
-    fun isSyncSendAction(action: String): Boolean =
-        action in SYNC_SEND_ACTIONS
+    fun isSyncSendAction(action: String): Boolean = action in SYNC_SEND_ACTIONS
 
-    fun isSyncRecvAction(action: String): Boolean =
-        action in SYNC_RECV_ACTIONS
+    fun isSyncRecvAction(action: String): Boolean = action in SYNC_RECV_ACTIONS
 
     /**
      * Jeda minimum sync keluar per aksi, cermin ember server:
@@ -849,25 +842,16 @@ object Logic {
     const val SYNC_ANCHOR_MIN_MS = 2000L
     const val SYNC_MIN_MS = 200L
 
-    fun syncSendAllowed(
-        action: String,
-        lastSentMs: Long,
-        nowMs: Long
-    ): Boolean {
+    fun syncSendAllowed(action: String, lastSentMs: Long, nowMs: Long): Boolean {
         if (!isSyncSendAction(action)) return false
-        val minMs = if (action == "anchor") {
-            SYNC_ANCHOR_MIN_MS
-        } else {
-            SYNC_MIN_MS
-        }
+        val minMs = if (action == "anchor") SYNC_ANCHOR_MIN_MS else SYNC_MIN_MS
         return lastSentMs <= 0L || nowMs - lastSentMs >= minMs
     }
 
     /** Frame WS masuk raksasa ditolak sebelum parse JSON. */
     const val MAX_WS_FRAME_CHARS = 128_000
 
-    fun isWsFrameAllowed(length: Int): Boolean =
-        length in 0..MAX_WS_FRAME_CHARS
+    fun isWsFrameAllowed(length: Int): Boolean = length in 0..MAX_WS_FRAME_CHARS
 
     /**
      * Bentuk token room sah (server: 24 char base64url):
@@ -879,10 +863,8 @@ object Logic {
 
     fun isRoomTokenShape(token: String): Boolean {
         val t = token.trim()
-        return t.length in
-            ROOM_TOKEN_MIN_LENGTH..ROOM_TOKEN_MAX_LENGTH && t.all {
-            it.isLetterOrDigit() || it == '-' || it == '_'
-        }
+        val lengthOk = t.length in ROOM_TOKEN_MIN_LENGTH..ROOM_TOKEN_MAX_LENGTH
+        return lengthOk && t.all { it.isLetterOrDigit() || it == '-' || it == '_' }
     }
 
     /**
@@ -890,12 +872,9 @@ object Logic {
      * atau hasil peek cap+1 yang terbukti lebih panjang. Body
      * terpotong diam-diam tidak lagi lolos parse setengah.
      */
-    fun isBodyTooLarge(
-        declaredBytes: Long,
-        peekedChars: Int,
-        capBytes: Long
-    ): Boolean = declaredBytes > capBytes ||
-        peekedChars.toLong() > capBytes
+    fun isBodyTooLarge(declaredBytes: Long, peekedChars: Int, capBytes: Long): Boolean {
+        return declaredBytes > capBytes || peekedChars.toLong() > capBytes
+    }
 
     /** Page katalog/search sah 1..50; negatif dilipat ke 1. */
     const val PAGE_MAX = 50
