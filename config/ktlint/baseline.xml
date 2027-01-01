@@ -220,44 +220,44 @@
         <error line="3791" column="27" source="standard:multiline-if-else" />
         <error line="3792" column="14" source="standard:multiline-if-else" />
         <error line="3800" column="60" source="standard:function-signature" />
-        <error line="4064" column="9" source="standard:function-signature" />
-        <error line="4064" column="34" source="standard:parameter-list-wrapping" />
-        <error line="4064" column="52" source="standard:parameter-list-wrapping" />
-        <error line="4064" column="64" source="standard:trailing-comma-on-declaration-site" />
-        <error line="4064" column="65" source="standard:function-signature" />
-        <error line="4089" column="53" source="standard:function-signature" />
-        <error line="4098" column="44" source="standard:multiline-if-else" />
-        <error line="4161" column="30" source="standard:parameter-list-wrapping" />
-        <error line="4161" column="30" source="standard:function-signature" />
-        <error line="4161" column="52" source="standard:parameter-list-wrapping" />
-        <error line="4161" column="52" source="standard:function-signature" />
-        <error line="4161" column="67" source="standard:trailing-comma-on-declaration-site" />
-        <error line="4188" column="48" source="standard:function-signature" />
-        <error line="4318" column="39" source="standard:argument-list-wrapping" />
-        <error line="4364" column="51" source="standard:function-signature" />
-        <error line="4374" column="9" source="standard:function-signature" />
-        <error line="4374" column="37" source="standard:function-signature" />
-        <error line="4380" column="9" source="standard:function-signature" />
+        <error line="4065" column="9" source="standard:function-signature" />
+        <error line="4065" column="34" source="standard:parameter-list-wrapping" />
+        <error line="4065" column="52" source="standard:parameter-list-wrapping" />
+        <error line="4065" column="64" source="standard:trailing-comma-on-declaration-site" />
+        <error line="4065" column="65" source="standard:function-signature" />
+        <error line="4090" column="53" source="standard:function-signature" />
+        <error line="4099" column="44" source="standard:multiline-if-else" />
+        <error line="4162" column="30" source="standard:parameter-list-wrapping" />
+        <error line="4162" column="30" source="standard:function-signature" />
+        <error line="4162" column="52" source="standard:parameter-list-wrapping" />
+        <error line="4162" column="52" source="standard:function-signature" />
+        <error line="4162" column="67" source="standard:trailing-comma-on-declaration-site" />
+        <error line="4189" column="48" source="standard:function-signature" />
+        <error line="4319" column="39" source="standard:argument-list-wrapping" />
+        <error line="4365" column="51" source="standard:function-signature" />
+        <error line="4375" column="9" source="standard:function-signature" />
+        <error line="4375" column="37" source="standard:function-signature" />
         <error line="4381" column="9" source="standard:function-signature" />
         <error line="4382" column="9" source="standard:function-signature" />
-        <error line="4382" column="20" source="standard:function-signature" />
-        <error line="4383" column="18" source="standard:function-signature" />
-        <error line="4392" column="69" source="standard:function-signature" />
-        <error line="4468" column="9" source="standard:function-signature" />
-        <error line="4468" column="47" source="standard:parameter-list-wrapping" />
-        <error line="4468" column="56" source="standard:parameter-list-wrapping" />
-        <error line="4468" column="63" source="standard:function-signature" />
-        <error line="4476" column="37" source="standard:condition-wrapping" />
-        <error line="4476" column="48" source="standard:condition-wrapping" />
-        <error line="4484" column="9" source="standard:function-signature" />
-        <error line="4484" column="25" source="standard:parameter-list-wrapping" />
-        <error line="4484" column="32" source="standard:function-signature" />
-        <error line="4488" column="42" source="standard:argument-list-wrapping" />
-        <error line="4514" column="9" source="standard:function-signature" />
-        <error line="4514" column="36" source="standard:parameter-list-wrapping" />
-        <error line="4514" column="45" source="standard:parameter-list-wrapping" />
-        <error line="4514" column="55" source="standard:function-signature" />
-        <error line="4516" column="33" source="standard:condition-wrapping" />
+        <error line="4383" column="9" source="standard:function-signature" />
+        <error line="4383" column="20" source="standard:function-signature" />
+        <error line="4384" column="18" source="standard:function-signature" />
+        <error line="4393" column="69" source="standard:function-signature" />
+        <error line="4469" column="9" source="standard:function-signature" />
+        <error line="4469" column="47" source="standard:parameter-list-wrapping" />
+        <error line="4469" column="56" source="standard:parameter-list-wrapping" />
+        <error line="4469" column="63" source="standard:function-signature" />
+        <error line="4477" column="37" source="standard:condition-wrapping" />
+        <error line="4477" column="48" source="standard:condition-wrapping" />
+        <error line="4485" column="9" source="standard:function-signature" />
+        <error line="4485" column="25" source="standard:parameter-list-wrapping" />
+        <error line="4485" column="32" source="standard:function-signature" />
+        <error line="4489" column="42" source="standard:argument-list-wrapping" />
+        <error line="4515" column="9" source="standard:function-signature" />
+        <error line="4515" column="36" source="standard:parameter-list-wrapping" />
+        <error line="4515" column="45" source="standard:parameter-list-wrapping" />
+        <error line="4515" column="55" source="standard:function-signature" />
+        <error line="4517" column="33" source="standard:condition-wrapping" />
     </file>
     <file name="src/main/java/id/tasirin/streaming/MainActivity.kt">
         <error line="3" column="1" source="standard:import-ordering" />

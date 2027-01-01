@@ -3890,7 +3890,8 @@ object Logic {
             NOMINAL_SNAP_MIN_PX,
             raw / NOMINAL_SNAP_DIVISOR
         )
-        val snap = nearest != null && raw > 0 &&
+        val snap = nearest != null &&
+            raw > 0 &&
             kotlin.math.abs(nearest - raw) <= tolerance
         return if (snap && nearest != null) nearest else raw
     }
