@@ -209,6 +209,26 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         )
     )
 
+    /** Hasil sumber: kosong bersebab hitungan dub/varian. */
+    private fun clogSumberHasil(
+        detail: Api.Detail,
+        ep: Episode,
+        jumlah: Int
+    ) = clogSumber(
+        if (jumlah == 0) "kosong" else "ok",
+        detail.item.provider,
+        ep,
+        jumlah,
+        sebab = if (jumlah == 0) {
+            Logic.clientLogSumberKosongSebab(
+                detail.dubs.size,
+                lastVariantCount
+            )
+        } else {
+            ""
+        }
+    )
+
     /** Play mulai/gagal; label mentah jadi kategori dub saja. */
     private fun clogPlay(
         status: String,
@@ -3575,7 +3595,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             return own
         }
         val other = fetchOtherProviderSources(
-            detail, ep, ownEmpty = own.first.isEmpty()
+            detail,
+            ep,
+            ownEmpty = own.first.isEmpty()
         )
         return Logic.sortSources(
             own.first + other.first,
@@ -4060,11 +4082,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * punya fallback (pemilik 2026-12-31 10:10).
      */
     private fun fetchOtherProviderSources(
-        detail: Api.Detail, ep: Episode,
+        detail: Api.Detail,
+        ep: Episode,
         ownEmpty: Boolean = false
     ): Pair<List<PlaySource>, List<Caption>> =
         fetchOtherProviderSourcesProgressive(
-            detail, ep, ownEmpty
+            detail,
+            ep,
+            ownEmpty
         ) { _, _ -> }
 
     /**
@@ -4096,7 +4121,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             adultVariantJobs(detail, ep, coveredIds, onPartial)
         } else {
             normalVariantJobs(
-                detail, ep, coveredIds, ownEmpty, onPartial
+                detail,
+                ep,
+                coveredIds,
+                ownEmpty,
+                onPartial
             )
         }
         val all = jobs.map { job -> submitIo { job() } }
@@ -4127,8 +4156,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             variantCandidates(detail.item),
             excludeIds = coveredIds,
             max = Logic.MAX_VARIANT_FALLBACK,
-            targetSeason = ep.se,
-            includeCoveredSeasonMatch = ownEmpty
+            options = Logic.VariantSelectOptions(
+                targetSeason = ep.se,
+                includeCoveredSeasonMatch = ownEmpty
+            )
         )
         lastVariantCount = matches.size
         return matches.groupBy { it.provider }
@@ -4319,7 +4350,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             own
         } else {
             fetchOtherProviderSources(
-                detail, ep, ownEmpty = true
+                detail,
+                ep,
+                ownEmpty = true
             )
         }
         return Logic.sortSources(resolved.first, hevcSupported) to
@@ -4419,18 +4452,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             lastShown = shown
             if (!collecting && !sumberLogged) {
                 sumberLogged = true
-                clogSumber(
-                    if (shown.isEmpty()) "kosong" else "ok",
-                    detail.item.provider, ep,
-                    displayedSources.size,
-                    sebab = if (shown.isEmpty()) {
-                        Logic.clientLogSumberKosongSebab(
-                            detail.dubs.size,
-                            lastVariantCount
-                        )
-                    } else {
-                        ""
-                    }
+                clogSumberHasil(
+                    detail,
+                    ep,
+                    displayedSources.size
                 )
             }
             if (shown.isEmpty() && !collecting) {

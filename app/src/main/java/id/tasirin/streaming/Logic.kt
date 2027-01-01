@@ -2721,33 +2721,45 @@ object Logic {
     fun seasonMarker(title: String): IntRange? {
         val tokens = titleKey(title).split(" ")
             .filter { it.isNotEmpty() }
-        if (tokens.size < 2) return null
-        val last = tokens.last()
+        val last = tokens.lastOrNull().orEmpty()
         val prev = tokens.getOrNull(tokens.lastIndex - 1).orEmpty()
-        fun seasonNumber(token: String): Int? = when {
-            seasonTokenRegex.matches(token) ->
-                token.drop(1).toIntOrNull()
-            token.isNotEmpty() && token.all { it.isDigit() } ->
-                token.toIntOrNull()
-            else -> null
-        }
         val from = seasonNumber(prev)
         val to = seasonNumber(last)
+        val range = tokens.size >= 3 &&
+            from != null &&
+            to != null &&
+            isSeasonRangePair(from.toString(), to.toString())
+        val single = validSeasonNumber(to) &&
+            (
+                seasonTokenRegex.matches(last) ||
+                    (tokens.size >= 3 && prev == "season")
+                )
         return when {
-            tokens.size >= 3 && from != null && to != null &&
-                isSeasonRangePair(from.toString(), to.toString()) ->
-                from..to
-            seasonTokenRegex.matches(last) && to != null &&
-                to in 1..MAX_SEASON_NUMBER -> to..to
-            tokens.size >= 3 && prev == "season" && to != null &&
-                to in 1..MAX_SEASON_NUMBER -> to..to
+            tokens.size < 2 -> null
+            range && from != null && to != null -> from..to
+            single && to != null -> to..to
             else -> null
         }
     }
 
+    // Angka season dari token "s16" atau "16".
+    private fun seasonNumber(token: String): Int? = when {
+        seasonTokenRegex.matches(token) ->
+            token.drop(1).toIntOrNull()
+        token.isNotEmpty() && token.all { it.isDigit() } ->
+            token.toIntOrNull()
+        else -> null
+    }
+
+    private fun validSeasonNumber(number: Int?): Boolean =
+        number != null && number in 1..MAX_SEASON_NUMBER
+
     /** Judul varian mencakup season tujuan ("S16", "S1-S16"). */
-    fun titleCoversSeason(title: String, season: Int): Boolean =
-        season > 0 && seasonMarker(title)?.contains(season) == true
+    fun titleCoversSeason(
+        title: String,
+        season: Int
+    ): Boolean = season > 0 &&
+        seasonMarker(title)?.contains(season) == true
 
     // Penanda season series panjang: season >= 2 atau
     // rentang sampai >= 2. "S1" saja bukan bukti: remake
@@ -2784,20 +2796,10 @@ object Logic {
             reference.type != candidate.type
         val yearRef = reference.year.trim().take(4)
         val yearCand = candidate.year.trim().take(4)
-        val seriesSeason = (
-            reference.type.equals("series", true) ||
-                candidate.type.equals("series", true)
-            ) &&
-            !reference.type.equals("movie", true) &&
-            !candidate.type.equals("movie", true) &&
-            (
-                hasLongSeasonMarker(reference.title) ||
-                    hasLongSeasonMarker(candidate.title)
-                )
         val yearClash = yearRef.isNotEmpty() &&
             yearCand.isNotEmpty() &&
             yearRef != yearCand &&
-            !seriesSeason
+            !seriesSeasonAllowed(reference, candidate)
         val bothNormal = !isAdultProvider(reference.provider) &&
             !isAdultProvider(candidate.provider)
         val adultOk = bothNormal ||
@@ -2805,27 +2807,50 @@ object Logic {
         return sameKey && !typeClash && !yearClash && adultOk
     }
 
+    // Beda tahun diizinkan hanya series berpenanda season
+    // panjang eksplisit di salah satu judul.
+    private fun seriesSeasonAllowed(
+        reference: CatalogItem,
+        candidate: CatalogItem
+    ): Boolean {
+        val series = reference.type.equals("series", true) ||
+            candidate.type.equals("series", true)
+        val movie = reference.type.equals("movie", true) ||
+            candidate.type.equals("movie", true)
+        val marker = hasLongSeasonMarker(reference.title) ||
+            hasLongSeasonMarker(candidate.title)
+        return series && !movie && marker
+    }
+
+    /**
+     * Opsi sadar season untuk [selectVariantMatches]:
+     * [targetSeason] > 0 mendahulukan kandidat yang
+     * judulnya mencakup season itu (subject pemilik S16
+     * tidak terpotong varian polos rating tinggi);
+     * [includeCoveredSeasonMatch] tetap mengikutkan
+     * subject mencakup season tujuan yang sudah tercakup
+     * dub gabungan, khusus fallback saat jalur utama
+     * kosong supaya remap episode varian
+     * ([variantEpisode]) sempat jalan.
+     */
+    data class VariantSelectOptions(
+        val targetSeason: Int = 0,
+        val includeCoveredSeasonMatch: Boolean = false
+    )
+
     /**
      * Pilih varian yang layak diambil detail/sumbernya:
      * judul sama, belum tercakup [excludeIds] (id polos
      * atau "provider|id"), distinct per provider+subject,
      * subject utama terlengkap didahulukan supaya tidak
      * terpotong batas. Batas menjaga fetch wajar.
-     * [targetSeason] > 0: kandidat yang judulnya mencakup
-     * season itu didahulukan (subject pemilik S16 tidak
-     * terpotong varian polos rating tinggi).
-     * [includeCoveredSeasonMatch]: subject mencakup season
-     * tujuan yang sudah tercakup dub gabungan tetap ikut,
-     * khusus fallback saat jalur utama kosong supaya
-     * remap episode varian ([variantEpisode]) sempat jalan.
      */
     fun selectVariantMatches(
         reference: CatalogItem,
         candidates: List<CatalogItem>,
         excludeIds: Set<String>,
         max: Int = MAX_VARIANT_DETAILS,
-        targetSeason: Int = 0,
-        includeCoveredSeasonMatch: Boolean = false
+        options: VariantSelectOptions = VariantSelectOptions()
     ): List<CatalogItem> {
         val variants = candidates.filter { candidate ->
             val sameSubject = candidate.provider == reference.provider &&
@@ -2833,8 +2858,12 @@ object Logic {
                 candidate.id.isNotEmpty()
             val excluded = candidate.id in excludeIds ||
                 "${candidate.provider}|${candidate.id}" in excludeIds
-            val coveredSeasonRetry = includeCoveredSeasonMatch &&
-                titleCoversSeason(candidate.title, targetSeason)
+            val coveredSeasonRetry =
+                options.includeCoveredSeasonMatch &&
+                titleCoversSeason(
+                    candidate.title,
+                    options.targetSeason
+                )
             isVariantOf(reference, candidate) &&
                 (!excluded || coveredSeasonRetry) &&
                 !sameSubject
@@ -2874,7 +2903,7 @@ object Logic {
                 // polos rating tinggi; varian dub tetap
                 // ikut selama batas belum penuh.
                 compareByDescending<CatalogItem> {
-                    titleCoversSeason(it.title, targetSeason)
+                    titleCoversSeason(it.title, options.targetSeason)
                 }.thenByDescending {
                     cardRepresentativeScore(it) +
                         if (seasonMarker(it.title) != null) {
@@ -2902,11 +2931,7 @@ object Logic {
      * varian bisa tidak lengkap). Film se0/ep0: episode
      * pertama varian.
      */
-    fun variantEpisode(
-        title: String,
-        episodes: List<Episode>,
-        target: Episode
-    ): Episode {
+    fun variantEpisode(title: String, episodes: List<Episode>, target: Episode): Episode {
         val marker = seasonMarker(title)
         val singleSeason = episodes.map { it.se }
             .distinct().size == 1

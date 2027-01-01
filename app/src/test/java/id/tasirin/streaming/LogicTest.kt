@@ -2407,9 +2407,10 @@ class LogicTest {
         id: String,
         title: String,
         type: String = "series",
-        year: String = "2013"
+        year: String = "2013",
+        rating: String = "9.0"
     ): CatalogItem = CatalogItem(
-        id, title, type, "", year, "", "9.0", "d$id", "moviebox",
+        id, title, type, "", year, "", rating, "d$id", "moviebox",
         indonesianDub = Logic.isIndonesianVariant(title)
     )
 
@@ -2528,33 +2529,26 @@ class LogicTest {
     // tahunnya tahun season itu, beda dari wakil: penanda
     // season eksplisit (S16 / rentang) boleh beda tahun,
     // remake tanpa penanda tetap ditolak beda tahun.
-    @Test fun varianSeasonPanjangBedaTahunBolehRemakeTidak() {
-        fun item(
-            id: String,
-            title: String,
-            type: String = "series",
-            year: String = "2017"
-        ) = CatalogItem(
-            id, title, type, "", year, "", "8.0", "d$id",
-            "moviebox"
+    @Test fun varianSeasonPanjangBedaTahunBoleh() {
+        val wakil = aoTItem(
+            "wakil", "Dunia Terbalik", year = "2017"
         )
-        val wakil = item("wakil", "Dunia Terbalik")
         assertTrue(
             Logic.isVariantOf(
                 wakil,
-                item("s16", "Dunia Terbalik S16", year = "2023")
+                aoTItem("s16", "Dunia Terbalik S16", year = "2023")
             )
         )
         assertTrue(
             Logic.isVariantOf(
-                item("s16b", "Dunia Terbalik S16", year = "2023"),
+                aoTItem("s16b", "Dunia Terbalik S16", year = "2023"),
                 wakil
             )
         )
         assertTrue(
             Logic.isVariantOf(
                 wakil,
-                item(
+                aoTItem(
                     "rentang16",
                     "Dunia Terbalik S1-S16",
                     year = "2023"
@@ -2564,40 +2558,46 @@ class LogicTest {
         assertTrue(
             Logic.isVariantOf(
                 wakil,
-                item(
+                aoTItem(
                     "season16",
                     "Dunia Terbalik Season 16",
                     year = "2023"
                 )
             )
         )
+    }
+
+    @Test fun remakeBedaTahunBukanVarian() {
+        val wakil = aoTItem(
+            "wakil", "Dunia Terbalik", year = "2017"
+        )
         // Remake film/series tanpa penanda season: beda
         // tahun tetap bukan varian (Avengers 2012 vs 1998).
         assertFalse(
             Logic.isVariantOf(
-                item("av2012", "Avengers", "movie", "2012"),
-                item("av1998", "Avengers", "movie", "1998")
+                aoTItem("av2012", "Avengers", "movie", "2012"),
+                aoTItem("av1998", "Avengers", "movie", "1998")
             )
         )
         assertFalse(
             Logic.isVariantOf(
                 wakil,
-                item("remake", "Dunia Terbalik", year = "2023")
+                aoTItem("remake", "Dunia Terbalik", year = "2023")
             )
         )
         // Penanda S1 saja bukan bukti series panjang:
         // remake S1 beda tahun tetap ditolak.
         assertFalse(
             Logic.isVariantOf(
-                item("lama", "Judul Lama", year = "2000"),
-                item("baru", "Judul Lama S1", year = "2024")
+                aoTItem("lama", "Judul Lama", year = "2000"),
+                aoTItem("baru", "Judul Lama S1", year = "2024")
             )
         )
         // Film berpenanda season bukan series: tetap tolak.
         assertFalse(
             Logic.isVariantOf(
-                item("film", "Dunia Terbalik", "movie", "2017"),
-                item(
+                aoTItem("film", "Dunia Terbalik", "movie", "2017"),
+                aoTItem(
                     "filmS16",
                     "Dunia Terbalik S16",
                     "movie",
@@ -2613,22 +2613,17 @@ class LogicTest {
     // wakil kosong (filter tahun terbanyak). Fallback
     // sumber kosong memakai sampai 12 kandidat.
     @Test fun pilihanVarianSadarSeasonTujuanDanCap12() {
-        fun item(
-            id: String,
-            title: String,
-            year: String = "2017",
-            rating: String = "9.0"
-        ) = CatalogItem(
-            id, title, "series", "", year, "", rating,
-            "d$id", "moviebox"
+        val wakil = aoTItem(
+            "wakil", "Dunia Terbalik", year = "2017"
         )
-        val wakil = item("wakil", "Dunia Terbalik")
         val polos = (1..12).map {
-            item("polos$it", "Dunia Terbalik")
+            aoTItem("polos$it", "Dunia Terbalik", year = "2017")
         }
-        val s16 = item(
-            "s16", "Dunia Terbalik S16",
-            year = "2023", rating = "5.0"
+        val s16 = aoTItem(
+            "s16",
+            "Dunia Terbalik S16",
+            year = "2023",
+            rating = "5.0"
         )
         val kolam = Logic.selectVariantMatches(
             wakil,
@@ -2643,20 +2638,26 @@ class LogicTest {
             polos + s16,
             excludeIds = emptySet(),
             max = 6,
-            targetSeason = 16
+            options = Logic.VariantSelectOptions(
+                targetSeason = 16
+            )
         )
         assertEquals("s16", tujuan.first().id)
         // Tahun wakil kosong: S16 beda tahun tidak dibuang
         // filter tahun terbanyak.
-        val wakilTanpaTahun = item(
-            "wakil2", "Dunia Terbalik", year = ""
+        val wakilTanpaTahun = aoTItem(
+            "wakil2",
+            "Dunia Terbalik",
+            year = ""
         )
         val tanpaTahun = Logic.selectVariantMatches(
             wakilTanpaTahun,
             polos + s16,
             excludeIds = emptySet(),
             max = 6,
-            targetSeason = 16
+            options = Logic.VariantSelectOptions(
+                targetSeason = 16
+            )
         )
         assertEquals("s16", tanpaTahun.first().id)
         // Subject S16 yang sudah tercakup dub gabungan
@@ -2667,7 +2668,9 @@ class LogicTest {
             listOf(s16),
             excludeIds = setOf("s16"),
             max = 12,
-            targetSeason = 16
+            options = Logic.VariantSelectOptions(
+                targetSeason = 16
+            )
         )
         assertTrue(tercakup.isEmpty())
         val cobaUlang = Logic.selectVariantMatches(
@@ -2675,8 +2678,10 @@ class LogicTest {
             listOf(s16),
             excludeIds = setOf("s16"),
             max = 12,
-            targetSeason = 16,
-            includeCoveredSeasonMatch = true
+            options = Logic.VariantSelectOptions(
+                targetSeason = 16,
+                includeCoveredSeasonMatch = true
+            )
         )
         assertEquals(listOf("s16"), cobaUlang.map { it.id })
     }
@@ -2755,8 +2760,12 @@ class LogicTest {
         )
         val e = Logic.clientLogEvent(
             ClientLogEvent(
-                0, "sumber", status = "kosong",
-                provider = "moviebox", se = 16, ep = 1,
+                0,
+                "sumber",
+                status = "kosong",
+                provider = "moviebox",
+                se = 16,
+                ep = 1,
                 sebab = Logic.clientLogSumberKosongSebab(3, 0)
             )
         )
