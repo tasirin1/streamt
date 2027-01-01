@@ -143,6 +143,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun clog(jenis: String, status: String) =
         clog(ClientLogEvent(0, jenis, status = status))
 
+    private fun clogStart() = clog(
+        ClientLogEvent(
+            0, "start", status = "ok",
+            kode = android.os.Build.VERSION.SDK_INT,
+            sebab = if (isTv) "tv" else "hp"
+        )
+    )
+
     private fun clogError(sebab: String, kode: Int = 0) = clog(
         ClientLogEvent(
             0, "error", status = "gagal", kode = kode, sebab = sebab
@@ -534,13 +542,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         resolutionChoice = Logic.sanitizeResolutionChoice(prefs.getInt("resolutionChoice", 0))
         navPref = Logic.sanitizeNavPref(prefs.getString("navMode", "auto"))
         adultSaved = prefs.getBoolean("adultSaved", false)
-        clog(
-            ClientLogEvent(
-                0, "start", status = "ok",
-                kode = android.os.Build.VERSION.SDK_INT,
-                sebab = if (isTv) "tv" else "hp"
-            )
-        )
+        clogStart()
         roomCode = Logic.normalizeRoomCode(prefs.getString("room", "") ?: "")
         if (Logic.shouldRestoreSession(
                 prefs.getBoolean("inRoom", false), myName, roomCode,
@@ -4383,8 +4385,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 sumberLogged = true
                 clogSumber(
                     if (shown.isEmpty()) "kosong" else "ok",
-                    detail.item.provider, ep, displayedSources.size
-                )
+                    detail.item.provider, ep, displayedSources.size)
             }
             if (shown.isEmpty() && !collecting) {
                 setStatus("Sumber kosong untuk episode ini.")
@@ -6255,10 +6256,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
             override fun onPlayerError(error: PlaybackException) {
                 if (exo !== player) return
-                Log.i(
-                    "TasirinPlayer",
-                    "event=player-error code=${error.errorCode}"
-                )
+                Log.i("TasirinPlayer",
+                    "event=player-error code=${error.errorCode}")
                 clogError("player", error.errorCode)
                 val decoderError = Logic.isDecoderErrorCode(error.errorCode)
                 if (tryViewerDirectMp4(exo, decoderError)) return

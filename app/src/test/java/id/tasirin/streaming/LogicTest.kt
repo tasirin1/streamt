@@ -2799,6 +2799,10 @@ class LogicTest {
                 )
             )!!.provider
         )
+    }
+
+    @Test
+    fun clientLogSebabDanVersiWhitelist() {
         // Sebab kelas exception sederhana lolos, pesan tidak.
         assertEquals(
             "IOException",
