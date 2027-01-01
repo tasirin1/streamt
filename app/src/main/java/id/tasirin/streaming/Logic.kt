@@ -3832,6 +3832,31 @@ object Logic {
     const val MIN_RES = 144
     const val MAX_RES = 4320
 
+    // Tangga resolusi nominal standar untuk snap nominal
+    // track (lihat nominalQuality).
+    private const val RES_240 = 240
+    private const val RES_360 = 360
+    private const val RES_480 = 480
+    private const val RES_540 = 540
+    private const val RES_720 = 720
+    private const val RES_1080 = 1080
+    private const val RES_1440 = 1440
+    private const val RES_2160 = 2160
+    private const val NOMINAL_SNAP_MIN_PX = 8
+    private const val NOMINAL_SNAP_DIVISOR = 50
+    private val STANDARD_RESOLUTIONS = listOf(
+        MIN_RES,
+        RES_240,
+        RES_360,
+        RES_480,
+        RES_540,
+        RES_720,
+        RES_1080,
+        RES_1440,
+        RES_2160,
+        MAX_RES
+    )
+
     fun sanitizeResolutionChoice(choice: Int): Int = if (choice in MIN_RES..MAX_RES) choice else 0
 
     fun resolutionLabel(choice: Int): String = if (choice <= 0) "Otomatis" else "${choice}p"
@@ -3853,22 +3878,18 @@ object Logic {
      * standar bila dekat (1278x536 tetap 720p).
      */
     fun nominalQuality(width: Int, height: Int): Int {
-        if (width <= 0 || height <= 0) return 0
-        val raw = maxOf(height, (width * 9 + 8) / 16)
-        val standard = listOf(
-            144, 240, 360, 480, 540, 720, 1080, 1440, 2160, 4320
-        )
-        val nearest = standard.minByOrNull {
+        val raw = if (width <= 0 || height <= 0) {
+            0
+        } else {
+            maxOf(height, (width * 9 + 8) / 16)
+        }
+        val nearest = STANDARD_RESOLUTIONS.minByOrNull {
             kotlin.math.abs(it - raw)
         }
-        return if (
-            nearest != null &&
-            kotlin.math.abs(nearest - raw) <= maxOf(8, raw / 50)
-        ) {
-            nearest
-        } else {
-            raw
-        }
+        val snap = nearest != null && raw > 0 &&
+            kotlin.math.abs(nearest - raw) <=
+            maxOf(NOMINAL_SNAP_MIN_PX, raw / NOMINAL_SNAP_DIVISOR)
+        return if (snap && nearest != null) nearest else raw
     }
 
     /**
@@ -3881,23 +3902,22 @@ object Logic {
      * dub sama, mengunci satu-satunya track tidak
      * mengganti apa pun.
      */
-    fun trackHeightForChoice(
-        tracks: List<Pair<Int, Int>>,
-        choice: Int
-    ): Int? {
+    fun trackHeightForChoice(tracks: List<Pair<Int, Int>>, choice: Int): Int? {
         val valid = tracks.filter { it.first > 0 && it.second > 0 }
         val picked = sanitizeResolutionChoice(choice)
-        if (valid.isEmpty() || picked <= 0) return null
         val byNominal = valid.groupBy {
             nominalQuality(it.first, it.second)
         }
         val exact = byNominal[picked]?.maxByOrNull { it.first }
-        if (exact != null) return exact.second
-        if (byNominal.size < 2) return null
-        val nominal = byNominal.keys.filter { it < picked }
+        val nearest = byNominal.keys.filter { it < picked }
             .maxOrNull() ?: byNominal.keys.minOrNull()
-        return nominal?.let {
-            byNominal[it]?.maxByOrNull { size -> size.first }?.second
+        return when {
+            valid.isEmpty() || picked <= 0 -> null
+            exact != null -> exact.second
+            byNominal.size < 2 -> null
+            else -> nearest?.let {
+                byNominal[it]?.maxByOrNull { size -> size.first }?.second
+            }
         }
     }
 

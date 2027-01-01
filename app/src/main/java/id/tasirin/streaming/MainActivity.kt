@@ -7162,28 +7162,32 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val target = Logic.trackHeightForChoice(
             currentVideoTrackSizes(),
             choice
-        ) ?: return false
-        val match = trackMatch(target) ?: return false
-        val selector = trackSelector ?: return false
-        val format = match.first.getTrackFormat(match.second)
-        val metrics = resources.displayMetrics
-        val size = Logic.maxVideoSizeForChoice(
-            metrics.widthPixels,
-            metrics.heightPixels,
-            Logic.nominalQuality(format.width, format.height)
         )
-        selector.parameters = selector.parameters
-            .buildUpon()
-            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-            .setMaxVideoSize(size.first, size.second)
-            .addOverride(
-                TrackSelectionOverride(
-                    match.first.mediaTrackGroup,
-                    match.second
-                )
+        val match = target?.let { trackMatch(it) }
+        val selector = trackSelector
+        return if (match != null && selector != null) {
+            val format = match.first.getTrackFormat(match.second)
+            val metrics = resources.displayMetrics
+            val size = Logic.maxVideoSizeForChoice(
+                metrics.widthPixels,
+                metrics.heightPixels,
+                Logic.nominalQuality(format.width, format.height)
             )
-            .build()
-        return true
+            selector.parameters = selector.parameters
+                .buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                .setMaxVideoSize(size.first, size.second)
+                .addOverride(
+                    TrackSelectionOverride(
+                        match.first.mediaTrackGroup,
+                        match.second
+                    )
+                )
+                .build()
+            true
+        } else {
+            false
+        }
     }
 
     /** Batas ABR mengikuti pilihan; Otomatis = batas layar. */
@@ -7266,24 +7270,25 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             hevcSupported
         )
         val current = nowSources.getOrNull(nowSourceIndex)
-        if (detail == null || ep == null || target == null) {
-            return false
+        return when {
+            detail == null || ep == null || target == null -> false
+            target === current ->
+                current.quality == resolutionChoice
+            else -> {
+                pendingSeamlessTransition = true
+                suppressSyncBroadcast = true
+                playSource(
+                    detail,
+                    ep,
+                    target,
+                    currentCaptions,
+                    nowSources,
+                    exo.currentPosition / 1000.0,
+                    exo.playWhenReady
+                )
+                true
+            }
         }
-        if (target === current) {
-            return current.quality == resolutionChoice
-        }
-        pendingSeamlessTransition = true
-        suppressSyncBroadcast = true
-        playSource(
-            detail,
-            ep,
-            target,
-            currentCaptions,
-            nowSources,
-            exo.currentPosition / 1000.0,
-            exo.playWhenReady
-        )
-        return true
     }
 
     /** Menu resolusi: Otomatis + yang tersedia, fokus D-pad. */
