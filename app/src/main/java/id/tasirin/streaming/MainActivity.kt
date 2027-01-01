@@ -7601,11 +7601,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     ): Boolean {
         if (screenKind != "player" || keyName.isEmpty()) return false
         val focus = currentFocus
-        val focusAtRightEdge = focus != null && listOf(
-            playerGearBtn,
-            playerFsBtn,
-            playerFwdBtn
-        ).any { it === focus }
+        val rightEdgeBtns = listOf(playerGearBtn, playerFsBtn, playerFwdBtn)
+        val focusAtRightEdge = focus != null && rightEdgeBtns.any { it === focus }
         val action = Logic.episodePanelKeyAction(
             panelOpen,
             otherSheetOpen,
@@ -7659,14 +7656,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         ).any { it?.visibility == View.VISIBLE }
         val sheetOpen = panelOpen || otherSheetOpen
         val down = event.action == KeyEvent.ACTION_DOWN
+        val wake = Logic.wakeController(screenKind, controllerVisible, sheetOpen, keyName)
         return when {
             down && handleEpisodePanelKey(keyName, panelOpen, otherSheetOpen) -> true
-            down && Logic.wakeController(
-                screenKind,
-                controllerVisible,
-                sheetOpen,
-                keyName
-            ) -> {
+            down && wake -> {
                 // Tekanan D-pad pertama hanya memunculkan kontrol
                 // gambar sendiri + fokus play/pause, tidak seek/
                 // pause tak sengaja (kontrak terbukti pemilik).

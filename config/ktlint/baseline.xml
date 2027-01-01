@@ -640,14 +640,14 @@
         <error line="7571" column="33" source="standard:argument-list-wrapping" />
         <error line="7571" column="46" source="standard:argument-list-wrapping" />
         <error line="7571" column="56" source="standard:trailing-comma-on-call-site" />
-        <error line="7708" column="55" source="standard:trailing-comma-on-call-site" />
-        <error line="7761" column="5" source="standard:class-signature" />
-        <error line="7788" column="23" source="standard:trailing-comma-on-declaration-site" />
-        <error line="7795" column="26" source="standard:argument-list-wrapping" />
-        <error line="7795" column="29" source="standard:argument-list-wrapping" />
-        <error line="7795" column="32" source="standard:argument-list-wrapping" />
-        <error line="7795" column="43" source="standard:argument-list-wrapping" />
-        <error line="7795" column="61" source="standard:trailing-comma-on-call-site" />
+        <error line="7701" column="55" source="standard:trailing-comma-on-call-site" />
+        <error line="7754" column="5" source="standard:class-signature" />
+        <error line="7781" column="23" source="standard:trailing-comma-on-declaration-site" />
+        <error line="7788" column="26" source="standard:argument-list-wrapping" />
+        <error line="7788" column="29" source="standard:argument-list-wrapping" />
+        <error line="7788" column="32" source="standard:argument-list-wrapping" />
+        <error line="7788" column="43" source="standard:argument-list-wrapping" />
+        <error line="7788" column="61" source="standard:trailing-comma-on-call-site" />
     </file>
     <file name="src/main/java/id/tasirin/streaming/MovieBoxMobile.kt">
         <error line="3" column="1" source="standard:import-ordering" />
