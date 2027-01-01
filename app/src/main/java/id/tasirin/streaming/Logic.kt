@@ -4175,13 +4175,12 @@ object Logic {
         val m = Regex(
             "^s(\\d+)[\\s._-]*e(\\d+)$", RegexOption.IGNORE_CASE
         ).find(text)
-        if (m != null) {
-            return (m.groupValues[2].toIntOrNull() ?: 0) to
-                (m.groupValues[1].toIntOrNull() ?: 0)
-        }
-        val code = text.toIntOrNull() ?: return 0 to 0
+        val code = text.toIntOrNull() ?: 0
         val bigBase = EP_CODE_BASE * EP_CODE_BASE
         return when {
+            m != null ->
+                (m.groupValues[2].toIntOrNull() ?: 0) to
+                    (m.groupValues[1].toIntOrNull() ?: 0)
             code > se * bigBase && code < (se + 1) * bigBase ->
                 (code - se * bigBase) to se
             code > se * EP_CODE_BASE &&

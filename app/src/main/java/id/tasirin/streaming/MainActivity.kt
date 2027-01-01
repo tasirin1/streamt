@@ -3942,9 +3942,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // Petunjuk ep absolut chunk dari label resource
         // perangkat, buat tahap TV-BFF server (0.20.277).
         val absEpHint = java.util.concurrent.atomic.AtomicInteger(0)
-        fun noteAbsEp(abs: Int) {
-            noteAbsEpHint(absEpHint, abs)
-        }
         // Perangkat + server selalu digabung paralel: server
         // dilewati bila ada DASH dulu membuang dub/caption yang
         // hanya ada di server.
@@ -3973,7 +3970,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                                 lastSourceDiag += diag
                             }
                         },
-                        onAbsEp = { abs -> noteAbsEp(abs) }
+                        onAbsEp = { abs -> noteAbsEpHint(absEpHint, abs) }
                     ) { sources, captions -> emit(sources, captions) }
                 }
             }
