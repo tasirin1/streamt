@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [0.1.53] - 2027-01-01
+
+### Fixed
+
+- Dunia Terbalik S16 E1 sumber kosong di STB pemilik:
+  subject per-season series panjang ("S16"/"S1-S16")
+  tahunnya tahun season itu dan dulu ditolak sebagai
+  varian beda tahun, jadi subject pemilik season tidak
+  pernah masuk gabungan/fallback. Kini varian series
+  berpenanda season panjang eksplisit boleh beda tahun
+  (remake film/series tanpa penanda dan penanda "S1"
+  saja tetap ditolak beda tahun), pemilihan varian
+  sadar season tujuan dan fallback sumber kosong
+  memakai sampai 12 kandidat (dulu 6), subject pemilik
+  season yang sudah tercakup dub dicoba ulang saat
+  jalur utama kosong, dan episode varian satu season
+  berjudul season tujuan tapi internal se lain
+  di-remap season tunggalnya (minta se=16 ke subject
+  internal se=1 menjawab play-info kosong). Log sumber
+  kosong menambah sebab hitungan `dub-<n>-var-<m>`
+  (angka saja, tanpa judul/URL/token).
+
 ## [0.1.52] - 2027-01-01
 
 ### Added

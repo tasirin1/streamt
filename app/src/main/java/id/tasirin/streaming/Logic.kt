@@ -2575,12 +2575,20 @@ object Logic {
     /** Batas detail varian yang diambil per judul (wajar STB). */
     const val MAX_VARIANT_DETAILS = 6
 
+    /**
+     * Batas kandidat varian kolam cache + fallback sumber
+     * kosong: subject pemilik season jauh (S16) tidak boleh
+     * terpotong batas detail gabungan 6.
+     */
+    const val MAX_VARIANT_FALLBACK = MAX_VARIANT_DETAILS * 2
+
     // Bobot skor wakil kartu/detail dan batas nomor season
     // wajar pada judul rentang season.
     private const val MAX_SEASON_NUMBER = 20
     private const val CARD_RANGE_WEIGHT = 100.0
     private const val CARD_RATING_WEIGHT = 10.0
     private const val CARD_PLAIN_TITLE_BONUS = 5.0
+    private const val SEASON_MARKER_BONUS = 50.0
     private const val DETAIL_RANGE_WEIGHT = 50000
     private const val DETAIL_SEASON_WEIGHT = 40000
     private const val DETAIL_FIRST_SEASON_BONUS = 30000
@@ -2705,6 +2713,48 @@ object Logic {
         return "app-device,range-$range,dub-$dub,series-$series"
     }
 
+    /**
+     * Penanda season eksplisit di ekor judul: "S16" =
+     * 16..16, "Season 16" = 16..16, "S1-S16" = 1..16,
+     * tanpa penanda = null. Judul inti wajib tersisa.
+     */
+    fun seasonMarker(title: String): IntRange? {
+        val tokens = titleKey(title).split(" ")
+            .filter { it.isNotEmpty() }
+        if (tokens.size < 2) return null
+        val last = tokens.last()
+        val prev = tokens.getOrNull(tokens.lastIndex - 1).orEmpty()
+        fun seasonNumber(token: String): Int? = when {
+            seasonTokenRegex.matches(token) ->
+                token.drop(1).toIntOrNull()
+            token.isNotEmpty() && token.all { it.isDigit() } ->
+                token.toIntOrNull()
+            else -> null
+        }
+        val from = seasonNumber(prev)
+        val to = seasonNumber(last)
+        return when {
+            tokens.size >= 3 && from != null && to != null &&
+                isSeasonRangePair(from.toString(), to.toString()) ->
+                from..to
+            seasonTokenRegex.matches(last) && to != null &&
+                to in 1..MAX_SEASON_NUMBER -> to..to
+            tokens.size >= 3 && prev == "season" && to != null &&
+                to in 1..MAX_SEASON_NUMBER -> to..to
+            else -> null
+        }
+    }
+
+    /** Judul varian mencakup season tujuan ("S16", "S1-S16"). */
+    fun titleCoversSeason(title: String, season: Int): Boolean =
+        season > 0 && seasonMarker(title)?.contains(season) == true
+
+    // Penanda season series panjang: season >= 2 atau
+    // rentang sampai >= 2. "S1" saja bukan bukti: remake
+    // series baru juga berjudul begitu.
+    private fun hasLongSeasonMarker(title: String): Boolean =
+        (seasonMarker(title)?.last ?: 0) >= 2
+
     fun cardRepresentativeScore(item: CatalogItem): Double =
         seasonRangeSpan(item.title) * CARD_RANGE_WEIGHT +
             (item.rating.toDoubleOrNull() ?: 0.0) * CARD_RATING_WEIGHT +
@@ -2715,9 +2765,15 @@ object Logic {
      * Kandidat adalah varian judul yang sama dengan
      * referensi: kunci varian persis, tipe tidak bertabrakan
      * (film 2015 bukan varian series 2013), tahun tidak
-     * bertentangan. Judul generik pendek provider dewasa
-     * tidak menarik video lain berjudul sama, sama
-     * [canCrossMatch].
+     * bertentangan. Pengecualian tahun: series berpenanda
+     * season panjang eksplisit ("S16", "S1-S16") tahunnya
+     * tahun season itu, beda dari wakil series-nya (Dunia
+     * Terbalik S16 E1 sumber kosong di STB pemilik
+     * 2027-01-01 karena subject pemilik season ditolak
+     * beda tahun). Remake film/series tanpa penanda, dan
+     * penanda "S1" saja, tetap ditolak beda tahun. Judul
+     * generik pendek provider dewasa tidak menarik video
+     * lain berjudul sama, sama [canCrossMatch].
      */
     fun isVariantOf(reference: CatalogItem, candidate: CatalogItem): Boolean {
         val key = variantTitleKey(reference.title)
@@ -2728,9 +2784,20 @@ object Logic {
             reference.type != candidate.type
         val yearRef = reference.year.trim().take(4)
         val yearCand = candidate.year.trim().take(4)
+        val seriesSeason = (
+            reference.type.equals("series", true) ||
+                candidate.type.equals("series", true)
+            ) &&
+            !reference.type.equals("movie", true) &&
+            !candidate.type.equals("movie", true) &&
+            (
+                hasLongSeasonMarker(reference.title) ||
+                    hasLongSeasonMarker(candidate.title)
+                )
         val yearClash = yearRef.isNotEmpty() &&
             yearCand.isNotEmpty() &&
-            yearRef != yearCand
+            yearRef != yearCand &&
+            !seriesSeason
         val bothNormal = !isAdultProvider(reference.provider) &&
             !isAdultProvider(candidate.provider)
         val adultOk = bothNormal ||
@@ -2744,20 +2811,32 @@ object Logic {
      * atau "provider|id"), distinct per provider+subject,
      * subject utama terlengkap didahulukan supaya tidak
      * terpotong batas. Batas menjaga fetch wajar.
+     * [targetSeason] > 0: kandidat yang judulnya mencakup
+     * season itu didahulukan (subject pemilik S16 tidak
+     * terpotong varian polos rating tinggi).
+     * [includeCoveredSeasonMatch]: subject mencakup season
+     * tujuan yang sudah tercakup dub gabungan tetap ikut,
+     * khusus fallback saat jalur utama kosong supaya
+     * remap episode varian ([variantEpisode]) sempat jalan.
      */
     fun selectVariantMatches(
         reference: CatalogItem,
         candidates: List<CatalogItem>,
         excludeIds: Set<String>,
-        max: Int = MAX_VARIANT_DETAILS
+        max: Int = MAX_VARIANT_DETAILS,
+        targetSeason: Int = 0,
+        includeCoveredSeasonMatch: Boolean = false
     ): List<CatalogItem> {
         val variants = candidates.filter { candidate ->
             val sameSubject = candidate.provider == reference.provider &&
                 candidate.id == reference.id &&
                 candidate.id.isNotEmpty()
+            val excluded = candidate.id in excludeIds ||
+                "${candidate.provider}|${candidate.id}" in excludeIds
+            val coveredSeasonRetry = includeCoveredSeasonMatch &&
+                titleCoversSeason(candidate.title, targetSeason)
             isVariantOf(reference, candidate) &&
-                candidate.id !in excludeIds &&
-                "${candidate.provider}|${candidate.id}" !in excludeIds &&
+                (!excluded || coveredSeasonRetry) &&
                 !sameSubject
         }
         // Tahun referensi kosong + kandidat beda tahun
@@ -2775,7 +2854,10 @@ object Logic {
                 )?.key
             variants.filter {
                 it.year.isBlank() ||
-                    it.year.trim().take(4) == mainYear
+                    it.year.trim().take(4) == mainYear ||
+                    // Subject per-season panjang tahunnya
+                    // memang beda; bukan remake.
+                    hasLongSeasonMarker(it.title)
             }
         } else {
             variants
@@ -2783,15 +2865,67 @@ object Logic {
         return sameYear
             .distinctBy { "${it.provider}|${it.id}|${it.detailPath}" }
             .sortedWith(
-                // Subject utama S1-S6 rating 9.1 tidak boleh
+                // Pemilik season tujuan paling dulu, lalu
+                // subject utama S1-S6 rating 9.1 tidak boleh
                 // terpotong batas oleh varian per-season
-                // rating rendah; varian dub tetap ikut
-                // selama batas belum penuh.
+                // rating rendah; penanda season eksplisit
+                // dapat bonus supaya subject per-season
+                // tidak terpotong kolam cache oleh varian
+                // polos rating tinggi; varian dub tetap
+                // ikut selama batas belum penuh.
                 compareByDescending<CatalogItem> {
-                    cardRepresentativeScore(it)
+                    titleCoversSeason(it.title, targetSeason)
+                }.thenByDescending {
+                    cardRepresentativeScore(it) +
+                        if (seasonMarker(it.title) != null) {
+                            SEASON_MARKER_BONUS
+                        } else {
+                            0.0
+                        }
                 }.thenByDescending { hasIndonesianDub(it) }
             )
             .take(max)
+    }
+
+    /**
+     * Episode yang diminta ke subject varian: tepat
+     * season+episode bila ada. Subject satu season yang
+     * judulnya persis season tujuan ("S16") tapi episode
+     * internalnya dinomori season lain (se=1) diminta
+     * season tunggal itu dengan ep sama: minta se=16 ke
+     * subject begitu menjawab play-info kosong. Subject
+     * season lain/judul polos/rentang tidak di-remap:
+     * sumber episode salah season lebih buruk dari kosong
+     * (subject rentang rata se=1 ep global, remap-nya
+     * menunjuk episode awal series). Tidak ketemu sama
+     * sekali: episode tujuan apa adanya (daftar episode
+     * varian bisa tidak lengkap). Film se0/ep0: episode
+     * pertama varian.
+     */
+    fun variantEpisode(
+        title: String,
+        episodes: List<Episode>,
+        target: Episode
+    ): Episode {
+        val marker = seasonMarker(title)
+        val singleSeason = episodes.map { it.se }
+            .distinct().size == 1
+        val remap = marker != null &&
+            marker.first == marker.last &&
+            marker.first == target.se &&
+            singleSeason
+        return when {
+            target.se == 0 && target.ep == 0 ->
+                episodes.firstOrNull() ?: target
+            else -> episodes.firstOrNull {
+                it.se == target.se && it.ep == target.ep
+            } ?: if (remap) {
+                episodes.firstOrNull { it.ep == target.ep }
+                    ?: target
+            } else {
+                target
+            }
+        }
     }
 
     /**
@@ -3562,6 +3696,7 @@ object Logic {
     private const val CLIENT_LOG_MAX_KODE = 999_999
     private const val CLIENT_LOG_VERSION_MAX = 12
     private const val CLIENT_LOG_SEBAB_MAX = 40
+    private const val CLIENT_LOG_MAX_DUB = 999
     private const val HTTP_UNAUTHORIZED = 401
     private const val HTTP_FORBIDDEN = 403
 
@@ -3586,6 +3721,8 @@ object Logic {
         setOf("", "MVB", "MVW", "XVD", "NX", "PNH", "R34", "CSM")
     private val clientLogKelasRegex =
         Regex("[A-Za-z][A-Za-z0-9]{0,39}(Exception|Error)")
+    private val clientLogSumberKosongRegex =
+        Regex("dub-\\d{1,3}-var-\\d{1,3}")
 
     /**
      * Kejadian log bersih dari bahan mentah; jenis asing
@@ -3603,6 +3740,8 @@ object Logic {
         val sebabBersih = when {
             raw.sebab in clientLogSebab -> raw.sebab
             clientLogKelasRegex.matches(raw.sebab) -> raw.sebab
+            clientLogSumberKosongRegex.matches(raw.sebab) ->
+                raw.sebab
             else -> ""
         }
         val bersih = ClientLogEvent(
@@ -3637,6 +3776,20 @@ object Logic {
             "exception"
         }
     }
+
+    /**
+     * Sebab sumber kosong: hanya jumlah dub gabungan dan
+     * kandidat varian fallback yang dicoba (angka
+     * ter-clamp), tanpa judul/URL/token. Membedakan
+     * "dub ada tapi semua kosong" dari "varian tidak
+     * ketemu sama sekali" di log server.
+     */
+    fun clientLogSumberKosongSebab(
+        jumlahDub: Int,
+        jumlahVarian: Int
+    ): String = "dub-" +
+        "${jumlahDub.coerceIn(0, CLIENT_LOG_MAX_DUB)}" +
+        "-var-${jumlahVarian.coerceIn(0, MAX_VARIANT_FALLBACK)}"
 
     /** Kategori dub sumber tanpa label mentah upstream. */
     fun clientLogDubSebab(label: String): String =

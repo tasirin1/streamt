@@ -85,6 +85,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     // hasil pencarian, bukan sumber/token; dibatasi supaya
     // sesi panjang tidak membengkak.
     private val variantCache = HashMap<String, List<CatalogItem>>()
+
+    // Jumlah kandidat varian fallback terakhir dicoba,
+    // untuk sebab log sumber kosong (angka saja).
+    @Volatile
+    private var lastVariantCount = 0
     private val main = Handler(Looper.getMainLooper())
 
     // Activity sudah dihancurkan (keluar aplikasi): tugas
@@ -3047,7 +3052,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 !it.adult && !Logic.isAdultProvider(it.provider)
             },
             excludeIds = emptySet(),
-            max = Logic.MAX_VARIANT_DETAILS * 2
+            max = Logic.MAX_VARIANT_FALLBACK
         )
         if (matches.isNotEmpty() || !result.hadError) {
             synchronized(variantCache) {
@@ -3569,7 +3574,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         ) {
             return own
         }
-        val other = fetchOtherProviderSources(detail, ep)
+        val other = fetchOtherProviderSources(
+            detail, ep, ownEmpty = own.first.isEmpty()
+        )
         return Logic.sortSources(
             own.first + other.first,
             hevcSupported
@@ -4054,8 +4061,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      */
     private fun fetchOtherProviderSources(
         detail: Api.Detail, ep: Episode,
+        ownEmpty: Boolean = false
     ): Pair<List<PlaySource>, List<Caption>> =
-        fetchOtherProviderSourcesProgressive(detail, ep) { _, _ -> }
+        fetchOtherProviderSourcesProgressive(
+            detail, ep, ownEmpty
+        ) { _, _ -> }
 
     /**
      * Sama [fetchOtherProviderSources], tapi tiap provider
@@ -4067,10 +4077,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * + "[indonesian]", server + perangkat, ter-cache);
      * subject yang sudah jadi dub gabungan dilewati karena
      * jalur perangkat+server detail sudah mencobanya.
+     * Pengecualian [ownEmpty] (jalur utama kosong): subject
+     * pemilik season tujuan yang tercakup dicoba ulang
+     * dengan remap episode varian, karena jalur utama
+     * memintanya se tujuan apa adanya (subject S16
+     * internal se=1 menjawab kosong).
      */
     private fun fetchOtherProviderSourcesProgressive(
         detail: Api.Detail,
         ep: Episode,
+        ownEmpty: Boolean = false,
         onPartial: (List<PlaySource>, List<Caption>) -> Unit
     ): Pair<List<PlaySource>, List<Caption>> {
         // Subject tercakup: wakil + semua dub gabungan.
@@ -4079,7 +4095,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val jobs = if (Logic.isAdultItem(detail.item)) {
             adultVariantJobs(detail, ep, coveredIds, onPartial)
         } else {
-            normalVariantJobs(detail, ep, coveredIds, onPartial)
+            normalVariantJobs(
+                detail, ep, coveredIds, ownEmpty, onPartial
+            )
         }
         val all = jobs.map { job -> submitIo { job() } }
             .map { f ->
@@ -4094,17 +4112,25 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     // gabungan (provider sendiri + lain, kata polos +
     // "[indonesian]", server + perangkat, ter-cache),
     // subject yang sudah jadi dub gabungan dilewati.
+    // Fallback memakai sampai 12 kandidat sadar season
+    // tujuan: subject pemilik season jauh tidak terpotong
+    // batas detail gabungan 6 (Dunia Terbalik S16).
     private fun normalVariantJobs(
         detail: Api.Detail,
         ep: Episode,
         coveredIds: Set<String>,
+        ownEmpty: Boolean,
         onPartial: (List<PlaySource>, List<Caption>) -> Unit
     ): List<() -> Pair<List<PlaySource>, List<Caption>>> {
         val matches = Logic.selectVariantMatches(
             detail.item,
             variantCandidates(detail.item),
-            excludeIds = coveredIds
+            excludeIds = coveredIds,
+            max = Logic.MAX_VARIANT_FALLBACK,
+            targetSeason = ep.se,
+            includeCoveredSeasonMatch = ownEmpty
         )
+        lastVariantCount = matches.size
         return matches.groupBy { it.provider }
             .map { (_, providerMatches) ->
                 {
@@ -4181,6 +4207,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * dicoba walau daftar episode varian tidak memuatnya:
      * daftar per-season bisa tidak lengkap, subject yang
      * salah season menjawab kosong dan yang benar terisi.
+     * Subject satu season berjudul season tujuan tapi
+     * episode internalnya se lain di-remap season
+     * tunggalnya ([Logic.variantEpisode]).
      */
     private fun variantSources(
         detail: Api.Detail,
@@ -4193,13 +4222,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         for (match in matches) {
             val other = fetchVariantDetail(match, detail.item)
                 ?: continue
-            val otherEp = other.episodes.firstOrNull {
-                it.se == ep.se && it.ep == ep.ep
-            } ?: if (ep.se == 0 && ep.ep == 0) {
-                other.episodes.firstOrNull() ?: ep
+            val variantTitle = if (
+                Logic.titleCoversSeason(match.title, ep.se)
+            ) {
+                match.title
             } else {
-                ep
+                other.item.title
             }
+            val otherEp = Logic.variantEpisode(
+                variantTitle,
+                other.episodes,
+                ep
+            )
             val found = fetchSourcesForProgressive(
                 other,
                 otherEp,
@@ -4284,7 +4318,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val resolved = if (own.first.isNotEmpty()) {
             own
         } else {
-            fetchOtherProviderSources(detail, ep)
+            fetchOtherProviderSources(
+                detail, ep, ownEmpty = true
+            )
         }
         return Logic.sortSources(resolved.first, hevcSupported) to
             resolved.second
@@ -4385,7 +4421,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 sumberLogged = true
                 clogSumber(
                     if (shown.isEmpty()) "kosong" else "ok",
-                    detail.item.provider, ep, displayedSources.size)
+                    detail.item.provider, ep,
+                    displayedSources.size,
+                    sebab = if (shown.isEmpty()) {
+                        Logic.clientLogSumberKosongSebab(
+                            detail.dubs.size,
+                            lastVariantCount
+                        )
+                    } else {
+                        ""
+                    }
+                )
             }
             if (shown.isEmpty() && !collecting) {
                 setStatus("Sumber kosong untuk episode ini.")
@@ -4472,7 +4518,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 applyPartial(own.first, own.second, collecting = true)
                 val other = fetchOtherProviderSourcesProgressive(
                     detail,
-                    ep
+                    ep,
+                    ownEmpty = own.first.isEmpty()
                 ) { s, c -> applyPartial(s, c, collecting = true) }
                 applyPartial(other.first, other.second, collecting = false)
             } catch (e: Api.RoomGateException) {

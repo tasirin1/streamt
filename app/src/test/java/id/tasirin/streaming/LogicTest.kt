@@ -2523,6 +2523,246 @@ class LogicTest {
         assertEquals(listOf("rentang"), pilihan.map { it.id })
     }
 
+    // STB pemilik 2027-01-01: Dunia Terbalik S16 E1 sumber
+    // kosong berulang. Subject per-season series panjang
+    // tahunnya tahun season itu, beda dari wakil: penanda
+    // season eksplisit (S16 / rentang) boleh beda tahun,
+    // remake tanpa penanda tetap ditolak beda tahun.
+    @Test fun varianSeasonPanjangBedaTahunBolehRemakeTidak() {
+        fun item(
+            id: String,
+            title: String,
+            type: String = "series",
+            year: String = "2017"
+        ) = CatalogItem(
+            id, title, type, "", year, "", "8.0", "d$id",
+            "moviebox"
+        )
+        val wakil = item("wakil", "Dunia Terbalik")
+        assertTrue(
+            Logic.isVariantOf(
+                wakil,
+                item("s16", "Dunia Terbalik S16", year = "2023")
+            )
+        )
+        assertTrue(
+            Logic.isVariantOf(
+                item("s16b", "Dunia Terbalik S16", year = "2023"),
+                wakil
+            )
+        )
+        assertTrue(
+            Logic.isVariantOf(
+                wakil,
+                item(
+                    "rentang16",
+                    "Dunia Terbalik S1-S16",
+                    year = "2023"
+                )
+            )
+        )
+        assertTrue(
+            Logic.isVariantOf(
+                wakil,
+                item(
+                    "season16",
+                    "Dunia Terbalik Season 16",
+                    year = "2023"
+                )
+            )
+        )
+        // Remake film/series tanpa penanda season: beda
+        // tahun tetap bukan varian (Avengers 2012 vs 1998).
+        assertFalse(
+            Logic.isVariantOf(
+                item("av2012", "Avengers", "movie", "2012"),
+                item("av1998", "Avengers", "movie", "1998")
+            )
+        )
+        assertFalse(
+            Logic.isVariantOf(
+                wakil,
+                item("remake", "Dunia Terbalik", year = "2023")
+            )
+        )
+        // Penanda S1 saja bukan bukti series panjang:
+        // remake S1 beda tahun tetap ditolak.
+        assertFalse(
+            Logic.isVariantOf(
+                item("lama", "Judul Lama", year = "2000"),
+                item("baru", "Judul Lama S1", year = "2024")
+            )
+        )
+        // Film berpenanda season bukan series: tetap tolak.
+        assertFalse(
+            Logic.isVariantOf(
+                item("film", "Dunia Terbalik", "movie", "2017"),
+                item(
+                    "filmS16",
+                    "Dunia Terbalik S16",
+                    "movie",
+                    "2023"
+                )
+            )
+        )
+    }
+
+    // Pemilihan varian sadar season tujuan: subject pemilik
+    // S16 tidak terpotong cap oleh varian polos rating
+    // tinggi, termasuk di kolam cache 12 dan saat tahun
+    // wakil kosong (filter tahun terbanyak). Fallback
+    // sumber kosong memakai sampai 12 kandidat.
+    @Test fun pilihanVarianSadarSeasonTujuanDanCap12() {
+        fun item(
+            id: String,
+            title: String,
+            year: String = "2017",
+            rating: String = "9.0"
+        ) = CatalogItem(
+            id, title, "series", "", year, "", rating,
+            "d$id", "moviebox"
+        )
+        val wakil = item("wakil", "Dunia Terbalik")
+        val polos = (1..12).map {
+            item("polos$it", "Dunia Terbalik")
+        }
+        val s16 = item(
+            "s16", "Dunia Terbalik S16",
+            year = "2023", rating = "5.0"
+        )
+        val kolam = Logic.selectVariantMatches(
+            wakil,
+            polos + s16,
+            excludeIds = emptySet(),
+            max = Logic.MAX_VARIANT_FALLBACK
+        )
+        assertEquals(12, Logic.MAX_VARIANT_FALLBACK)
+        assertTrue(kolam.any { it.id == "s16" })
+        val tujuan = Logic.selectVariantMatches(
+            wakil,
+            polos + s16,
+            excludeIds = emptySet(),
+            max = 6,
+            targetSeason = 16
+        )
+        assertEquals("s16", tujuan.first().id)
+        // Tahun wakil kosong: S16 beda tahun tidak dibuang
+        // filter tahun terbanyak.
+        val wakilTanpaTahun = item(
+            "wakil2", "Dunia Terbalik", year = ""
+        )
+        val tanpaTahun = Logic.selectVariantMatches(
+            wakilTanpaTahun,
+            polos + s16,
+            excludeIds = emptySet(),
+            max = 6,
+            targetSeason = 16
+        )
+        assertEquals("s16", tanpaTahun.first().id)
+        // Subject S16 yang sudah tercakup dub gabungan
+        // hanya dicoba ulang fallback bila jalur utama
+        // kosong (remap episode), bukan selalu.
+        val tercakup = Logic.selectVariantMatches(
+            wakil,
+            listOf(s16),
+            excludeIds = setOf("s16"),
+            max = 12,
+            targetSeason = 16
+        )
+        assertTrue(tercakup.isEmpty())
+        val cobaUlang = Logic.selectVariantMatches(
+            wakil,
+            listOf(s16),
+            excludeIds = setOf("s16"),
+            max = 12,
+            targetSeason = 16,
+            includeCoveredSeasonMatch = true
+        )
+        assertEquals(listOf("s16"), cobaUlang.map { it.id })
+    }
+
+    // Remap episode varian: subject S16 episode internalnya
+    // se=1, minta se=1 ep sama; subject season lain tidak
+    // di-remap jadi episode salah season.
+    @Test fun remapEpisodeVarianSatuSeason() {
+        val internalS1 = (1..10).map { Episode(1, it, "") }
+        assertEquals(
+            Episode(1, 1, ""),
+            Logic.variantEpisode(
+                "Dunia Terbalik S16",
+                internalS1,
+                Episode(16, 1, "")
+            )
+        )
+        // Tepat ada: pakai tepat.
+        assertEquals(
+            Episode(16, 2, ""),
+            Logic.variantEpisode(
+                "Dunia Terbalik S16",
+                listOf(Episode(16, 1, ""), Episode(16, 2, "")),
+                Episode(16, 2, "")
+            )
+        )
+        // Subject S15 bukan pemilik S16: tidak remap.
+        assertEquals(
+            Episode(16, 1, ""),
+            Logic.variantEpisode(
+                "Dunia Terbalik S15",
+                internalS1,
+                Episode(16, 1, "")
+            )
+        )
+        // Judul polos satu season: tidak remap (bisa S1).
+        assertEquals(
+            Episode(16, 1, ""),
+            Logic.variantEpisode(
+                "Dunia Terbalik",
+                internalS1,
+                Episode(16, 1, "")
+            )
+        )
+        // Ep tidak ada di season tunggal: tetap episode
+        // tujuan (daftar bisa tidak lengkap).
+        assertEquals(
+            Episode(16, 99, ""),
+            Logic.variantEpisode(
+                "Dunia Terbalik S16",
+                internalS1,
+                Episode(16, 99, "")
+            )
+        )
+        // Film se0/ep0: episode pertama varian.
+        assertEquals(
+            Episode(1, 1, ""),
+            Logic.variantEpisode(
+                "Film Apa",
+                internalS1,
+                Episode(0, 0, "Film")
+            )
+        )
+    }
+
+    // Sebab sumber kosong hanya hitungan dub/varian,
+    // lolos whitelist log klien apa adanya.
+    @Test fun sebabSumberKosongHitunganSaja() {
+        assertEquals(
+            "dub-3-var-0",
+            Logic.clientLogSumberKosongSebab(3, 0)
+        )
+        assertEquals(
+            "dub-0-var-12",
+            Logic.clientLogSumberKosongSebab(-1, 99)
+        )
+        val e = Logic.clientLogEvent(
+            ClientLogEvent(
+                0, "sumber", status = "kosong",
+                provider = "moviebox", se = 16, ep = 1,
+                sebab = Logic.clientLogSumberKosongSebab(3, 0)
+            )
+        )
+        assertEquals("dub-3-var-0", e?.sebab)
+    }
+
     @Test fun detailWakilS1S6BukanVarianIndonesian66() {
         fun item(id: String, title: String, rating: String) = CatalogItem(
             id,

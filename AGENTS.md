@@ -90,6 +90,19 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
 - Preload episode berikut senyap tanpa indikator teks,
   transisi tanpa kontrol/layar hitam, auto-next hanya
   sisa <=2 detik. Klik Riwayat langsung putar.
+- Varian season panjang (0.1.53): subject per-season
+  series berpenanda eksplisit ("S16", "Season 16",
+  "S1-S16") boleh beda tahun dari wakil (tahunnya tahun
+  season itu); remake tanpa penanda dan penanda "S1"
+  saja tetap ditolak beda tahun. Pemilihan varian sadar
+  season tujuan, fallback sumber kosong sampai 12
+  kandidat, subject pemilik season tercakup dicoba
+  ulang saat jalur utama kosong. Episode varian satu
+  season berjudul season tujuan tapi internal se lain
+  di-remap season tunggalnya; subject season
+  lain/polos/rentang tidak di-remap (sumber salah
+  season lebih buruk dari kosong). Sebab log sumber
+  kosong `dub-<n>-var-<m>` angka saja.
 
 ## Closed-source / anti-bocor
 
