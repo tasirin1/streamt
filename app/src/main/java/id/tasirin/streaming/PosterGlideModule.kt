@@ -2,9 +2,9 @@ package id.tasirin.streaming
 
 import android.content.Context
 import com.bumptech.glide.Glide
+import com.bumptech.glide.GlideBuilder
 import com.bumptech.glide.Priority
 import com.bumptech.glide.Registry
-import com.bumptech.glide.annotation.GlideModule
 import com.bumptech.glide.load.DataSource
 import com.bumptech.glide.load.Options
 import com.bumptech.glide.load.data.DataFetcher
@@ -12,7 +12,7 @@ import com.bumptech.glide.load.model.GlideUrl
 import com.bumptech.glide.load.model.ModelLoader
 import com.bumptech.glide.load.model.ModelLoaderFactory
 import com.bumptech.glide.load.model.MultiModelLoaderFactory
-import com.bumptech.glide.module.AppGlideModule
+import com.bumptech.glide.module.GlideModule
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
@@ -32,8 +32,18 @@ import okhttp3.Request
  * berjalan tanpa token. Poster eksternal tanpa header token
  * tetap bisa redirect seperti biasa.
  */
-@GlideModule
-class PosterGlideModule : AppGlideModule() {
+// Wajib mengimplementasikan GlideModule (interface lama
+// yang dituntut ManifestParser untuk meta-data manifest),
+// BUKAN AppGlideModule: AppGlideModule hanya ditemukan
+// lewat annotation processor, dan mendaftarkannya di
+// meta-data membuat Glide melempar RuntimeException
+// "Expected instanceof GlideModule" saat poster pertama
+// dimuat (crash terus berhenti v0.1.64 di HP pemilik).
+class PosterGlideModule : GlideModule {
+    override fun applyOptions(context: Context, builder: GlideBuilder) {
+        // Opsi bawaan Glide dipertahankan.
+    }
+
     override fun registerComponents(context: Context, glide: Glide, registry: Registry) {
         registry.replace(GlideUrl::class.java, InputStream::class.java, PosterLoaderFactory())
     }

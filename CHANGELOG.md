@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [0.1.65] - 2027-01-01
+
+### Fixed
+
+- Crash terus berhenti v0.1.64 sesudah katalog tampil:
+  PosterGlideModule terdaftar di meta-data manifest
+  sebagai GlideModule tetapi mewarisi AppGlideModule,
+  yang bukan implementasi interface GlideModule yang
+  dituntut ManifestParser Glide, sehingga poster pertama
+  melempar RuntimeException. Modul kini mengimplementasikan
+  GlideModule langsung; loader poster OkHttp pelepas token
+  redirect lintas host tetap jalan. Tes regresi
+  crashPosterGlideModuleManifest.
+
 ## [0.1.64] - 2027-01-01
 
 ### Fixed

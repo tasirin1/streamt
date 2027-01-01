@@ -3680,4 +3680,16 @@ class LogicTest {
         assertFalse(Logic.chatShouldAutoScroll(atBottom = false, force = false))
         assertTrue(Logic.chatShouldAutoScroll(atBottom = false, force = true))
     }
+
+    @Test fun crashPosterGlideModuleManifest() {
+        // Meta-data manifest android:value="GlideModule"
+        // dibaca ManifestParser Glide yang menuntut instanceof
+        // com.bumptech.glide.module.GlideModule; AppGlideModule
+        // bukan implementasinya, jadi v0.1.64 crash
+        // RuntimeException saat poster pertama dimuat.
+        assertTrue(
+            com.bumptech.glide.module.GlideModule::class.java
+                .isAssignableFrom(PosterGlideModule::class.java)
+        )
+    }
 }
