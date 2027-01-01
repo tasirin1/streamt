@@ -858,11 +858,11 @@ class LogicTest {
         // Lane hanya paruh atas, tidak menutupi tengah berlebihan.
         assertEquals(6, Logic.danmakuLaneTopPercent(0))
         assertEquals(76, Logic.danmakuLaneTopPercent(5))
-        assertTrue(Logic.danmakuShouldFly(true, false, 0))
-        assertFalse(Logic.danmakuShouldFly(false, false, 0))
-        assertFalse(Logic.danmakuShouldFly(true, false, 0))
-        assertFalse(Logic.danmakuShouldFly(true, true, 0))
-        assertFalse(Logic.danmakuShouldFly(true, false, 12))
+        assertTrue(Logic.danmakuShouldFly(true, true, false, 0))
+        assertFalse(Logic.danmakuShouldFly(false, true, false, 0))
+        assertFalse(Logic.danmakuShouldFly(true, false, false, 0))
+        assertFalse(Logic.danmakuShouldFly(true, true, true, 0))
+        assertFalse(Logic.danmakuShouldFly(true, true, false, 12))
     }
 
     @Test fun errorLamaBersihBegituSukses() {
@@ -1838,11 +1838,11 @@ class LogicTest {
         assertFalse(Logic.sameEpisode(ep(1, 2), ep(1, 3)))
         assertFalse(Logic.sameEpisode(null, ep(1, 2)))
         // Reuse player/view hanya transisi di layar player.
-        assertTrue(Logic.shouldSeamlessTransition(true, true, "player"))
+        assertTrue(Logic.shouldSeamlessTransition(true, true, true, "player"))
         assertFalse(Logic.shouldSeamlessTransition(false, true, true, "player"))
         assertFalse(Logic.shouldSeamlessTransition(true, false, true, "player"))
-        assertFalse(Logic.shouldSeamlessTransition(true, false, "player"))
-        assertFalse(Logic.shouldSeamlessTransition(true, true, "detail"))
+        assertFalse(Logic.shouldSeamlessTransition(true, true, false, "player"))
+        assertFalse(Logic.shouldSeamlessTransition(true, true, true, "detail"))
         // Kontrol ditekan selama transisi; D-pad/sentuh
         // pengguna yang memunculkannya lagi.
         assertTrue(Logic.shouldSuppressController(true, userInput = false))

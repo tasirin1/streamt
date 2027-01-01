@@ -6713,8 +6713,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
             override fun onPlayerError(error: PlaybackException) {
                 if (exo !== player) return
-                // Error item antrean: keadaan episode berikut
-                // diterapkan dulu (fallback tidak memakai lama).
+                // Error antrean: keadaan berikut diterapkan dulu.
                 if (queuedNext != null && exo.currentMediaItemIndex > 0) {
                     applyQueuedTransition(exo)
                 }
