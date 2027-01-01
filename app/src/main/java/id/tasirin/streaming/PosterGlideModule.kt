@@ -2,6 +2,7 @@ package id.tasirin.streaming
 
 import android.content.Context
 import com.bumptech.glide.Glide
+import com.bumptech.glide.Priority
 import com.bumptech.glide.Registry
 import com.bumptech.glide.annotation.GlideModule
 import com.bumptech.glide.load.DataSource
@@ -12,12 +13,12 @@ import com.bumptech.glide.load.model.ModelLoader
 import com.bumptech.glide.load.model.ModelLoaderFactory
 import com.bumptech.glide.load.model.MultiModelLoaderFactory
 import com.bumptech.glide.module.AppGlideModule
-import okhttp3.Call
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
+import okhttp3.Call
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /**
  * Loader poster Glide lewat OkHttp (S1 challenge v0.1.63).
@@ -33,21 +34,12 @@ import java.util.concurrent.TimeUnit
  */
 @GlideModule
 class PosterGlideModule : AppGlideModule() {
-    override fun registerComponents(
-        context: Context,
-        glide: Glide,
-        registry: Registry
-    ) {
-        registry.replace(
-            GlideUrl::class.java,
-            InputStream::class.java,
-            PosterLoaderFactory()
-        )
+    override fun registerComponents(context: Context, glide: Glide, registry: Registry) {
+        registry.replace(GlideUrl::class.java, InputStream::class.java, PosterLoaderFactory())
     }
 }
 
-private class PosterLoaderFactory :
-    ModelLoaderFactory<GlideUrl, InputStream> {
+private class PosterLoaderFactory : ModelLoaderFactory<GlideUrl, InputStream> {
     private companion object {
         const val CONNECT_TIMEOUT_SEC = 5L
         const val READ_TIMEOUT_SEC = 10L
@@ -58,12 +50,12 @@ private class PosterLoaderFactory :
         .connectTimeout(CONNECT_TIMEOUT_SEC, TimeUnit.SECONDS)
         .readTimeout(READ_TIMEOUT_SEC, TimeUnit.SECONDS)
         .callTimeout(CALL_TIMEOUT_SEC, TimeUnit.SECONDS)
-        .addNetworkInterceptor(Api.tokenStripInterceptor())
+        .addNetworkInterceptor(HttpGuard.tokenStripInterceptor())
         .build()
 
-    override fun build(
-        multiFactory: MultiModelLoaderFactory
-    ): ModelLoader<GlideUrl, InputStream> = PosterLoader(client)
+    override fun build(multiFactory: MultiModelLoaderFactory): ModelLoader<GlideUrl, InputStream> {
+        return PosterLoader(client)
+    }
 
     override fun teardown() {
         client.dispatcher.executorService.shutdown()
@@ -71,16 +63,15 @@ private class PosterLoaderFactory :
     }
 }
 
-private class PosterLoader(
-    private val client: OkHttpClient
-) : ModelLoader<GlideUrl, InputStream> {
+private class PosterLoader(private val client: OkHttpClient) : ModelLoader<GlideUrl, InputStream> {
     override fun buildLoadData(
         model: GlideUrl,
         width: Int,
         height: Int,
         options: Options
-    ): ModelLoader.LoadData<InputStream> =
-        ModelLoader.LoadData(model, PosterFetcher(client, model))
+    ): ModelLoader.LoadData<InputStream> {
+        return ModelLoader.LoadData(model, PosterFetcher(client, model))
+    }
 
     override fun handles(model: GlideUrl): Boolean = true
 }
@@ -89,13 +80,13 @@ private class PosterFetcher(
     private val client: OkHttpClient,
     private val model: GlideUrl
 ) : DataFetcher<InputStream> {
-    @Volatile private var call: Call? = null
-    @Volatile private var stream: InputStream? = null
+    @Volatile
+    private var call: Call? = null
 
-    override fun loadData(
-        priority: com.bumptech.glide.Priority,
-        callback: DataFetcher.DataCallback<in InputStream>
-    ) {
+    @Volatile
+    private var stream: InputStream? = null
+
+    override fun loadData(priority: Priority, callback: DataFetcher.DataCallback<in InputStream>) {
         val builder = Request.Builder().url(model.toStringUrl())
         for ((name, value) in model.headers) {
             builder.header(name, value)
@@ -107,9 +98,7 @@ private class PosterFetcher(
             val body = response.body
             if (!response.isSuccessful || body == null) {
                 response.close()
-                callback.onLoadFailed(
-                    IOException("poster HTTP ${response.code}")
-                )
+                callback.onLoadFailed(IOException("poster HTTP ${response.code}"))
                 return
             }
             val input = body.byteStream()
@@ -129,8 +118,7 @@ private class PosterFetcher(
         call?.cancel()
     }
 
-    override fun getDataClass(): Class<InputStream> =
-        InputStream::class.java
+    override fun getDataClass(): Class<InputStream> = InputStream::class.java
 
     override fun getDataSource(): DataSource = DataSource.REMOTE
 }

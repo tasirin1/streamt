@@ -266,7 +266,7 @@ class MovieBoxMobile(
                             }
                         } catch (_: Exception) { /* abaikan */ }
                     }
-                    val text = Api.readBodyCapped(resp) ?: return@use null
+                    val text = HttpGuard.readBodyCapped(resp, Api.MAX_BODY_BYTES) ?: return@use null
                     if (text.isEmpty()) return@use null
                     val root = try { JSONObject(text) } catch (_: Exception) { null }
                         ?: return@use null
@@ -566,7 +566,7 @@ class MovieBoxMobile(
             }
         }
         val root = runCatching {
-            JSONObject(Api.readBodyCapped(resp) ?: "")
+            JSONObject(HttpGuard.readBodyCapped(resp, Api.MAX_BODY_BYTES) ?: "")
         }.getOrNull()
         val data = root?.optJSONObject("data")
         return if (resp.isSuccessful && root?.optInt("code") == 0 && data != null) {
@@ -781,7 +781,7 @@ class MovieBoxMobile(
             }
         }
         val root = try {
-            JSONObject(Api.readBodyCapped(resp) ?: "")
+            JSONObject(HttpGuard.readBodyCapped(resp, Api.MAX_BODY_BYTES) ?: "")
         } catch (_: Exception) {
             null
         }

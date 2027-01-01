@@ -1,6 +1,5 @@
 package id.tasirin.streaming
 
-import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -48,52 +47,6 @@ class Api {
         const val MAX_SYNC_STATE_CHARS = 16384
         const val MAX_SYNC_FRAME_CHARS = 15000
 
-        /**
-         * Lepas header token room/poster/mode dewasa pada hop
-         * jaringan yang hostnya bukan server sendiri (S1
-         * challenge v0.1.63). Network interceptor jalan per
-         * hop termasuk redirect: OkHttp hanya melepas
-         * Authorization lintas host, header custom ikut, jadi
-         * redirect 302 server/CDN ke host lain dulu membawa
-         * token. Hop kembali ke server tetap ber-token karena
-         * request asal tidak diubah interceptor ini.
-         */
-        fun tokenStripInterceptor(): Interceptor = Interceptor { chain ->
-            val req = chain.request()
-            if (Logic.isServerUrl(req.url.toString())) {
-                chain.proceed(req)
-            } else {
-                chain.proceed(
-                    req.newBuilder()
-                        .removeHeader(S.H_ROOM)
-                        .removeHeader(S.H_POSTER)
-                        .removeHeader(S.H_ADULT)
-                        .build()
-                )
-            }
-        }
-
-        /**
-         * Baca body JSON dengan cap terbukti (R4): peek
-         * cap+1, body lebih besar = null (ditolak), bukan
-         * terpotong diam-diam lalu gagal parse setengah.
-         * Memori tetap terikat cap walau server/MITM mengirim
-         * body raksasa atau gzip mengembang.
-         */
-        fun readBodyCapped(response: Response): String? {
-            val declared = response.body?.contentLength() ?: -1L
-            if (Logic.isBodyTooLarge(declared, 0, MAX_BODY_BYTES)) {
-                return null
-            }
-            val text = response.peekBody(MAX_BODY_BYTES + 1).string()
-            return if (
-                Logic.isBodyTooLarge(-1L, text.length, MAX_BODY_BYTES)
-            ) {
-                null
-            } else {
-                text
-            }
-        }
     }
 
     // Timeout sambung pendek supaya gagal cepat terasa; baca tetap
@@ -111,7 +64,7 @@ class Api {
         .readTimeout(60, TimeUnit.SECONDS)
         // S1: token tidak ikut redirect lintas host; semua
         // klien turunan (API/log/player/MovieBox) mewarisi.
-        .addNetworkInterceptor(tokenStripInterceptor())
+        .addNetworkInterceptor(HttpGuard.tokenStripInterceptor())
         // Ping protokol WebSocket 20 detik: koneksi half-open
         // (NAT/router membuang sesi diam, jaringan pindah)
         // gagal terdeteksi OkHttp dan jalur reconnect jalan,
@@ -197,7 +150,7 @@ class Api {
         // Body dibatasi terbukti: respons raksasa ditolak,
         // tidak menghabiskan memori STB dan tidak terpotong
         // diam-diam (katalog/detail sah jauh di bawah batas).
-        val text = readBodyCapped(response)
+        val text = HttpGuard.readBodyCapped(response, MAX_BODY_BYTES)
             ?: throw IllegalStateException(Logic.GENERIC_ERROR)
         if (Logic.isGatewayError(response.code)) {
             throw GatewayException(response.code)
