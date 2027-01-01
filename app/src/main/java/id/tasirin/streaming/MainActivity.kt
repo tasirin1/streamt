@@ -2980,9 +2980,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             rerenderFeedChips = {
                 val stillCatalog = screenKind == "catalog" &&
                     instance == screenInstance
-                if (stillCatalog && !adultMode &&
+                val feedReady = !adultMode &&
                     mobile.feedSections.isNotEmpty()
-                ) {
+                if (stillCatalog && feedReady) {
                     renderChips(
                         listOf("" to "Semua") + mobile.feedSections +
                             Logic.FRANCHISE_CHIPS + lastGenreSections

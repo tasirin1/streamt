@@ -3939,6 +3939,7 @@ object Logic {
      * keluar player ke katalog tetap melihat jalan masuk
      * lagi selama host masih memutar.
      */
+    @Suppress("LongParameterList")
     fun roomBannerLabel(
         title: String,
         hasUrl: Boolean,
