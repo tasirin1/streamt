@@ -846,13 +846,20 @@ object Logic {
      * anchor heartbeat 2 detik (klien sah 5 detik), aksi lain
      * 200 ms. Aksi asing tidak pernah boleh.
      */
+    const val SYNC_ANCHOR_MIN_MS = 2000L
+    const val SYNC_MIN_MS = 200L
+
     fun syncSendAllowed(
         action: String,
         lastSentMs: Long,
         nowMs: Long
     ): Boolean {
         if (!isSyncSendAction(action)) return false
-        val minMs = if (action == "anchor") 2000L else 200L
+        val minMs = if (action == "anchor") {
+            SYNC_ANCHOR_MIN_MS
+        } else {
+            SYNC_MIN_MS
+        }
         return lastSentMs <= 0L || nowMs - lastSentMs >= minMs
     }
 
@@ -867,9 +874,13 @@ object Logic {
      * rotasi token dari frame joined bentuk asing ditolak,
      * token lama yang sah tidak ditimpa.
      */
+    const val ROOM_TOKEN_MIN_LENGTH = 16
+    const val ROOM_TOKEN_MAX_LENGTH = 64
+
     fun isRoomTokenShape(token: String): Boolean {
         val t = token.trim()
-        return t.length in 16..64 && t.all {
+        return t.length in
+            ROOM_TOKEN_MIN_LENGTH..ROOM_TOKEN_MAX_LENGTH && t.all {
             it.isLetterOrDigit() || it == '-' || it == '_'
         }
     }
@@ -887,7 +898,9 @@ object Logic {
         peekedChars.toLong() > capBytes
 
     /** Page katalog/search sah 1..50; negatif dilipat ke 1. */
-    fun clampPage(page: Int): Int = page.coerceIn(1, 50)
+    const val PAGE_MAX = 50
+
+    fun clampPage(page: Int): Int = page.coerceIn(1, PAGE_MAX)
 
     /** Season/episode sah >= 0 (0 = film); negatif ke 0. */
     fun clampSeEp(value: Int): Int = value.coerceAtLeast(0)

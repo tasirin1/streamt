@@ -58,6 +58,7 @@ class MovieBoxMobile(
         private const val MAX_HUNT_ATTEMPTS = 24
         private const val MAX_SOURCES_PER_DUB = 200
         private const val MAX_CAPTIONS = 100
+        private const val MILLIS_PER_SECOND = 1000L
     }
 
     // Host didekode sesaat per request dari S (pecah dua
@@ -150,7 +151,7 @@ class MovieBoxMobile(
      * yang menyeberang lagi; bentuk/waktu sama seperti dulu.
      */
     private fun h5ClientToken(): String {
-        val ts = System.currentTimeMillis() / 1000
+        val ts = System.currentTimeMillis() / MILLIS_PER_SECOND
         return "$ts,${md5Hex(ts.toString().reversed())}"
     }
 

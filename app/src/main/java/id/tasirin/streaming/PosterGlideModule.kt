@@ -48,10 +48,16 @@ class PosterGlideModule : AppGlideModule() {
 
 private class PosterLoaderFactory :
     ModelLoaderFactory<GlideUrl, InputStream> {
+    private companion object {
+        const val CONNECT_TIMEOUT_SEC = 5L
+        const val READ_TIMEOUT_SEC = 10L
+        const val CALL_TIMEOUT_SEC = 15L
+    }
+
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .callTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(CONNECT_TIMEOUT_SEC, TimeUnit.SECONDS)
+        .readTimeout(READ_TIMEOUT_SEC, TimeUnit.SECONDS)
+        .callTimeout(CALL_TIMEOUT_SEC, TimeUnit.SECONDS)
         .addNetworkInterceptor(Api.tokenStripInterceptor())
         .build()
 
@@ -109,7 +115,7 @@ private class PosterFetcher(
             val input = body.byteStream()
             stream = input
             callback.onDataReady(input)
-        } catch (e: Exception) {
+        } catch (e: IOException) {
             callback.onLoadFailed(e)
         }
     }

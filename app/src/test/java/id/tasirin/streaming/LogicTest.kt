@@ -38,7 +38,7 @@ class LogicTest {
         // S4: bentuk token rotasi.
         assertTrue(Logic.isRoomTokenShape("a".repeat(24)))
         assertFalse(Logic.isRoomTokenShape("pendek"))
-        assertFalse(Logic.isRoomTokenShape("a".repeat(23) + " "))
+        assertFalse(Logic.isRoomTokenShape("a".repeat(12) + " " + "a".repeat(11)))
         assertFalse(Logic.isRoomTokenShape("a".repeat(65)))
         // R4: cap body terdeklarasi/terbukti.
         assertTrue(Logic.isBodyTooLarge(4000001, 0, 4000000))

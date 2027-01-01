@@ -44,6 +44,9 @@ class Api {
         const val MAX_SOURCES = 200
         const val MAX_CAPTIONS = 100
         const val MAX_ROOM_LIST = 200
+        const val MAX_WS_ID_CHARS = 64
+        const val MAX_SYNC_STATE_CHARS = 16384
+        const val MAX_SYNC_FRAME_CHARS = 15000
 
         /**
          * Lepas header token room/poster/mode dewasa pada hop
@@ -864,8 +867,8 @@ class Api {
                         m.optString("roomToken").trim()
                             .takeIf { Logic.isRoomTokenShape(it) }
                             ?.let { roomToken = it }
-                        myId = m.optString("id").take(64)
-                        hostId = m.optString("hostId").take(64)
+                        myId = m.optString("id").take(MAX_WS_ID_CHARS)
+                        hostId = m.optString("hostId").take(MAX_WS_ID_CHARS)
                         // Token terbukti berlaku: antre log
                         // (start/crash/join) dikirim sekarang.
                         flushClientLogSoon()
@@ -880,7 +883,7 @@ class Api {
                         )
                     }
                     "members" -> {
-                        hostId = m.optString("hostId", hostId).take(64)
+                        hostId = m.optString("hostId", hostId).take(MAX_WS_ID_CHARS)
                         val arr = m.optJSONArray("members") ?: JSONArray()
                         listener.onMembers(
                             (0 until arr.length().coerceAtMost(MAX_ROOM_LIST)).map {
@@ -896,10 +899,10 @@ class Api {
                         // S3: aksi asing/state raksasa dari relay
                         // tidak diteruskan ke UI/player.
                         if (Logic.isSyncRecvAction(action) &&
-                            state.toString().length <= 16384
+                            state.toString().length <= MAX_SYNC_STATE_CHARS
                         ) {
                             hostId = m.optString("hostId", hostId)
-                                .take(64)
+                                .take(MAX_WS_ID_CHARS)
                             listener.onSync(action, state, hostId)
                         }
                     }
@@ -999,18 +1002,23 @@ class Api {
             if (ok) lastSyncSentMs[action] = now
             ok
         }
-        if (!allowed) return false
-        val m = JSONObject().put("type", "sync").put("action", action)
-        val keys = extra.keys()
-        while (keys.hasNext()) {
-            val k = keys.next()
-            // Data tambahan tidak menimpa kunci inti frame.
-            if (!Logic.isSyncCoreKey(k)) m.put(k, extra.get(k))
+        var sent = false
+        if (allowed) {
+            val m = JSONObject().put("type", "sync")
+                .put("action", action)
+            val keys = extra.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                // Data tambahan tidak menimpa kunci inti frame.
+                if (!Logic.isSyncCoreKey(k)) m.put(k, extra.get(k))
+            }
+            val frame = m.toString()
+            // Frame sync sah jauh di bawah maxPayload 16 KB.
+            if (frame.length <= MAX_SYNC_FRAME_CHARS) {
+                sent = ws?.send(frame) ?: false
+            }
         }
-        val frame = m.toString()
-        // Frame sync sah jauh di bawah maxPayload server 16 KB.
-        if (frame.length > 15000) return false
-        return ws?.send(frame) ?: false
+        return sent
     }
 
     fun ping() {
