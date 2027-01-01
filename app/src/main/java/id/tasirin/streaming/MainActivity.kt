@@ -4371,6 +4371,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         addView(loadingText)
     }
 
+    /** Tombol coba lagi sumber kosong, fokus TV ikut. */
+    private fun sourcesRetryButton(
+        detail: Api.Detail,
+        ep: Episode,
+        box: LinearLayout
+    ): Button {
+        val retry = button("Coba lagi", accent = true)
+        retry.setOnClickListener { loadSources(detail, ep, box) }
+        if (isTv) retry.requestFocus()
+        return retry
+    }
+
     private fun loadSources(detail: Api.Detail, ep: Episode, box: LinearLayout) {
         clogSumber("mulai", detail.item.provider, ep)
         val instance = screenInstance
@@ -4462,10 +4474,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 setStatus("Sumber kosong untuk episode ini.")
                 // Error sumber tidak tampil kosong tanpa jalan
                 // coba lagi (jaringan/provider pulih).
-                val retry = button("Coba lagi", accent = true)
-                retry.setOnClickListener { loadSources(detail, ep, box) }
-                box.addView(retry)
-                if (isTv) retry.requestFocus()
+                box.addView(sourcesRetryButton(detail, ep, box))
                 return
             }
             setStatus(sourcesStatusText(shown, collecting))

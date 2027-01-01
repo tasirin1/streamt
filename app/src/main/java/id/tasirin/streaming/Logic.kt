@@ -2755,17 +2755,13 @@ object Logic {
         number != null && number in 1..MAX_SEASON_NUMBER
 
     /** Judul varian mencakup season tujuan ("S16", "S1-S16"). */
-    fun titleCoversSeason(
-        title: String,
-        season: Int
-    ): Boolean = season > 0 &&
-        seasonMarker(title)?.contains(season) == true
+    fun titleCoversSeason(title: String, season: Int): Boolean =
+        season > 0 && seasonMarker(title)?.contains(season) == true
 
     // Penanda season series panjang: season >= 2 atau
     // rentang sampai >= 2. "S1" saja bukan bukti: remake
     // series baru juga berjudul begitu.
-    private fun hasLongSeasonMarker(title: String): Boolean =
-        (seasonMarker(title)?.last ?: 0) >= 2
+    private fun hasLongSeasonMarker(title: String): Boolean = (seasonMarker(title)?.last ?: 0) >= 2
 
     fun cardRepresentativeScore(item: CatalogItem): Double =
         seasonRangeSpan(item.title) * CARD_RANGE_WEIGHT +
@@ -2809,10 +2805,7 @@ object Logic {
 
     // Beda tahun diizinkan hanya series berpenanda season
     // panjang eksplisit di salah satu judul.
-    private fun seriesSeasonAllowed(
-        reference: CatalogItem,
-        candidate: CatalogItem
-    ): Boolean {
+    private fun seriesSeasonAllowed(reference: CatalogItem, candidate: CatalogItem): Boolean {
         val series = reference.type.equals("series", true) ||
             candidate.type.equals("series", true)
         val movie = reference.type.equals("movie", true) ||
@@ -2860,10 +2853,10 @@ object Logic {
                 "${candidate.provider}|${candidate.id}" in excludeIds
             val coveredSeasonRetry =
                 options.includeCoveredSeasonMatch &&
-                titleCoversSeason(
-                    candidate.title,
-                    options.targetSeason
-                )
+                    titleCoversSeason(
+                        candidate.title,
+                        options.targetSeason
+                    )
             isVariantOf(reference, candidate) &&
                 (!excluded || coveredSeasonRetry) &&
                 !sameSubject

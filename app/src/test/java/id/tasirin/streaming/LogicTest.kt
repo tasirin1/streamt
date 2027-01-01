@@ -2531,7 +2531,9 @@ class LogicTest {
     // remake tanpa penanda tetap ditolak beda tahun.
     @Test fun varianSeasonPanjangBedaTahunBoleh() {
         val wakil = aoTItem(
-            "wakil", "Dunia Terbalik", year = "2017"
+            "wakil",
+            "Dunia Terbalik",
+            year = "2017"
         )
         assertTrue(
             Logic.isVariantOf(
@@ -2569,7 +2571,9 @@ class LogicTest {
 
     @Test fun remakeBedaTahunBukanVarian() {
         val wakil = aoTItem(
-            "wakil", "Dunia Terbalik", year = "2017"
+            "wakil",
+            "Dunia Terbalik",
+            year = "2017"
         )
         // Remake film/series tanpa penanda season: beda
         // tahun tetap bukan varian (Avengers 2012 vs 1998).
@@ -2614,7 +2618,9 @@ class LogicTest {
     // sumber kosong memakai sampai 12 kandidat.
     @Test fun pilihanVarianSadarSeasonTujuanDanCap12() {
         val wakil = aoTItem(
-            "wakil", "Dunia Terbalik", year = "2017"
+            "wakil",
+            "Dunia Terbalik",
+            year = "2017"
         )
         val polos = (1..12).map {
             aoTItem("polos$it", "Dunia Terbalik", year = "2017")
@@ -2660,6 +2666,20 @@ class LogicTest {
             )
         )
         assertEquals("s16", tanpaTahun.first().id)
+    }
+
+    @Test fun varianTercakupDicobaUlangSaatJalurUtamaKosong() {
+        val wakil = aoTItem(
+            "wakil",
+            "Dunia Terbalik",
+            year = "2017"
+        )
+        val s16 = aoTItem(
+            "s16",
+            "Dunia Terbalik S16",
+            year = "2023",
+            rating = "5.0"
+        )
         // Subject S16 yang sudah tercakup dub gabungan
         // hanya dicoba ulang fallback bila jalur utama
         // kosong (remap episode), bukan selalu.
