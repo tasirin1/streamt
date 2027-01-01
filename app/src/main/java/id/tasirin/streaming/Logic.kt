@@ -872,9 +872,8 @@ object Logic {
      * atau hasil peek cap+1 yang terbukti lebih panjang. Body
      * terpotong diam-diam tidak lagi lolos parse setengah.
      */
-    fun isBodyTooLarge(declaredBytes: Long, peekedChars: Int, capBytes: Long): Boolean {
-        return declaredBytes > capBytes || peekedChars.toLong() > capBytes
-    }
+    fun isBodyTooLarge(declaredBytes: Long, peekedChars: Int, capBytes: Long): Boolean =
+        declaredBytes > capBytes || peekedChars.toLong() > capBytes
 
     /** Page katalog/search sah 1..50; negatif dilipat ke 1. */
     const val PAGE_MAX = 50

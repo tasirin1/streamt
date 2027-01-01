@@ -63,12 +63,8 @@ private class PosterLoaderFactory : ModelLoaderFactory<GlideUrl, InputStream> {
 }
 
 private class PosterLoader(private val client: OkHttpClient) : ModelLoader<GlideUrl, InputStream> {
-    override fun buildLoadData(
-        model: GlideUrl,
-        width: Int,
-        height: Int,
-        options: Options
-    ): ModelLoader.LoadData<InputStream> = ModelLoader.LoadData(model, PosterFetcher(client, model))
+    override fun buildLoadData(model: GlideUrl, width: Int, height: Int, options: Options):
+        ModelLoader.LoadData<InputStream> = ModelLoader.LoadData(model, PosterFetcher(client, model))
 
     override fun handles(model: GlideUrl): Boolean = true
 }
