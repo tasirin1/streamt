@@ -3949,22 +3949,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             if (!Logic.isAdultProvider(detail.item.provider)) {
                 runCatching {
                     mobile.sourcesProgressive(
-                        SourceRequest(
-                            detail.item.id,
-                            detail.dubs,
-                            ep.se,
-                            ep.ep,
-                            Logic.isAdultItem(detail.item),
-                            detail.item.provider,
-                            detail.item.detailPath,
-                            api.clientToken(),
-                            hevcSupported,
-                            sourceTitle,
-                            Logic.detailDubLabel(
-                                detail.item,
-                                detail.dubs
-                            )
-                        ),
+                        sourceRequestFor(detail, ep, sourceTitle),
                         onDiag = { diag ->
                             synchronized(diagLock) {
                                 lastSourceDiag += diag
@@ -3998,6 +3983,23 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 Logic.sortCaptions(rawCaptions)
         }
     }
+
+    /** Permintaan sumber perangkat satu detail+episode. */
+    private fun sourceRequestFor(
+        detail: Api.Detail, ep: Episode, sourceTitle: String
+    ): SourceRequest = SourceRequest(
+        detail.item.id,
+        detail.dubs,
+        ep.se,
+        ep.ep,
+        Logic.isAdultItem(detail.item),
+        detail.item.provider,
+        detail.item.detailPath,
+        api.clientToken(),
+        hevcSupported,
+        sourceTitle,
+        Logic.detailDubLabel(detail.item, detail.dubs)
+    )
 
     /**
      * Catat petunjuk ep absolut terkecil; loop CAS karena
@@ -4051,22 +4053,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             if (!Logic.isAdultProvider(detail.item.provider)) {
                 runCatching {
                     mobile.sourcesProgressive(
-                        SourceRequest(
-                            detail.item.id,
-                            detail.dubs,
-                            ep.se,
-                            ep.ep,
-                            Logic.isAdultItem(detail.item),
-                            detail.item.provider,
-                            detail.item.detailPath,
-                            api.clientToken(),
-                            hevcSupported,
-                            sourceTitle,
-                            Logic.detailDubLabel(
-                                detail.item,
-                                detail.dubs
-                            )
-                        ),
+                        sourceRequestFor(detail, ep, sourceTitle),
                         onDiag = { diag ->
                             synchronized(diagLock) {
                                 lastSourceDiag += diag
