@@ -45,6 +45,7 @@
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun startPlayer( url: String, title: String, ext: String, positionSec: Double, playing: Boolean, )</ID>
     <ID>LongMethod:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
     <ID>LongParameterList:MainActivity.kt$MainActivity$( detail: Api.Detail, ep: Episode, source: PlaySource, captions: List&lt;Caption&gt;, sources: List&lt;PlaySource&gt; = listOf(source), startPositionSec: Double? = null, startPlaying: Boolean = true, )</ID>
+    <ID>LongParameterList:Logic.kt$Logic$( title: String, hasUrl: Boolean, isHost: Boolean, metaAdult: Boolean, adultMode: Boolean, playing: Boolean = true, )</ID>
     <ID>LongParameterList:Logic.kt$Logic$( titleA: String, yearA: String, titleB: String, yearB: String, typeA: String = "", typeB: String = "", )</ID>
     <ID>LongParameterList:MovieBoxMobile.kt$MovieBoxMobile$( detailId: String, dubs: List&lt;Dub&gt;, se: Int, ep: Int, adult: Boolean = false, provider: String = "moviebox", )</ID>
     <ID>LoopWithTooManyJumpStatements:MovieBoxMobile.kt$MovieBoxMobile$for</ID>

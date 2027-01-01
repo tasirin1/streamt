@@ -2978,8 +2978,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     Logic.FRANCHISE_CHIPS
             )
             rerenderFeedChips = {
-                if (screenKind == "catalog" && !adultMode &&
-                    instance == screenInstance &&
+                val stillCatalog = screenKind == "catalog" &&
+                    instance == screenInstance
+                if (stillCatalog && !adultMode &&
                     mobile.feedSections.isNotEmpty()
                 ) {
                     renderChips(
@@ -8821,8 +8822,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     return true
                 }
                 "catalog" -> {
-                    if (screenKind == "detail") backFromDetail()
-                    else showCatalog(restore = true)
+                    if (screenKind == "detail") {
+                        backFromDetail()
+                    } else {
+                        showCatalog(restore = true)
+                    }
                     return true
                 }
             }

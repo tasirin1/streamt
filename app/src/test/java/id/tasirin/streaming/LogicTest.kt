@@ -1360,7 +1360,11 @@ class LogicTest {
         assertEquals(
             "⏸ Dijeda: Stranger Things",
             Logic.roomBannerLabel(
-                "Stranger Things", true, false, false, false,
+                "Stranger Things",
+                true,
+                false,
+                false,
+                false,
                 playing = false
             )
         )
