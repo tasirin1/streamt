@@ -331,6 +331,38 @@ object Logic {
      * Kiri saat panel terbuka menutupnya. Lembar lain
      * terbuka: D-pad menavigasi lembar itu dulu.
      */
+    /**
+     * Kunci hari Asia/Jakarta (sinkron harian beranda):
+     * cache katalog kemarin tidak dipulihkan sesudah ganti
+     * hari. Murni dari millis supaya bisa dites.
+     */
+    fun jakartaDayKey(atMillis: Long): String {
+        val cal = java.util.Calendar.getInstance(
+            java.util.TimeZone.getTimeZone("Asia/Jakarta")
+        )
+        cal.timeInMillis = atMillis
+        val y = cal.get(java.util.Calendar.YEAR)
+        val m = cal.get(java.util.Calendar.MONTH) + 1
+        val d = cal.get(java.util.Calendar.DAY_OF_MONTH)
+        return "%04d-%02d-%02d".format(y, m, d)
+    }
+
+    /** Cache katalog segar: hari sama dan umur <30 menit. */
+    fun catalogCacheFresh(
+        cachedDay: String,
+        cachedAt: Long,
+        nowMillis: Long
+    ): Boolean = cachedDay == jakartaDayKey(nowMillis) &&
+        nowMillis - cachedAt in 0 until 30 * 60 * 1000L
+
+    /** Kode modul feed dari section chip "feed:<code>". */
+    fun feedSectionCode(section: String): String =
+        if (section.startsWith("feed:")) {
+            section.removePrefix("feed:").take(80)
+        } else {
+            ""
+        }
+
     fun episodePanelKeyAction(
         panelOpen: Boolean,
         otherSheetOpen: Boolean,

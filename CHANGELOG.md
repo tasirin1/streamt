@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.1.51] - 2027-01-01
+
+### Added
+
+- Feed + search langsung provider, sinkron harian beranda
+  (pemilik 2027-01-01): beranda Semua/modul feed diambil
+  langsung dari etalase MovieBox tabId=0 di perangkat
+  (server fallback), modul feed provider jadi chip
+  dinamis, fetch dobel MVW dibuang, cache katalog hanya
+  dipulihkan hari sama (Asia/Jakarta) dan umur <30 menit.
+
 ## [0.1.50] - 2027-01-01
 
 ### Added

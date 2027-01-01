@@ -559,80 +559,141 @@ class MovieBoxMobile(
         }
     }
 
+    // Modul feed beranda provider terakhir (chip dinamis
+    // sinkron harian, nama modul apa adanya dari provider).
+    @Volatile
+    var feedSections: List<Pair<String, String>> = emptyList()
+        private set
+
     /**
-     * Katalog dewasa MovieBox (Midnight, tabId=9) dari
-     * perangkat: etalase tab-operating + item-list per modul
-     * (tabCode) + pelengkap pencarian kata kunci dewasa,
-     * persis adultCatalogInner klien web. Server ditolak
-     * wilayah untuk ini (probe 2026-12-29: home adult:9
-     * server 502), perangkat pemilik tidak.
+     * Feed provider langsung dari perangkat (perintah
+     * pemilik 2027-01-01): etalase tab-operating +
+     * item-list per modul, tabId=0 normal / tabId=9 dewasa,
+     * persis feedCatalog klien web. IP server ditolak
+     * wilayah, IP perangkat pemilik diterima; server tetap
+     * fallback pemanggil.
      */
-    fun adultCatalog(
-        page: Int, provider: String = "moviebox",
+    fun feedCatalog(
+        tabId: Int,
+        adult: Boolean,
+        page: Int,
+        provider: String = "moviebox",
+        sectionCode: String = ""
     ): List<CatalogItem> {
         val p = page.coerceIn(1, 50)
-        ensureToken(adult = true)
+        ensureToken(adult = adult)
         val raw = ArrayList<JSONObject>()
         val tab = request(
-            S.P_TAB9 + "$p&pageSize=24&tabId=9",
-            adult = true,
+            S.P_TAB9 + "$p&pageSize=24&tabId=$tabId",
+            adult = adult
         )
         if (tab != null) {
             raw.addAll(deepSubjects(tab))
-            val codes = ArrayList<String>()
-            fun walk(node: Any?, depth: Int) {
-                if (node == null || depth > 8 || codes.size >= 6) return
-                when (node) {
-                    is JSONArray -> for (i in 0 until node.length()) {
-                        walk(node.opt(i), depth + 1)
-                    }
-                    is JSONObject -> {
-                        val code = node.optString("tabCode")
-                            .ifEmpty { node.optString("opCode") }
-                        if (code.isNotEmpty() && code !in codes) {
-                            codes.add(code)
-                        }
-                        val keys = node.keys()
-                        while (keys.hasNext()) {
-                            walk(node.opt(keys.next()), depth + 1)
-                        }
-                    }
-                }
+            val modules = feedModules(tab)
+            if (!adult && modules.any { it.second.isNotEmpty() }) {
+                feedSections = modules.filter { it.second.isNotEmpty() }
+                    .map { "feed:${it.first}" to it.second }
             }
-            walk(tab, 0)
+            val codes = if (sectionCode.isNotEmpty()) {
+                listOf(sectionCode.take(80))
+            } else {
+                modules.take(6).map { it.first }
+            }
             for (tabCode in codes) {
                 val body = JSONObject()
-                    .put("tabId", 9).put("tabCode", tabCode)
+                    .put("tabId", tabId).put("tabCode", tabCode)
                     .put("page", p).put("perPage", 50)
                     .toString()
                 val data = request(
                     S.P_ITEM,
-                    "POST", body, adult = true,
+                    "POST",
+                    body,
+                    adult = adult
                 )
                 raw.addAll(deepSubjects(data))
             }
         }
-        val items = subjectItems(raw, provider, adult = true).toMutableList()
-        if (p == 1 || items.size < 24) {
-            val seen = items.map { it.id }.toHashSet()
-            var supplementError: Exception? = null
-            for (q in listOf("hentai", "vivamax", "ullu", "erotic")) {
-                try {
-                    for (item in adultSearch(q, p, provider)) {
-                        if (seen.add(item.id)) items.add(item)
-                    }
-                } catch (e: Exception) {
-                    supplementError = e
-                }
-            }
-            // Etalase gagal dan semua pelengkap gagal: error
-            // jaringan, bukan katalog kosong tanpa Coba lagi.
-            if (items.isEmpty() && supplementError != null) {
-                throw supplementError
-            }
+        val items = subjectItems(raw, provider, adult = adult)
+            .toMutableList()
+        if (adult && (p == 1 || items.size < 24)) {
+            adultSupplement(items, p, provider)
         }
         return items
     }
+
+    /** Modul (tabCode, nama) dari respons tab-operating. */
+    private fun feedModules(tab: JSONObject): List<Pair<String, String>> {
+        val modules = ArrayList<Pair<String, String>>()
+        fun walk(node: Any?, depth: Int) {
+            if (node == null || depth > 8 || modules.size >= 12) return
+            when (node) {
+                is JSONArray -> for (i in 0 until node.length()) {
+                    walk(node.opt(i), depth + 1)
+                }
+                is JSONObject -> {
+                    val code = node.optString("tabCode")
+                        .ifEmpty { node.optString("opCode") }
+                    if (code.isNotEmpty() &&
+                        modules.none { it.first == code }
+                    ) {
+                        val name = listOf(
+                            "moduleName",
+                            "tabName",
+                            "name",
+                            "title"
+                        ).firstNotNullOfOrNull {
+                            node.optString(it).trim().ifEmpty { null }
+                        }.orEmpty().take(60)
+                        modules.add(code to name)
+                    }
+                    val keys = node.keys()
+                    while (keys.hasNext()) {
+                        walk(node.opt(keys.next()), depth + 1)
+                    }
+                }
+            }
+        }
+        walk(tab, 0)
+        return modules
+    }
+
+    /** Pelengkap pencarian kata kunci katalog dewasa. */
+    private fun adultSupplement(
+        items: MutableList<CatalogItem>,
+        page: Int,
+        provider: String
+    ) {
+        val seen = items.map { it.id }.toHashSet()
+        var supplementError: Exception? = null
+        for (q in listOf("hentai", "vivamax", "ullu", "erotic")) {
+            try {
+                for (item in adultSearch(q, page, provider)) {
+                    if (seen.add(item.id)) items.add(item)
+                }
+            } catch (e: Exception) {
+                supplementError = e
+            }
+        }
+        // Etalase gagal dan semua pelengkap gagal: error
+        // jaringan, bukan katalog kosong tanpa Coba lagi.
+        if (items.isEmpty() && supplementError != null) {
+            throw supplementError
+        }
+    }
+
+    /** Katalog dewasa MovieBox (Midnight, tabId=9). */
+    fun adultCatalog(
+        page: Int,
+        provider: String = "moviebox"
+    ): List<CatalogItem> = feedCatalog(9, true, page, provider)
+
+    /** Feed beranda normal MovieBox (tabId=0) dari perangkat. */
+    fun normalCatalog(
+        page: Int,
+        provider: String = "moviebox",
+        sectionCode: String = ""
+    ): List<CatalogItem> =
+        feedCatalog(0, false, page, provider, sectionCode)
 
     // Bearer H5 terpisah dari bearer mobile, sama website.
     @Volatile private var h5Bearer: String = ""

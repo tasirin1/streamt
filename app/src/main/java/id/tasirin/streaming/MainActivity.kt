@@ -217,6 +217,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var cachedCatalogSection = ""
     private var cachedCatalogAdult = false
     private var cachedCatalogScroll = 0
+    private var cachedCatalogDay = ""
+    private var cachedCatalogAt = 0L
     private var searchGeneration = 0
     private var sourcesGeneration = 0
     private var detailGeneration = 0
@@ -2312,9 +2314,26 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             } else if (Logic.isFranchiseSection(section)) {
                 jobs.addAll(franchiseJobs(section))
             } else {
-                jobs.add { api.home("moviebox", section, page) }
-                if (section.isEmpty()) {
-                    jobs.add { api.home("moviebox-web", "", page) }
+                // Feed beranda langsung provider dari perangkat
+                // (etalase MovieBox hari ini, sinkron harian):
+                // Semua/modul feed:* dulu, kosong/gagal jatuh
+                // server. MVW tidak lagi di-fetch dobel katalog
+                // identik (web sudah men-dedupe, aplikasi kini
+                // sama); section genre/negara tetap server.
+                val feedCode = Logic.feedSectionCode(section)
+                jobs.add {
+                    if (section.isEmpty() || feedCode.isNotEmpty()) {
+                        val feed = runCatching {
+                            mobile.normalCatalog(page, "moviebox", feedCode)
+                        }.getOrDefault(emptyList())
+                        if (feed.isNotEmpty()) {
+                            feed
+                        } else {
+                            api.home("moviebox", section, page)
+                        }
+                    } else {
+                        api.home("moviebox", section, page)
+                    }
                 }
             }
             return parallelItems(jobs)
@@ -2364,6 +2383,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         }
                     )
                     cachedCatalogItems = merged
+                    cachedCatalogDay = Logic.jakartaDayKey(
+                        System.currentTimeMillis()
+                    )
+                    cachedCatalogAt = System.currentTimeMillis()
                     cachedCatalogPage = 1
                     cachedCatalogEnded = catalogEnded
                     cachedCatalogSection = section
@@ -2567,7 +2590,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
             }
         } else {
-            renderChips(listOf("" to "Semua") + Logic.FRANCHISE_CHIPS)
+            renderChips(
+                listOf("" to "Semua") + mobile.feedSections +
+                    Logic.FRANCHISE_CHIPS
+            )
             runIo {
                 val sections = runCatching { api.sections("moviebox") }
                     .getOrDefault(emptyList())
@@ -2576,8 +2602,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         instance == screenInstance
                     ) {
                         renderChips(
-                            listOf("" to "Semua") + Logic.FRANCHISE_CHIPS +
-                                sections.take(20)
+                            listOf("" to "Semua") + mobile.feedSections +
+                                Logic.FRANCHISE_CHIPS + sections.take(20)
                         )
                     }
                 }
@@ -2585,7 +2611,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         if (restore && cachedCatalogItems.isNotEmpty() &&
             cachedCatalogSection == currentSection &&
-            cachedCatalogAdult == adultMode
+            cachedCatalogAdult == adultMode &&
+            Logic.catalogCacheFresh(
+                cachedCatalogDay,
+                cachedCatalogAt,
+                System.currentTimeMillis()
+            )
         ) {
             // Kembali dari detail/pencarian: katalog, halaman,
             // dan posisi scroll dipulihkan, bukan halaman 1 lagi.

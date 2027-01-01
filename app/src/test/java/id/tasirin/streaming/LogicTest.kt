@@ -2724,4 +2724,26 @@ class LogicTest {
         assertTrue(Logic.remoteAdult(false, "moviebox", "Chuhai Lips Ecchi"))
         assertFalse(Logic.remoteAdult(false, "moviebox", "Sex Education"))
     }
+
+    @Test
+    fun feedLangsungSinkronHarian() {
+        // 2027-01-01 00:30 WIB = 2026-12-31 17:30 UTC.
+        val wib = java.time.Instant.parse("2026-12-31T17:30:00Z")
+            .toEpochMilli()
+        assertEquals("2027-01-01", Logic.jakartaDayKey(wib))
+        assertTrue(Logic.catalogCacheFresh("2027-01-01", wib, wib + 60000))
+        assertFalse(
+            Logic.catalogCacheFresh("2026-12-31", wib - 60000, wib)
+        )
+        assertFalse(
+            Logic.catalogCacheFresh(
+                "2027-01-01",
+                wib,
+                wib + 31 * 60 * 1000L
+            )
+        )
+        assertEquals("abc", Logic.feedSectionCode("feed:abc"))
+        assertEquals("", Logic.feedSectionCode("genre:action"))
+        assertEquals("", Logic.feedSectionCode(""))
+    }
 }
