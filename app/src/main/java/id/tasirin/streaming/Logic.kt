@@ -69,6 +69,10 @@ object Logic {
     const val NETWORK_ERROR =
         "Tidak bisa terhubung ke server. Cek koneksi internet lalu coba lagi."
     const val GENERIC_ERROR = "Terjadi gangguan. Coba lagi sebentar lagi."
+    const val CACHE_FRESH_MS = 30 * 60 * 1000L
+    const val FEED_CODE_MAX = 80
+    const val FEED_MODULES_MAX = 12
+    const val FEED_NAME_MAX = 60
 
     // Warna teks chip (ARGB): latar terpilih putih -> teks gelap;
     // latar fokus merah / biasa gelap -> teks terang. Putih di atas
@@ -348,20 +352,12 @@ object Logic {
     }
 
     /** Cache katalog segar: hari sama dan umur <30 menit. */
-    fun catalogCacheFresh(
-        cachedDay: String,
-        cachedAt: Long,
-        nowMillis: Long
-    ): Boolean = cachedDay == jakartaDayKey(nowMillis) &&
-        nowMillis - cachedAt in 0 until 30 * 60 * 1000L
+    fun catalogCacheFresh(cachedDay: String, cachedAt: Long, now: Long): Boolean =
+        cachedDay == jakartaDayKey(now) && now - cachedAt in 0 until CACHE_FRESH_MS
 
     /** Kode modul feed dari section chip "feed:<code>". */
     fun feedSectionCode(section: String): String =
-        if (section.startsWith("feed:")) {
-            section.removePrefix("feed:").take(80)
-        } else {
-            ""
-        }
+        if (section.startsWith("feed:")) section.removePrefix("feed:").take(FEED_CODE_MAX) else ""
 
     fun episodePanelKeyAction(
         panelOpen: Boolean,

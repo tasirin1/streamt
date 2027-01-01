@@ -2609,15 +2609,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
             }
         }
-        if (restore && cachedCatalogItems.isNotEmpty() &&
+        val cacheFresh = Logic.catalogCacheFresh(
+            cachedCatalogDay,
+            cachedCatalogAt,
+            System.currentTimeMillis()
+        )
+        val restoreCache = restore && cachedCatalogItems.isNotEmpty() &&
             cachedCatalogSection == currentSection &&
-            cachedCatalogAdult == adultMode &&
-            Logic.catalogCacheFresh(
-                cachedCatalogDay,
-                cachedCatalogAt,
-                System.currentTimeMillis()
-            )
-        ) {
+            cachedCatalogAdult == adultMode && cacheFresh
+        if (restoreCache) {
             // Kembali dari detail/pencarian: katalog, halaman,
             // dan posisi scroll dipulihkan, bukan halaman 1 lagi.
             catalogPage = cachedCatalogPage

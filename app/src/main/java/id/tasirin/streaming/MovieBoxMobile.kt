@@ -595,7 +595,7 @@ class MovieBoxMobile(
                     .map { "feed:${it.first}" to it.second }
             }
             val codes = if (sectionCode.isNotEmpty()) {
-                listOf(sectionCode.take(80))
+                listOf(sectionCode.take(Logic.FEED_CODE_MAX))
             } else {
                 modules.take(6).map { it.first }
             }
@@ -625,7 +625,7 @@ class MovieBoxMobile(
     private fun feedModules(tab: JSONObject): List<Pair<String, String>> {
         val modules = ArrayList<Pair<String, String>>()
         fun walk(node: Any?, depth: Int) {
-            if (node == null || depth > 8 || modules.size >= 12) return
+            if (node == null || depth > 8 || modules.size >= Logic.FEED_MODULES_MAX) return
             when (node) {
                 is JSONArray -> for (i in 0 until node.length()) {
                     walk(node.opt(i), depth + 1)
@@ -643,7 +643,7 @@ class MovieBoxMobile(
                             "title"
                         ).firstNotNullOfOrNull {
                             node.optString(it).trim().ifEmpty { null }
-                        }.orEmpty().take(60)
+                        }.orEmpty().take(Logic.FEED_NAME_MAX)
                         modules.add(code to name)
                     }
                     val keys = node.keys()
@@ -658,21 +658,14 @@ class MovieBoxMobile(
     }
 
     /** Pelengkap pencarian kata kunci katalog dewasa. */
-    private fun adultSupplement(
-        items: MutableList<CatalogItem>,
-        page: Int,
-        provider: String
-    ) {
+    private fun adultSupplement(items: MutableList<CatalogItem>, page: Int, provider: String) {
         val seen = items.map { it.id }.toHashSet()
         var supplementError: Exception? = null
         for (q in listOf("hentai", "vivamax", "ullu", "erotic")) {
-            try {
-                for (item in adultSearch(q, page, provider)) {
-                    if (seen.add(item.id)) items.add(item)
-                }
-            } catch (e: Exception) {
-                supplementError = e
-            }
+            val found = runCatching { adultSearch(q, page, provider) }
+                .onFailure { supplementError = it as? Exception }
+                .getOrDefault(emptyList())
+            items.addAll(found.filter { seen.add(it.id) })
         }
         // Etalase gagal dan semua pelengkap gagal: error
         // jaringan, bukan katalog kosong tanpa Coba lagi.
@@ -682,18 +675,15 @@ class MovieBoxMobile(
     }
 
     /** Katalog dewasa MovieBox (Midnight, tabId=9). */
-    fun adultCatalog(
-        page: Int,
-        provider: String = "moviebox"
-    ): List<CatalogItem> = feedCatalog(9, true, page, provider)
+    fun adultCatalog(page: Int, provider: String = "moviebox"): List<CatalogItem> =
+        feedCatalog(9, true, page, provider)
 
     /** Feed beranda normal MovieBox (tabId=0) dari perangkat. */
     fun normalCatalog(
         page: Int,
         provider: String = "moviebox",
         sectionCode: String = ""
-    ): List<CatalogItem> =
-        feedCatalog(0, false, page, provider, sectionCode)
+    ): List<CatalogItem> = feedCatalog(0, false, page, provider, sectionCode)
 
     // Bearer H5 terpisah dari bearer mobile, sama website.
     @Volatile private var h5Bearer: String = ""
