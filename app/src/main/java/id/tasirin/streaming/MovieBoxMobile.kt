@@ -669,8 +669,9 @@ class MovieBoxMobile(
         }
         // Etalase gagal dan semua pelengkap gagal: error
         // jaringan, bukan katalog kosong tanpa Coba lagi.
-        if (items.isEmpty() && supplementError != null) {
-            throw supplementError
+        val supplementFailure = supplementError
+        if (items.isEmpty() && supplementFailure != null) {
+            throw supplementFailure
         }
     }
 
