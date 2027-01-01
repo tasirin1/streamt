@@ -3886,9 +3886,12 @@ object Logic {
         val nearest = STANDARD_RESOLUTIONS.minByOrNull {
             kotlin.math.abs(it - raw)
         }
+        val tolerance = maxOf(
+            NOMINAL_SNAP_MIN_PX,
+            raw / NOMINAL_SNAP_DIVISOR
+        )
         val snap = nearest != null && raw > 0 &&
-            kotlin.math.abs(nearest - raw) <=
-            maxOf(NOMINAL_SNAP_MIN_PX, raw / NOMINAL_SNAP_DIVISOR)
+            kotlin.math.abs(nearest - raw) <= tolerance
         return if (snap && nearest != null) nearest else raw
     }
 
