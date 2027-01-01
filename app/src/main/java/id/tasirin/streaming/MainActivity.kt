@@ -123,10 +123,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 } catch (e: Exception) {
                     // Pemanggil yang peduli sudah menangani
                     // errornya sendiri di dalam task.
-                    clog(
-                        "error", status = "gagal",
-                        sebab = Logic.clientLogSebabKelas(e),
-                    )
+                    clogError(Logic.clientLogSebabKelas(e))
                 }
             }
         } catch (_: RejectedExecutionException) {
@@ -141,21 +138,113 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * kunci, dan host sumber. Antre di Api, gagal senyap,
      * tidak pernah mengganggu putar/UI.
      */
-    private fun clog(
-        jenis: String,
-        status: String = "",
-        provider: String = "",
-        jumlah: Int = 0,
-        se: Int = 0,
-        ep: Int = 0,
-        kualitas: Int = 0,
-        ext: String = "",
-        kode: Int = 0,
-        sebab: String = "",
-    ) = api.clientLog(
-        jenis, status, provider, jumlah, se, ep,
-        kualitas, ext, kode, sebab,
+    private fun clog(event: ClientLogEvent) = api.clientLog(event)
+
+    private fun clog(jenis: String, status: String) =
+        clog(ClientLogEvent(0, jenis, status = status))
+
+    private fun clogError(sebab: String, kode: Int = 0) = clog(
+        ClientLogEvent(
+            0, "error", status = "gagal", kode = kode, sebab = sebab
+        )
     )
+
+    /** Hasil katalog/search: status dari gerbang/error/jumlah. */
+    private fun clogHasil(
+        jenis: String,
+        roomGate: Boolean,
+        hadError: Boolean,
+        jumlah: Int
+    ) {
+        val status = when {
+            roomGate -> "gagal"
+            jumlah == 0 && hadError -> "gagal"
+            jumlah == 0 -> "kosong"
+            hadError -> "sebagian"
+            else -> "ok"
+        }
+        clog(
+            ClientLogEvent(
+                0, jenis, status = status, jumlah = jumlah,
+                sebab = if (roomGate) "roomgate" else ""
+            )
+        )
+    }
+
+    private fun clogDetail(
+        status: String,
+        provider: String,
+        jumlah: Int = 0,
+        sebab: String = ""
+    ) = clog(
+        ClientLogEvent(
+            0, "detail", status = status, provider = provider,
+            jumlah = jumlah, sebab = sebab
+        )
+    )
+
+    private fun clogSumber(
+        status: String,
+        provider: String,
+        ep: Episode,
+        jumlah: Int = 0,
+        sebab: String = ""
+    ) = clog(
+        ClientLogEvent(
+            0, "sumber", status = status, provider = provider,
+            jumlah = jumlah, se = ep.se, ep = ep.ep, sebab = sebab
+        )
+    )
+
+    /** Play mulai/gagal; label mentah jadi kategori dub saja. */
+    private fun clogPlay(
+        status: String,
+        source: PlaySource,
+        ep: Episode,
+        sebab: String = Logic.clientLogDubSebab(source.label)
+    ) = clog(
+        ClientLogEvent(
+            0, "play", status = status, provider = source.provider,
+            se = ep.se, ep = ep.ep, kualitas = source.quality,
+            ext = source.ext, sebab = sebab
+        )
+    )
+
+    /** Versi payload log + penangkap crash ringkas ke prefs. */
+    private fun installCrashLog() {
+        api.appVersion = runCatching {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0)
+                .versionName.orEmpty()
+        }.getOrDefault("")
+        val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
+        Logic.decodeCrashLog(prefs.getString("crashLog", null))
+            ?.let { api.clientLog(it) }
+        prefs.edit().remove("crashLog").apply()
+        val handlerBawaan =
+            Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            runCatching {
+                val frame = e.stackTrace.firstOrNull {
+                    it.className.startsWith("id.tasirin.streaming")
+                } ?: e.stackTrace.firstOrNull()
+                applicationContext
+                    .getSharedPreferences("tasirin", MODE_PRIVATE)
+                    .edit()
+                    .putString(
+                        "crashLog",
+                        Logic.encodeCrashLog(
+                            Logic.clientLogSebabKelas(e),
+                            frame?.lineNumber ?: 0,
+                            System.currentTimeMillis()
+                        )
+                    )
+                    // commit, bukan apply: proses mau mati.
+                    .commit()
+            }
+            handlerBawaan?.uncaughtException(thread, e)
+        }
+    }
 
     private fun <T> submitIo(task: () -> T): Future<T> {
         val future = FutureTask(task)
@@ -431,38 +520,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // Crash hanya disimpan kelas/baris/waktu di prefs
         // (tanpa pesan/stack mentah), dikirim start berikut
         // sesudah gabung room; handler bawaan tetap jalan.
-        api.appVersion = runCatching {
-            @Suppress("DEPRECATION")
-            packageManager.getPackageInfo(packageName, 0)
-                .versionName.orEmpty()
-        }.getOrDefault("")
-        val crashPrefs = getSharedPreferences("tasirin", MODE_PRIVATE)
-        Logic.decodeCrashLog(crashPrefs.getString("crashLog", null))
-            ?.let { api.clientLogEvent(it) }
-        crashPrefs.edit().remove("crashLog").apply()
-        val handlerBawaan =
-            Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
-            runCatching {
-                val frame = e.stackTrace.firstOrNull {
-                    it.className.startsWith("id.tasirin.streaming")
-                } ?: e.stackTrace.firstOrNull()
-                applicationContext
-                    .getSharedPreferences("tasirin", MODE_PRIVATE)
-                    .edit()
-                    .putString(
-                        "crashLog",
-                        Logic.encodeCrashLog(
-                            Logic.clientLogSebabKelas(e),
-                            frame?.lineNumber ?: 0,
-                            System.currentTimeMillis(),
-                        ),
-                    )
-                    // commit, bukan apply: proses mau mati.
-                    .commit()
-            }
-            handlerBawaan?.uncaughtException(thread, e)
-        }
+        installCrashLog()
         root = FrameLayout(this)
         root.setBackgroundColor(Color.rgb(15, 17, 21))
         setContentView(root)
@@ -477,9 +535,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         navPref = Logic.sanitizeNavPref(prefs.getString("navMode", "auto"))
         adultSaved = prefs.getBoolean("adultSaved", false)
         clog(
-            "start", status = "ok",
-            kode = android.os.Build.VERSION.SDK_INT,
-            sebab = if (isTv) "tv" else "hp",
+            ClientLogEvent(
+                0, "start", status = "ok",
+                kode = android.os.Build.VERSION.SDK_INT,
+                sebab = if (isTv) "tv" else "hp"
+            )
         )
         roomCode = Logic.normalizeRoomCode(prefs.getString("room", "") ?: "")
         if (Logic.shouldRestoreSession(
@@ -1386,22 +1446,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         return@postUi
                     }
                     loading = false
-                    clog(
-                        "search",
-                        status = when {
-                            result.roomGate -> "gagal"
-                            merged.isEmpty() && result.hadError ->
-                                "gagal"
-                            merged.isEmpty() -> "kosong"
-                            result.hadError -> "sebagian"
-                            else -> "ok"
-                        },
-                        jumlah = merged.size,
-                        sebab = if (result.roomGate) {
-                            "roomgate"
-                        } else {
-                            ""
-                        },
+                    clogHasil(
+                        "search", result.roomGate,
+                        result.hadError, merged.size
                     )
                     if (result.roomGate ||
                         Logic.shouldRetryAfterRejoin(merged.size, api.joined)
@@ -1475,7 +1522,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
 
     private fun leaveRoomManual() {
-        clog("join", status = "keluar")
+        clog("join", "keluar")
         manualLeave = true
         everJoined = false
         followingRoom = true
@@ -2449,22 +2496,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         return@postUi
                     }
                     catalogLoading = false
-                    clog(
-                        "katalog",
-                        status = when {
-                            result.roomGate -> "gagal"
-                            merged.isEmpty() && result.hadError ->
-                                "gagal"
-                            merged.isEmpty() -> "kosong"
-                            result.hadError -> "sebagian"
-                            else -> "ok"
-                        },
-                        jumlah = merged.size,
-                        sebab = if (result.roomGate) {
-                            "roomgate"
-                        } else {
-                            ""
-                        },
+                    clogHasil(
+                        "katalog", result.roomGate,
+                        result.hadError, merged.size
                     )
                     if (result.roomGate ||
                         Logic.shouldRetryAfterRejoin(merged.size, api.joined)
@@ -3297,24 +3331,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 Logic.cachedDetailMatches(item, it.item, adultMode)
             }
         if (cached != null) {
-            clog(
-                "detail", status = "ok", provider = item.provider,
-                jumlah = cached.episodes.size, sebab = "cache",
+            clogDetail(
+                "ok", item.provider, cached.episodes.size, "cache"
             )
             showDetail(cached)
             return
         }
-        clog("detail", status = "mulai", provider = item.provider)
+        clogDetail("mulai", item.provider)
         showDetailSkeleton(item)
         val instance = screenInstance
         runIo {
             try {
                 val detail = fetchDetail(item)
-                clog(
-                    "detail", status = "ok",
-                    provider = item.provider,
-                    jumlah = detail.episodes.size,
-                )
+                clogDetail("ok", item.provider, detail.episodes.size)
                 // Cache dibatasi seperti variantCache: sesi
                 // panjang membuka banyak judul tidak membengkak.
                 if (detailCache.size >= 24) detailCache.clear()
@@ -3331,10 +3360,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     }
                 }
             } catch (e: Api.RoomGateException) {
-                clog(
-                    "detail", status = "gagal",
-                    provider = item.provider, sebab = "roomgate",
-                )
+                clogDetail("gagal", item.provider, sebab = "roomgate")
                 // Token room mati (server redeploy): sambung ulang
                 // diam-diam lalu ulangi detail, pengguna sudah di room.
                 // Penjaga instance+generasi ASAL: error yang tiba
@@ -3346,10 +3372,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     }
                 }
             } catch (e: Exception) {
-                clog(
-                    "detail", status = "gagal",
-                    provider = item.provider,
-                    sebab = Logic.clientLogSebabKelas(e),
+                clogDetail(
+                    "gagal", item.provider,
+                    sebab = Logic.clientLogSebabKelas(e)
                 )
                 if (Logic.shouldApplyAsync(instance, screenInstance, generation, detailGeneration)) {
                     toast(Logic.friendlyError(e))
@@ -3388,11 +3413,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     }
                     val first = Logic.preferredAutoSource(sorted, resolutionChoice)
                     if (first == null) {
-                        clog(
-                            "sumber", status = "kosong",
-                            provider = item.provider,
-                            se = ep.se, ep = ep.ep,
-                        )
+                        clogSumber("kosong", item.provider, ep)
                         toast("Sumber kosong untuk judul ini.")
                         setStatus(
                             "Sumber kosong untuk judul ini. " +
@@ -4280,10 +4301,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     private fun loadSources(detail: Api.Detail, ep: Episode, box: LinearLayout) {
-        clog(
-            "sumber", status = "mulai",
-            provider = detail.item.provider, se = ep.se, ep = ep.ep,
-        )
+        clogSumber("mulai", detail.item.provider, ep)
         val instance = screenInstance
         val generation = ++sourcesGeneration
         setStatus("Mencari sumber ${Logic.episodeLabel(ep)}…")
@@ -4363,12 +4381,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             lastShown = shown
             if (!collecting && !sumberLogged) {
                 sumberLogged = true
-                clog(
-                    "sumber",
-                    status = if (shown.isEmpty()) "kosong" else "ok",
-                    provider = detail.item.provider,
-                    jumlah = displayedSources.size,
-                    se = ep.se, ep = ep.ep,
+                clogSumber(
+                    if (shown.isEmpty()) "kosong" else "ok",
+                    detail.item.provider, ep, displayedSources.size
                 )
             }
             if (shown.isEmpty() && !collecting) {
@@ -4471,10 +4486,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         return@postUi
                     }
                     gateFailed = true
-                    clog(
-                        "sumber", status = "gagal",
-                        provider = detail.item.provider,
-                        se = ep.se, ep = ep.ep, sebab = "roomgate",
+                    clogSumber(
+                        "gagal", detail.item.provider, ep,
+                        sebab = "roomgate"
                     )
                     pendingAfterRejoin = {
                         if (screenKind == "detail" &&
@@ -4542,12 +4556,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             detail.description,
         ).filter { it.isNotEmpty() }.joinToString("\n\n")
         setStatus("Menyiapkan putar…")
-        clog(
-            "play", status = "mulai", provider = source.provider,
-            se = ep.se, ep = ep.ep, kualitas = source.quality,
-            ext = source.ext,
-            sebab = Logic.clientLogDubSebab(source.label),
-        )
+        clogPlay("mulai", source, ep)
         val instance = screenInstance
         val generation = ++playGeneration
         runIo {
@@ -4675,11 +4684,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     }
                 }
             } catch (e: Api.RoomGateException) {
-                clog(
-                    "play", status = "gagal",
-                    provider = source.provider, se = ep.se, ep = ep.ep,
-                    sebab = "roomgate",
-                )
+                clogPlay("gagal", source, ep, "roomgate")
                 // Register-source kena 401: sambung ulang lalu
                 // ulangi pilihan sumber yang sama, bukan toast
                 // "gabung room dulu" jalan buntu.
@@ -4704,10 +4709,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     }
                 }
             } catch (e: Exception) {
-                clog(
-                    "play", status = "gagal",
-                    provider = source.provider, se = ep.se, ep = ep.ep,
-                    sebab = Logic.clientLogSebabKelas(e),
+                clogPlay(
+                    "gagal", source, ep, Logic.clientLogSebabKelas(e)
                 )
                 pendingEndedNext = false
                 postUi {
@@ -4793,7 +4796,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             )
         )
         when (event) {
-            "ready" -> clog("play", status = "siap")
+            "ready" -> clog("play", "siap")
             "buffering" -> {
                 val now = System.currentTimeMillis()
                 if (Logic.clientLogBufferingAllowed(
@@ -4801,15 +4804,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     )
                 ) {
                     clientLogBufferingAtMs = now
-                    clog("play", status = "buffering")
+                    clog("play", "buffering")
                 }
             }
             "video-format" -> clog(
-                "play", status = "ok", kualitas = height,
-                kode = bitrate / 1000, sebab = "format",
+                ClientLogEvent(
+                    0, "play", status = "ok", kualitas = height,
+                    kode = bitrate / 1000, sebab = "format"
+                )
             )
             "decoder-init" -> clog(
-                "play", status = "mulai", sebab = "decoder",
+                ClientLogEvent(
+                    0, "play", status = "mulai", sebab = "decoder"
+                )
             )
         }
     }
@@ -6221,7 +6228,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         exo.duration / 1000.0
                     )
                     if (reallyEnded) {
-                        clog("play", status = "selesai")
+                        clog("play", "selesai")
                         // Film selesai: resume dibersihkan supaya
                         // putar ulang mulai dari awal.
                         if (nowResumeKey.isNotEmpty()) {
@@ -6252,10 +6259,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     "TasirinPlayer",
                     "event=player-error code=${error.errorCode}"
                 )
-                clog(
-                    "error", status = "gagal", sebab = "player",
-                    kode = error.errorCode,
-                )
+                clogError("player", error.errorCode)
                 val decoderError = Logic.isDecoderErrorCode(error.errorCode)
                 if (tryViewerDirectMp4(exo, decoderError)) return
                 val detail = nowDetail
@@ -7394,8 +7398,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
             rejoinAttempts = 0
             clog(
-                "join", status = "ok", jumlah = members.size,
-                sebab = if (api.isHost) "host" else "penonton",
+                ClientLogEvent(
+                    0, "join", status = "ok", jumlah = members.size,
+                    sebab = if (api.isHost) "host" else "penonton"
+                )
             )
             api.flushClientLogSoon()
             val disconnectWasWarned = clearDisconnectWarning()
@@ -7772,7 +7778,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     override fun onError(message: String) {
-        clog("error", status = "gagal", sebab = "join")
+        clogError("join")
         postUi {
             if (manualLeave) return@postUi
             // Konten sudah tampil: status katalog dipertahankan,
@@ -7807,7 +7813,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     override fun onClosed() {
         // Koneksi putus sesudah masuk room (mis. server redeploy):
         // sambung ulang otomatis, layar pengguna tidak diganggu.
-        clog("join", status = "putus")
+        clog("join", "putus")
         postUi { scheduleRejoin() }
     }
 

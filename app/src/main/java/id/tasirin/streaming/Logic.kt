@@ -74,7 +74,7 @@ data class ClientLogEvent(
     val kualitas: Int = 0,
     val ext: String = "",
     val kode: Int = 0,
-    val sebab: String = "",
+    val sebab: String = ""
 )
 
 object Logic {
@@ -3553,6 +3553,7 @@ object Logic {
     // dan host sumber tidak punya field untuk ikut.
     const val CLIENT_LOG_MAX_QUEUE = 200
     const val CLIENT_LOG_BATCH = 20
+    const val CLIENT_LOG_MAX_BATCHES = 5
     const val CLIENT_LOG_FLUSH_MS = 15_000L
     const val CLIENT_LOG_MAX_FAILURES = 3
     const val CLIENT_LOG_BUFFERING_THROTTLE_MS = 30_000L
@@ -3561,76 +3562,70 @@ object Logic {
     private const val CLIENT_LOG_MAX_KODE = 999_999
     private const val CLIENT_LOG_VERSION_MAX = 12
     private const val CLIENT_LOG_SEBAB_MAX = 40
+    private const val HTTP_UNAUTHORIZED = 401
+    private const val HTTP_FORBIDDEN = 403
 
     private val clientLogJenis = setOf(
         "start", "join", "katalog", "search", "detail",
-        "sumber", "play", "error", "crash",
+        "sumber", "play", "error", "crash"
     )
     private val clientLogStatus = setOf(
         "", "mulai", "ok", "kosong", "gagal", "sebagian",
-        "siap", "buffering", "selesai", "putus", "keluar",
+        "siap", "buffering", "selesai", "putus", "keluar"
     )
     private val clientLogSebab = setOf(
         "", "jaringan", "roomgate", "gateway", "player",
         "decoder", "format", "cache", "host", "penonton",
         "tv", "hp", "dub-id", "sub-id", "original", "lain",
         "join", "katalog", "search", "detail", "sumber",
-        "play", "exception",
+        "play", "exception"
     )
-    private val clientLogExt = setOf(
-        "", "mpd", "m3u8", "mp4", "mkv", "webm", "ts",
-    )
-    private val clientLogProvider = setOf(
-        "", "MVB", "MVW", "XVD", "NX", "PNH", "R34", "CSM",
-    )
+    private val clientLogExt =
+        setOf("", "mpd", "m3u8", "mp4", "mkv", "webm", "ts")
+    private val clientLogProvider =
+        setOf("", "MVB", "MVW", "XVD", "NX", "PNH", "R34", "CSM")
     private val clientLogKelasRegex =
         Regex("[A-Za-z][A-Za-z0-9]{0,39}(Exception|Error)")
 
     /**
-     * Kejadian log bersih dari input mentah; jenis asing
+     * Kejadian log bersih dari bahan mentah; jenis asing
      * dibuang (null), nilai enum asing dikosongkan, angka
      * di-clamp. Provider id dikenal diubah jadi inisial,
      * id/host asing tidak pernah terkirim apa adanya.
      */
-    fun clientLogEvent(
-        t: Long,
-        jenis: String,
-        status: String = "",
-        provider: String = "",
-        jumlah: Int = 0,
-        se: Int = 0,
-        ep: Int = 0,
-        kualitas: Int = 0,
-        ext: String = "",
-        kode: Int = 0,
-        sebab: String = "",
-    ): ClientLogEvent? {
-        if (jenis !in clientLogJenis) return null
+    fun clientLogEvent(raw: ClientLogEvent): ClientLogEvent? {
         val providerBersih = when {
-            provider in clientLogProvider -> provider
-            isKnownProvider(provider) -> providerInitial(provider.trim())
+            raw.provider in clientLogProvider -> raw.provider
+            isKnownProvider(raw.provider) ->
+                providerInitial(raw.provider.trim())
             else -> ""
         }
         val sebabBersih = when {
-            sebab in clientLogSebab -> sebab
-            clientLogKelasRegex.matches(sebab) -> sebab
+            raw.sebab in clientLogSebab -> raw.sebab
+            clientLogKelasRegex.matches(raw.sebab) -> raw.sebab
             else -> ""
         }
-        return ClientLogEvent(
-            t = t.coerceAtLeast(0L),
-            jenis = jenis,
-            status = if (status in clientLogStatus) status else "",
+        val bersih = ClientLogEvent(
+            t = raw.t.coerceAtLeast(0L),
+            jenis = raw.jenis,
+            status = if (raw.status in clientLogStatus) {
+                raw.status
+            } else {
+                ""
+            },
             provider = providerBersih,
-            jumlah = jumlah.coerceIn(0, CLIENT_LOG_MAX_JUMLAH),
-            se = se.coerceIn(0, CLIENT_LOG_MAX_EPISODE),
-            ep = ep.coerceIn(0, CLIENT_LOG_MAX_EPISODE),
-            kualitas = kualitas.coerceIn(0, MAX_RES),
-            ext = ext.lowercase().takeIf { it in clientLogExt } ?: "",
-            kode = kode.coerceIn(
-                -CLIENT_LOG_MAX_KODE, CLIENT_LOG_MAX_KODE,
+            jumlah = raw.jumlah.coerceIn(0, CLIENT_LOG_MAX_JUMLAH),
+            se = raw.se.coerceIn(0, CLIENT_LOG_MAX_EPISODE),
+            ep = raw.ep.coerceIn(0, CLIENT_LOG_MAX_EPISODE),
+            kualitas = raw.kualitas.coerceIn(0, MAX_RES),
+            ext = raw.ext.lowercase()
+                .takeIf { it in clientLogExt } ?: "",
+            kode = raw.kode.coerceIn(
+                -CLIENT_LOG_MAX_KODE, CLIENT_LOG_MAX_KODE
             ),
-            sebab = sebabBersih.take(CLIENT_LOG_SEBAB_MAX),
+            sebab = sebabBersih.take(CLIENT_LOG_SEBAB_MAX)
         )
+        return bersih.takeIf { it.jenis in clientLogJenis }
     }
 
     /** Sebab dari exception: nama kelas sederhana saja. */
@@ -3654,7 +3649,7 @@ object Logic {
 
     /** Antre log dibatasi; kejadian tertua dibuang dulu. */
     fun trimClientLogQueue(
-        events: List<ClientLogEvent>,
+        events: List<ClientLogEvent>
     ): List<ClientLogEvent> =
         events.takeLast(CLIENT_LOG_MAX_QUEUE)
 
@@ -3662,7 +3657,7 @@ object Logic {
     fun shouldFlushClientLog(
         count: Int,
         lastFlushMs: Long,
-        nowMs: Long,
+        nowMs: Long
     ): Boolean = count >= CLIENT_LOG_BATCH ||
         (count > 0 && nowMs - lastFlushMs >= CLIENT_LOG_FLUSH_MS)
 
@@ -3674,7 +3669,8 @@ object Logic {
      */
     fun clientLogFailureAction(status: Int, failures: Int): String =
         when {
-            status == 401 || status == 403 -> "tahan"
+            status == HTTP_UNAUTHORIZED ||
+                status == HTTP_FORBIDDEN -> "tahan"
             failures >= CLIENT_LOG_MAX_FAILURES -> "buang"
             else -> "ulang"
         }
@@ -3708,17 +3704,22 @@ object Logic {
     }
 
     fun decodeCrashLog(raw: String?): ClientLogEvent? {
-        val parts = raw?.split("|") ?: return null
-        if (parts.size != 3) return null
-        val baris = parts[1].toIntOrNull() ?: return null
-        val t = parts[2].toLongOrNull() ?: return null
-        return clientLogEvent(
-            t = t,
-            jenis = "crash",
-            status = "gagal",
-            kode = baris,
-            sebab = parts[0],
-        )
+        val parts = raw?.split("|").orEmpty()
+        val baris = parts.getOrNull(1)?.toIntOrNull()
+        val t = parts.getOrNull(2)?.toLongOrNull()
+        return if (parts.size == 3 && baris != null && t != null) {
+            clientLogEvent(
+                ClientLogEvent(
+                    t = t,
+                    jenis = "crash",
+                    status = "gagal",
+                    kode = baris,
+                    sebab = parts[0]
+                )
+            )
+        } else {
+            null
+        }
     }
 
     fun backAction(screenKind: String, sheetOpen: Boolean): String = when {

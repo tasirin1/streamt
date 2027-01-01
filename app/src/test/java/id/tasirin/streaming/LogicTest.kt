@@ -2754,20 +2754,24 @@ class LogicTest {
         // mana pun, provider id dikenal jadi inisial saja.
         assertEquals(
             null,
-            Logic.clientLogEvent(1L, "https://contoh.invalid/x"),
+            Logic.clientLogEvent(
+                ClientLogEvent(1L, "https://contoh.invalid/x")
+            )
         )
         val e = Logic.clientLogEvent(
-            t = 1000L,
-            jenis = "play",
-            status = "https://cdn.contoh.invalid/film.mp4",
-            provider = "moviebox",
-            jumlah = -5,
-            se = 2,
-            ep = 3,
-            kualitas = 99999,
-            ext = "mp4?signCookie=rahasia",
-            kode = 99999999,
-            sebab = "token=rahasia host sumber",
+            ClientLogEvent(
+                t = 1000L,
+                jenis = "play",
+                status = "https://cdn.contoh.invalid/film.mp4",
+                provider = "moviebox",
+                jumlah = -5,
+                se = 2,
+                ep = 3,
+                kualitas = 99999,
+                ext = "mp4?signCookie=rahasia",
+                kode = 99999999,
+                sebab = "token=rahasia host sumber"
+            )
         )!!
         assertEquals("", e.status)
         assertEquals("MVB", e.provider)
@@ -2782,25 +2786,29 @@ class LogicTest {
         assertEquals(
             "",
             Logic.clientLogEvent(
-                1L, "sumber", provider = "cdn.contoh.invalid",
-            )!!.provider,
+                ClientLogEvent(
+                    1L, "sumber", provider = "cdn.contoh.invalid"
+                )
+            )!!.provider
         )
         assertEquals(
             "R34",
             Logic.clientLogEvent(
-                1L, "sumber", provider = "rule34video",
-            )!!.provider,
+                ClientLogEvent(
+                    1L, "sumber", provider = "rule34video"
+                )
+            )!!.provider
         )
         // Sebab kelas exception sederhana lolos, pesan tidak.
         assertEquals(
             "IOException",
             Logic.clientLogSebabKelas(
-                java.io.IOException("https://x.invalid/?t=1"),
-            ),
+                java.io.IOException("https://x.invalid/?t=1")
+            )
         )
         assertEquals(
             "exception",
-            Logic.clientLogSebabKelas(Throwable("x")),
+            Logic.clientLogSebabKelas(Throwable("x"))
         )
         // Kategori dub tanpa label mentah upstream.
         assertEquals("dub-id", Logic.clientLogDubSebab("Dub Indonesia"))
@@ -2815,7 +2823,9 @@ class LogicTest {
     @Test
     fun clientLogAntreBatchDanGagal() {
         val events = (1..250).map {
-            Logic.clientLogEvent(it.toLong(), "katalog", "ok")!!
+            Logic.clientLogEvent(
+                ClientLogEvent(it.toLong(), "katalog", status = "ok")
+            )!!
         }
         val trimmed = Logic.trimClientLogQueue(events)
         assertEquals(Logic.CLIENT_LOG_MAX_QUEUE, trimmed.size)
@@ -2851,9 +2861,7 @@ class LogicTest {
         assertEquals(null, Logic.decodeCrashLog(null))
         assertEquals(null, Logic.decodeCrashLog("rusak"))
         assertEquals(null, Logic.decodeCrashLog("a|b|c"))
-        val asing = Logic.decodeCrashLog(
-            "https://x.invalid|1|2",
-        )!!
+        val asing = Logic.decodeCrashLog("https://x.invalid|1|2")!!
         assertEquals("", asing.sebab)
     }
 }
