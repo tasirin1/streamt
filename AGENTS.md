@@ -116,6 +116,14 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   wakil sendiri + nomor internal chunk berpenanda.
   Sebab log sumber kosong
   `dub-<n>-var-<m>-pi<a>-rs<b>-dt<c>-h5<d>` angka saja.
+- Jalur TV server (0.1.56, website 0.20.277): tahap
+  TV-BFF + identitas APK TV jalan di server (host TV
+  tanpa CORS browser); aplikasi menghitung ep absolut
+  chunk dari label resource perangkat
+  (Logic.absoluteEpisodeOf, paritas website) dan
+  meneruskannya sebagai absEp ke rute sources server
+  hanya bila belum ada DASH/HLS/sumber server. Server
+  memvalidasi item se/ep persis.
 
 ## Closed-source / anti-bocor
 

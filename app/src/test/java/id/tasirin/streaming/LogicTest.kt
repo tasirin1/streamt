@@ -3472,4 +3472,88 @@ class LogicTest {
         val asing = Logic.decodeCrashLog("https://x.invalid|1|2")!!
         assertEquals("", asing.sebab)
     }
+
+    @Test
+    fun epAbsolutChunkDariLabelResource() {
+        // Dunia Terbalik S16 E1: label resource ep absolut
+        // 1501 (website 0.20.277), petunjuk jalur TV server.
+        assertEquals(
+            1501,
+            Logic.absoluteEpisodeOf(
+                listOf("1501" to "16", "1502" to "16"), 16, 1
+            )
+        )
+        assertEquals(
+            1501,
+            Logic.absoluteEpisodeOf(
+                listOf("S16E1501" to null), 16, 1
+            )
+        )
+        // Kode se*10000+absolut.
+        assertEquals(
+            1501,
+            Logic.absoluteEpisodeOf(
+                listOf("161501" to "16"), 16, 1
+            )
+        )
+        // Kode normal 1601 = S16E1, bukan absolut 1601.
+        assertEquals(
+            0,
+            Logic.absoluteEpisodeOf(listOf("1601" to "16"), 16, 1)
+        )
+        // Season lain / selisih bukan kelipatan 100 ditolak.
+        assertEquals(
+            0,
+            Logic.absoluteEpisodeOf(listOf("1501" to "15"), 16, 1)
+        )
+        assertEquals(
+            0,
+            Logic.absoluteEpisodeOf(listOf("1550" to "16"), 16, 1)
+        )
+        // Terkecil menang, film/ep UI 0 tanpa petunjuk.
+        assertEquals(
+            1501,
+            Logic.absoluteEpisodeOf(
+                listOf("1601" to "16", "1501" to "16"), 16, 1
+            )
+        )
+        assertEquals(
+            0,
+            Logic.absoluteEpisodeOf(listOf("1501" to "16"), 0, 0)
+        )
+        assertEquals(0, Logic.absoluteEpisodeOf(emptyList(), 16, 1))
+    }
+
+    @Test
+    fun fallbackTvServerHanyaBilaBelumTerbukti() {
+        val mp4 = PlaySource(
+            "https://x.invalid/a.mp4", "Dub Indonesia", 720,
+            "h264", "mp4", "browser"
+        )
+        val dash = mp4.copy(
+            url = "https://x.invalid/a.mpd", ext = "mpd"
+        )
+        val server = mp4.copy(origin = "server")
+        // Mp4 perangkat saja + petunjuk absolut: cari TV.
+        assertTrue(
+            Logic.needsTvServerFallback(listOf(mp4), 1, 1501)
+        )
+        assertTrue(
+            Logic.needsTvServerFallback(emptyList(), 1, 1501)
+        )
+        // DASH/sumber server sudah terbukti: jangan cari.
+        assertFalse(
+            Logic.needsTvServerFallback(listOf(mp4, dash), 1, 1501)
+        )
+        assertFalse(
+            Logic.needsTvServerFallback(listOf(server), 1, 1501)
+        )
+        // Tanpa petunjuk absolut tidak ada jalur TV.
+        assertFalse(
+            Logic.needsTvServerFallback(listOf(mp4), 1, 0)
+        )
+        assertFalse(
+            Logic.needsTvServerFallback(listOf(mp4), 1, 1)
+        )
+    }
 }

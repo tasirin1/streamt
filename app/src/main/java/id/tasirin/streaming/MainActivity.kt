@@ -3939,6 +3939,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
             onPartial(sources, captions)
         }
+        // Petunjuk ep absolut chunk dari label resource
+        // perangkat, buat tahap TV-BFF server (0.20.277).
+        val absEpHint = java.util.concurrent.atomic.AtomicInteger(0)
+        fun noteAbsEp(abs: Int) {
+            noteAbsEpHint(absEpHint, abs)
+        }
         // Perangkat + server selalu digabung paralel: server
         // dilewati bila ada DASH dulu membuang dub/caption yang
         // hanya ada di server.
@@ -3966,7 +3972,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             synchronized(diagLock) {
                                 lastSourceDiag += diag
                             }
-                        }
+                        },
+                        onAbsEp = { abs -> noteAbsEp(abs) }
                     ) { sources, captions -> emit(sources, captions) }
                 }
             }
@@ -3978,7 +3985,22 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         waitSourceLanes(deviceFuture, serverFuture)
         if (synchronized(emitLock) { rawSources.isEmpty() }) {
-            retryEmptySources(detail, ep, sourceTitle) {
+            retryEmptySources(detail, ep, sourceTitle, absEpHint) {
+                sources, captions ->
+                emit(sources, captions)
+            }
+        }
+        // Jalur TV server (website 0.20.277): petunjuk ep
+        // absolut chunk diteruskan ke rute sources server,
+        // tahap TV-BFF + identitas APK TV jalan di server.
+        // Hanya bila belum ada DASH/HLS/sumber server, sama
+        // gerbang website; judul normal tidak berubah.
+        val tvAbsEp = absEpHint.get()
+        val needTv = synchronized(emitLock) {
+            Logic.needsTvServerFallback(rawSources, ep.ep, tvAbsEp)
+        }
+        if (needTv) {
+            serverLaneSources(detail, ep, tvAbsEp) {
                 sources, captions ->
                 emit(sources, captions)
             }
@@ -3986,6 +4008,22 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         synchronized(emitLock) {
             return Logic.sortSources(rawSources, hevcSupported) to
                 Logic.sortCaptions(rawCaptions)
+        }
+    }
+
+    /**
+     * Catat petunjuk ep absolut terkecil; loop CAS karena
+     * updateAndGet butuh API 24, STB Android 6 API 23.
+     */
+    private fun noteAbsEpHint(
+        holder: java.util.concurrent.atomic.AtomicInteger,
+        abs: Int
+    ) {
+        if (abs <= 0) return
+        while (true) {
+            val old = holder.get()
+            if (old != 0 && abs >= old) return
+            if (holder.compareAndSet(old, abs)) return
         }
     }
 
@@ -4000,6 +4038,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         detail: Api.Detail,
         ep: Episode,
         sourceTitle: String,
+        absEpHint: java.util.concurrent.atomic.AtomicInteger,
         emit: (List<PlaySource>, List<Caption>) -> Unit
     ) {
         runCatching { Thread.sleep(SOURCE_RETRY_DELAY_MS) }
@@ -4028,13 +4067,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             synchronized(diagLock) {
                                 lastSourceDiag += diag
                             }
+                        },
+                        onAbsEp = { abs ->
+                            noteAbsEpHint(absEpHint, abs)
                         }
                     ) { sources, captions -> emit(sources, captions) }
                 }
             }
         }
         val retryServer = submitIo {
-            serverLaneSources(detail, ep) { sources, captions ->
+            serverLaneSources(detail, ep, absEpHint.get()) {
+                sources, captions ->
                 emit(sources, captions)
             }
         }
@@ -4053,6 +4096,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun serverLaneSources(
         detail: Api.Detail,
         ep: Episode,
+        absEp: Int = 0,
         emit: (List<PlaySource>, List<Caption>) -> Unit
     ) {
         fun serverCall(
@@ -4060,7 +4104,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             id: String,
             detailPath: String
         ): Pair<List<PlaySource>, List<Caption>> = try {
-            api.serverSources(provider, id, detailPath, ep.se, ep.ep)
+            api.serverSources(
+                provider, id, detailPath, ep.se, ep.ep, absEp
+            )
         } catch (e: Api.RoomGateException) {
             throw e
         } catch (_: Exception) {

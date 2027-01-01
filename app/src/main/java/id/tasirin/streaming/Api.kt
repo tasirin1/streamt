@@ -552,16 +552,29 @@ class Api {
         return Detail(item, o.optString("description"), o.optString("country"), episodes, dubs)
     }
 
-    /** Sumber dari server (sudah terdaftar proksi opaque). */
+    /**
+     * Sumber dari server (sudah terdaftar proksi opaque).
+     * [absEp] petunjuk episode absolut chunk dari label
+     * resource perangkat: tahap TV-BFF jalan di server
+     * (website 0.20.277, host TV tanpa CORS browser dan
+     * identitas APK TV di server), server memvalidasi
+     * item se/ep persis. 0 = tanpa petunjuk.
+     */
     fun serverSources(
         provider: String, id: String, detailPath: String, se: Int, ep: Int,
+        absEp: Int = 0,
     ): Pair<List<PlaySource>, List<Caption>> {
+        val absQuery = if (absEp > ep && ep > 0) {
+            "&absEp=${absEp.coerceAtMost(10000)}"
+        } else {
+            ""
+        }
         val o = get(
             providerPath(
                 provider,
                 S.E_SOURCES +
                     "?id=${enc(id)}&detailPath=${enc(detailPath)}" +
-                    "&se=$se&ep=$ep"
+                    "&se=$se&ep=$ep" + absQuery
             )
         )
         val arr = o.optJSONArray("sources") ?: JSONArray()

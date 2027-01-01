@@ -4138,4 +4138,79 @@ object Logic {
             "catalog"
         else -> "exit-app"
     }
+
+    /**
+     * Episode absolut chunk dari label resource, paritas
+     * absoluteEpisodeOf website (search-rank): Dunia
+     * Terbalik S16 E1 label resource-nya ep absolut 1501,
+     * play-info ep UI 1 kosong. Label pasangan
+     * (episode, season) mentah item resource; kode normal
+     * se*100+ep (1601 = S16E1) bukan absolut. Hanya label
+     * season tujuan, absolut > ep UI, selisih kelipatan
+     * 100 (awal chunk), terkecil menang. 0 = tidak ada.
+     */
+    fun absoluteEpisodeOf(
+        labels: List<Pair<String?, String?>>,
+        se: Int,
+        ep: Int
+    ): Int {
+        if (labels.isEmpty() || se <= 0 || ep <= 0) return 0
+        var best = 0
+        for ((rawEp, rawSe) in labels) {
+            val text = rawEp?.trim().orEmpty()
+            val m = Regex(
+                "^s(\\d+)[\\s._-]*e(\\d+)$",
+                RegexOption.IGNORE_CASE
+            ).find(text)
+            val label = rawSe?.trim()?.toIntOrNull() ?: 0
+            var abs = 0
+            var codeSeason = 0
+            if (m != null) {
+                codeSeason = m.groupValues[1].toIntOrNull() ?: 0
+                abs = m.groupValues[2].toIntOrNull() ?: 0
+            } else {
+                val code = text.toIntOrNull()
+                if (code != null) {
+                    when {
+                        code > se * 10000 &&
+                            code < (se + 1) * 10000 -> {
+                            codeSeason = se
+                            abs = code - se * 10000
+                        }
+                        code > se * 100 && code <= se * 100 + 99 -> {
+                            codeSeason = se
+                            abs = code - se * 100
+                        }
+                        else -> abs = code
+                    }
+                }
+            }
+            val itemSeason = if (label != 0) label else codeSeason
+            if (itemSeason != se || abs <= ep || abs > 10000 ||
+                (abs - ep) % 100 != 0
+            ) {
+                continue
+            }
+            if (best == 0 || abs < best) best = abs
+        }
+        return best
+    }
+
+    /**
+     * Jalur TV server (website 0.20.277) dicari bila ada
+     * petunjuk ep absolut chunk dan belum ada sumber yang
+     * terbukti jalan: DASH/HLS perangkat atau sumber
+     * proksi server. Mp4 resource perangkat saja tidak
+     * cukup (terikat IP, penonton lain tidak bisa ikut;
+     * resources TV terputar proksi server).
+     */
+    fun needsTvServerFallback(
+        sources: List<PlaySource>,
+        ep: Int,
+        absEp: Int
+    ): Boolean = absEp > ep && ep > 0 && sources.none {
+        it.origin == "server" ||
+            it.ext.lowercase() == "mpd" ||
+            it.ext.lowercase() == "m3u8"
+    }
 }

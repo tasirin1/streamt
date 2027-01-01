@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [0.1.56] - 2027-01-01
+
+### Fixed
+
+- Jalur TV server website 0.20.277 diterapkan ke
+  aplikasi: Dunia Terbalik S16 E1 terbukti putar di web
+  lewat tahap TV-BFF di server (visitor-login identitas
+  APK TV, play-info resources ep absolut chunk), tetapi
+  aplikasi tidak pernah meneruskan petunjuk ep absolut
+  sehingga tahap TV server tidak terpicu dari aplikasi.
+  Kini label resource perangkat dihitung episode
+  absolutnya (paritas absoluteEpisodeOf website, kode
+  normal se*100+ep bukan absolut), diteruskan sebagai
+  absEp ke rute sources server, dan jalur TV dicari
+  hanya bila belum ada DASH/HLS/sumber server (mp4
+  resource perangkat saja terikat IP). Server tetap
+  memvalidasi item se/ep persis; gerbang dewasa/token
+  tidak dilonggarkan, judul normal tidak berubah.
+
 ## [0.1.55] - 2027-01-01
 
 ### Fixed

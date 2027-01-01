@@ -724,6 +724,9 @@ class MovieBoxMobile(
         // Indonesia (paritas caption hunt website).
         val streamIds = ArrayList<String>()
         val resourceIds = ArrayList<String>()
+        // Ep absolut chunk dari label resource dub ini,
+        // petunjuk jalur TV server (0 = tidak ada).
+        var absEp = 0
         var diag = SourceDiag()
     }
 
@@ -733,7 +736,8 @@ class MovieBoxMobile(
         val captions: List<Caption>,
         val streamIds: List<String>,
         val resourceIds: List<String>,
-        val diag: SourceDiag = SourceDiag()
+        val diag: SourceDiag = SourceDiag(),
+        val absEp: Int = 0
     )
 
     private fun h5Parse(resp: okhttp3.Response, generation: Int): List<JSONObject> {
@@ -942,6 +946,20 @@ class MovieBoxMobile(
         val list = res?.optJSONArray("list")
         if (list != null) {
             sink.diag += SourceDiag(resource = list.length())
+            // Petunjuk ep absolut chunk buat jalur TV
+            // server, dari label semua item resource
+            // (termasuk yang tersaring episode UI).
+            val labels = (0 until list.length()).mapNotNull { i ->
+                val item = list.optJSONObject(i)
+                    ?: return@mapNotNull null
+                val rawEp = item.opt("episode") ?: item.opt("ep")
+                val rawSe = item.opt("se") ?: item.opt("season")
+                (rawEp?.toString() to rawSe?.toString())
+            }
+            val abs = Logic.absoluteEpisodeOf(labels, req.se, req.ep)
+            if (abs > 0 && (sink.absEp == 0 || abs < sink.absEp)) {
+                sink.absEp = abs
+            }
             for (i in 0 until list.length()) {
                 val item = list.optJSONObject(i) ?: continue
                 if (episodeOk(item, req)) {
@@ -1004,7 +1022,8 @@ class MovieBoxMobile(
         }
         return DubResult(
             req.dub, sink.out, sink.caps,
-            sink.streamIds, sink.resourceIds, sink.diag
+            sink.streamIds, sink.resourceIds, sink.diag,
+            sink.absEp
         )
     }
 
@@ -1325,6 +1344,7 @@ class MovieBoxMobile(
     fun sourcesProgressive(
         request: SourceRequest,
         onDiag: (SourceDiag) -> Unit = {},
+        onAbsEp: (Int) -> Unit = {},
         onPartial: (List<PlaySource>, List<Caption>) -> Unit
     ): Pair<List<PlaySource>, List<Caption>> {
         ensureToken(request.adult)
@@ -1397,6 +1417,11 @@ class MovieBoxMobile(
                 acc + result.diag
             }
         )
+        // Petunjuk ep absolut terkecil antar dub, sama
+        // website (absEpByDub): diteruskan pemanggil ke
+        // rute sources server buat tahap TV-BFF server.
+        results.map { it.absEp }.filter { it > 0 }
+            .minOrNull()?.let(onAbsEp)
         val sources = results.flatMap { it.sources }
         var captions = results.flatMap { it.captions }
         // Caption Indonesia belum ada padahal sumber jalan
