@@ -4077,13 +4077,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * Titan) tidak pernah dicari dan sumber kosong tidak
      * punya fallback (pemilik 2026-12-31 10:10).
      */
-    private fun fetchOtherProviderSources(
-        detail: Api.Detail,
-        ep: Episode,
-        ownEmpty: Boolean = false
-    ): Pair<List<PlaySource>, List<Caption>> {
-        return fetchOtherProviderSourcesProgressive(detail, ep, ownEmpty) { _, _ -> }
-    }
+    private fun fetchOtherProviderSources(detail: Api.Detail, ep: Episode, ownEmpty: Boolean) =
+        fetchOtherProviderSourcesProgressive(detail, ep, ownEmpty) { _, _ -> }
 
     /**
      * Sama [fetchOtherProviderSources], tapi tiap provider
