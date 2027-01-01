@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+## [0.1.55] - 2027-01-01
+
+### Fixed
+
+- Dunia Terbalik S16 E1 masih kosong di v0.1.54
+  (log pemilik HP+TV sebab persis
+  `dub-2-var-0-pi0-rs9-dt8-h58`): kata cari varian
+  mempertahankan penanda chunk "S16-S30" sehingga
+  subject polos/chunk tidak pernah masuk kandidat
+  (var-0), tag season dub hilang di Api.detail/
+  mergeDubs, judul varian berpenanda tidak diteruskan
+  ke jalur perangkat, dan stream resource/detector
+  yang ada (rs9/dt8, play-info pi0) tersaring label
+  episode relatif S1E1 saat diminta absolut S16.
+  Kini kata cari varian membuang penanda chunk
+  selaras website, tag season dipertahankan,
+  penanda judul varian diteruskan, label episode
+  relatif/absolut chunk diterima dua arah hanya
+  untuk dub bertag chunk/wakil berjudul chunk
+  (dub polos tidak ditebak), dan daftar episode
+  chunk relatif tidak lengkap (subset 1..span)
+  tetap di-remap. Gerbang dewasa/token tidak
+  dilonggarkan.
+
 ## [0.1.54] - 2027-01-01
 
 ### Fixed

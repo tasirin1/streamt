@@ -106,6 +106,12 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   1..15 di-remap relatif, daftar absolut/rata ep global
   tidak; wakil pemilik season ikut fallback coba-ulang
   (0.1.54, dulu sameSubject selalu dibuang -> var-0).
+  Kata cari varian membuang penanda chunk (0.1.55,
+  kata berpenanda -> var-0 lagi), tag season dub
+  dipertahankan Api.detail/mergeDubs, penanda judul
+  varian diteruskan ke jalur perangkat, label episode
+  relatif/absolut chunk diterima dua arah hanya dub
+  bertag/wakil berjudul chunk.
   Jalur perangkat sesudah nomor tujuan kosong mencoba
   wakil sendiri + nomor internal chunk berpenanda.
   Sebab log sumber kosong

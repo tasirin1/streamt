@@ -2580,8 +2580,39 @@ object Logic {
             })
 
     /** Gabung dub server+perangkat, Dub Indonesia tidak hilang. */
-    fun mergeDubs(server: List<Dub>, device: List<Dub>): List<Dub> =
-        (server + device).distinctBy { it.id }
+    /**
+     * Gabung dub server+perangkat distinct id urutan asal;
+     * tag season/detailPath/provider entri duplikat tidak
+     * hilang (dulu distinctBy membuang tag chunk dari
+     * entri perangkat, remap season tidak pernah jalan).
+     */
+    fun mergeDubs(server: List<Dub>, device: List<Dub>): List<Dub> {
+        val byId = LinkedHashMap<String, Dub>()
+        for (dub in server + device) {
+            val current = byId[dub.id]
+            byId[dub.id] = if (current == null) {
+                dub
+            } else {
+                current.copy(
+                    detailPath = current.detailPath
+                        .ifEmpty { dub.detailPath },
+                    provider = current.provider
+                        .ifEmpty { dub.provider },
+                    seasonFrom = if (current.seasonFrom > 0) {
+                        current.seasonFrom
+                    } else {
+                        dub.seasonFrom
+                    },
+                    seasonTo = if (current.seasonTo > 0) {
+                        current.seasonTo
+                    } else {
+                        dub.seasonTo
+                    }
+                )
+            }
+        }
+        return byId.values.toList()
+    }
 
     // ---------- detail gabungan semua varian judul sama ----------
 
@@ -2639,6 +2670,28 @@ object Logic {
             // Ulangi: "S1-S6" dua token season berurutan.
         }
         return tokens.joinToString(" ")
+    }
+
+    private val chunkSuffixRegex = Regex(
+        """\s+(?:s\d+\s*-\s*s?\d+|season\s+\d+|s\d+)$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    /**
+     * Kata cari varian: penanda chunk ekor judul dibuang
+     * ("Dunia Terbalik S16-S30" -> "Dunia Terbalik"),
+     * selaras website. Kata cari berpenanda tidak
+     * mengembalikan subject polos/chunk sama sekali
+     * (log pemilik v0.1.54 var-0), jadi kandidat varian
+     * dan tag season-nya tidak pernah masuk. Judul tanpa
+     * penanda utuh.
+     */
+    fun variantSearchTitle(title: String): String {
+        if (seasonMarker(title) == null) return title.trim()
+        val stripped = title.trim()
+            .replace(chunkSuffixRegex, "")
+            .trim()
+        return stripped.ifEmpty { title.trim() }
     }
 
     // Buang satu ekor penanda season dari token judul;
@@ -2990,18 +3043,31 @@ object Logic {
         return if (owner) single.first() else 0
     }
 
-    // Rentang relatif: season daftar episode persis
-    // 1..(akhir-awal+1) dan tujuan di dalam rentang
-    // judul; daftar absolut 16..30 ketemu tepat, daftar
-    // rata satu season tidak lolos sini. 0 = bukan relatif.
+    // Rentang relatif: season daftar episode subset
+    // 1..(akhir-awal+1) berisi season relatif tujuan dan
+    // lebih dari satu season (chunk belum lengkap 1..10
+    // tetap relatif; dulu menuntut persis 1..15). Daftar
+    // absolut 16..30 ketemu tepat, daftar rata satu
+    // season ep global tidak lolos sini. 0 = bukan relatif.
     private fun relativeChunkSe(marker: IntRange?, eps: List<Episode>, target: Episode): Int {
         val seasons = eps.map { it.se }.distinct().sorted()
-        return when {
-            marker == null || marker.first <= 1 || target.se !in marker -> 0
-            seasons == (1..(marker.last - marker.first + 1)).toList() ->
-                target.se - marker.first + 1
-            else -> 0
+        val span = if (marker == null) {
+            0
+        } else {
+            marker.last - marker.first + 1
         }
+        val relative = if (marker == null) {
+            0
+        } else {
+            target.se - marker.first + 1
+        }
+        val relativeList = marker != null &&
+            marker.first > 1 &&
+            target.se in marker &&
+            seasons.size > 1 &&
+            seasons.all { it in 1..span } &&
+            relative in seasons
+        return if (relativeList) relative else 0
     }
 
     /**
@@ -3029,6 +3095,46 @@ object Logic {
     /** [chunkRemapSeason] dari tag season dub gabungan. */
     fun dubRemapSeason(dub: Dub, se: Int): Int? =
         chunkRemapSeason(dub.seasonFrom, dub.seasonTo, se)
+
+    /**
+     * Season label alternatif episode chunk: subject
+     * "S16-S30" menamai episode pertamanya S1E1 (relatif)
+     * walau diminta absolut S16, dan sebaliknya saat
+     * retry relatif. Hanya dub bertag chunk pemilik
+     * season tujuan, atau wakil sendiri berjudul chunk;
+     * dub polos tidak ditebak (S1E1-nya bisa season 1
+     * sungguhan, sumber salah season lebih buruk).
+     * 0 = tanpa alternatif.
+     */
+    fun chunkAltSeason(
+        dub: Dub,
+        detailId: String,
+        title: String,
+        se: Int
+    ): Int {
+        val tagged = dubRemapSeason(dub, se)
+        val own = if (dub.id == detailId) {
+            titleRemapSeason(title, se)
+        } else {
+            null
+        }
+        return tagged ?: own ?: 0
+    }
+
+    /**
+     * [episodeMatches] plus label season alternatif
+     * chunk [altSe] (relatif saat minta absolut, absolut
+     * saat retry relatif): stream resource/detector ada
+     * tapi tersaring label saja (log v0.1.54 rs9/dt8
+     * pi0). Episode season lain tetap ditolak.
+     */
+    fun episodeMatchesAlt(
+        raw: String?,
+        se: Int,
+        ep: Int,
+        altSe: Int
+    ): Boolean = episodeMatches(raw, se, ep) ||
+        (altSe > 0 && altSe != se && episodeMatches(raw, altSe, ep))
 
     /**
      * Detail wajib digabung variannya: series (subject

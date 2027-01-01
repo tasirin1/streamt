@@ -522,12 +522,25 @@ class Api {
         val dubs = (0 until dubsArr.length().coerceAtMost(MAX_DUBS)).mapNotNull { i ->
             val d = dubsArr.optJSONObject(i) ?: return@mapNotNull null
             val id = d.optString("id").ifEmpty { d.optString("subjectId") }
-            if (id.isEmpty()) null else Dub(
-                id = id,
-                label = d.optString("label").ifEmpty { d.optString("lanName") },
-                detailPath = d.optString("detailPath"),
-                provider = provider
-            )
+            if (id.isEmpty()) null else {
+                // Tag season chunk tidak dibuang: dari field
+                // eksplisit server bila ada, selain itu dari
+                // penanda judul subject dub bila dikirim.
+                val marker = Logic.seasonMarker(
+                    d.optString("title")
+                )
+                Dub(
+                    id = id,
+                    label = d.optString("label")
+                        .ifEmpty { d.optString("lanName") },
+                    detailPath = d.optString("detailPath"),
+                    provider = provider,
+                    seasonFrom = d.optInt("seasonFrom")
+                        .takeIf { it > 0 } ?: marker?.first ?: 0,
+                    seasonTo = d.optInt("seasonTo")
+                        .takeIf { it > 0 } ?: marker?.last ?: 0
+                )
+            }
         }
         return Detail(item, o.optString("description"), o.optString("country"), episodes, dubs)
     }

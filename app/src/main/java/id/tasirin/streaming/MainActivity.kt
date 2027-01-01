@@ -3053,9 +3053,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             variantCache[cacheKey]?.let { return it }
         }
         val plain = Logic.cardTitle(reference)
-        val indoQuery = Logic.indonesianSearchQuery(plain)
-            .ifEmpty { "$plain [indonesian]" }
-        val queries = listOf(plain, indoQuery).distinct()
+        // Penanda chunk dibuang dari kata cari utama
+        // ("S16-S30" -> polos, selaras website): kata
+        // berpenanda tidak mengembalikan subject polos/
+        // chunk sama sekali (var-0 log v0.1.54). Kata
+        // asli tetap dicoba sesudahnya.
+        val stripped = Logic.variantSearchTitle(plain)
+        val indoQuery = Logic.indonesianSearchQuery(stripped)
+            .ifEmpty { "$stripped [indonesian]" }
+        val queries = listOf(stripped, plain, indoQuery)
+            .distinct()
         val jobs = ArrayList<() -> List<CatalogItem>>()
         for (provider in listOf("moviebox", "moviebox-web")) {
             for (query in queries) {
@@ -3913,8 +3920,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun fetchSourcesForProgressive(
         detail: Api.Detail,
         ep: Episode,
-        onPartial: (List<PlaySource>, List<Caption>) -> Unit
+        onPartial: (List<PlaySource>, List<Caption>) -> Unit,
+        // Judul varian berpenanda chunk diteruskan ke
+        // jalur perangkat: judul detail server bisa polos
+        // sehingga remap season chunk tidak pernah jalan.
+        titleOverride: String = ""
     ): Pair<List<PlaySource>, List<Caption>> {
+        val sourceTitle = titleOverride
+            .ifEmpty { detail.item.title }
         val rawSources = ArrayList<PlaySource>()
         val rawCaptions = ArrayList<Caption>()
         val emitLock = Any()
@@ -3943,7 +3956,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             detail.item.detailPath,
                             api.clientToken(),
                             hevcSupported,
-                            detail.item.title,
+                            sourceTitle,
                             Logic.detailDubLabel(
                                 detail.item,
                                 detail.dubs
@@ -3965,7 +3978,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         waitSourceLanes(deviceFuture, serverFuture)
         if (synchronized(emitLock) { rawSources.isEmpty() }) {
-            retryEmptySources(detail, ep) { sources, captions ->
+            retryEmptySources(detail, ep, sourceTitle) {
+                sources, captions ->
                 emit(sources, captions)
             }
         }
@@ -3985,6 +3999,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun retryEmptySources(
         detail: Api.Detail,
         ep: Episode,
+        sourceTitle: String,
         emit: (List<PlaySource>, List<Caption>) -> Unit
     ) {
         runCatching { Thread.sleep(SOURCE_RETRY_DELAY_MS) }
@@ -4003,7 +4018,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             detail.item.detailPath,
                             api.clientToken(),
                             hevcSupported,
-                            detail.item.title,
+                            sourceTitle,
                             Logic.detailDubLabel(
                                 detail.item,
                                 detail.dubs
@@ -4285,7 +4300,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val found = fetchSourcesForProgressive(
                 other,
                 otherEp,
-                onPartial
+                onPartial,
+                titleOverride = variantTitle
             )
             sources.addAll(found.first)
             captions.addAll(found.second)

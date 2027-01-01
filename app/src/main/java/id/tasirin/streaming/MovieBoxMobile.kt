@@ -702,7 +702,11 @@ class MovieBoxMobile(
         val adult: Boolean,
         val provider: String,
         val detailPath: String,
-        val clientToken: String
+        val clientToken: String,
+        // Label season alternatif chunk (relatif/absolut)
+        // untuk pencocokan episode resource/detector;
+        // 0 = tanpa alternatif. Nomor minta tetap [se].
+        val altSe: Int = 0
     )
 
     private data class Raw(
@@ -870,7 +874,7 @@ class MovieBoxMobile(
         } else {
             raw.toString()
         }
-        return Logic.episodeMatches(text, req.se, req.ep)
+        return Logic.episodeMatchesAlt(text, req.se, req.ep, req.altSe)
     }
 
     private fun detectorItem(req: Req, sink: Sink, detector: JSONObject) {
@@ -1284,11 +1288,11 @@ class MovieBoxMobile(
         )
         val wanted = Logic.selectDubs(request.dubs.ifEmpty { fallback })
         fun runPass(
-            targets: List<Pair<Dub, Int>>
+            targets: List<Triple<Dub, Int, Int>>
         ): List<DubResult> {
             val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
             try {
-                val futures = targets.map { (dub, seUse) ->
+                val futures = targets.map { (dub, seUse, altSe) ->
                     pool.submit<DubResult> {
                         val req = Req(
                             dub,
@@ -1297,7 +1301,8 @@ class MovieBoxMobile(
                             request.adult,
                             request.provider,
                             request.detailPath,
-                            request.clientToken
+                            request.clientToken,
+                            altSe
                         )
                         dubSources(req, onPartial)
                     }
@@ -1309,7 +1314,25 @@ class MovieBoxMobile(
                 pool.shutdown()
             }
         }
-        var results = runPass(wanted.map { it to request.se })
+        // Jalur utama minta nomor absolut, tapi label
+        // episode chunk relatif (S16 -> S1E1) diterima
+        // untuk dub bertag/wakil berjudul chunk: stream
+        // resource/detector ada tapi tersaring label saja
+        // (log v0.1.54 rs9/dt8, play-info kosong).
+        var results = runPass(
+            wanted.map { dub ->
+                Triple(
+                    dub,
+                    request.se,
+                    Logic.chunkAltSeason(
+                        dub,
+                        request.detailId,
+                        request.title,
+                        request.se
+                    )
+                )
+            }
+        )
         // Jalur nomor tujuan kosong semua: coba subject
         // wakil sendiri (belum tentu ada di daftar dub;
         // server lane mencobanya, perangkat dulu tidak)
@@ -1320,7 +1343,7 @@ class MovieBoxMobile(
         // nomornya (episode salah lebih buruk).
         if (results.all { it.sources.isEmpty() } && request.se > 0) {
             val tried = wanted.map { it.id to request.se }.toSet()
-            val retry = ArrayList<Pair<Dub, Int>>()
+            val retry = ArrayList<Triple<Dub, Int, Int>>()
             val rep = Dub(
                 request.detailId,
                 request.detailLabel.ifEmpty { "Original Audio" },
@@ -1330,13 +1353,28 @@ class MovieBoxMobile(
             if (request.detailId.isNotEmpty() &&
                 wanted.none { it.id == request.detailId }
             ) {
-                retry.add(rep to request.se)
+                retry.add(
+                    Triple(
+                        rep,
+                        request.se,
+                        Logic.chunkAltSeason(
+                            rep,
+                            request.detailId,
+                            request.title,
+                            request.se
+                        )
+                    )
+                )
             }
+            // Retry nomor relatif: label absolut diterima
+            // juga (alt = season tujuan).
             Logic.titleRemapSeason(request.title, request.se)
-                ?.let { retry.add(rep to it) }
+                ?.let { retry.add(Triple(rep, it, request.se)) }
             for (dub in wanted) {
                 Logic.dubRemapSeason(dub, request.se)
-                    ?.let { retry.add(dub to it) }
+                    ?.let {
+                        retry.add(Triple(dub, it, request.se))
+                    }
             }
             val targets = retry.distinctBy { it.first.id to it.second }
                 .filter { (it.first.id to it.second) !in tried }

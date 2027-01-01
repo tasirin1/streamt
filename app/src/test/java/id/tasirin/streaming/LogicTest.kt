@@ -2900,6 +2900,141 @@ class LogicTest {
         )
     }
 
+    // Log pemilik 2027-01-01 v0.1.54: S16 E1 kosong
+    // dub-2-var-0-pi0-rs9-dt8-h58. Kata cari varian
+    // mempertahankan "S16-S30" sehingga subject polos/
+    // chunk tidak pernah masuk kandidat (var-0), tag
+    // season hilang, remap tidak jalan, dan stream
+    // resource/detector berlabel relatif tersaring
+    // episodeMatches. Keempatnya wajib tertutup.
+    @Test fun kataCariVarianBuangPenandaChunk() {
+        assertEquals(
+            "Dunia Terbalik",
+            Logic.variantSearchTitle("Dunia Terbalik S16-S30")
+        )
+        assertEquals(
+            "Attack on Titan",
+            Logic.variantSearchTitle("Attack on Titan S1-S6")
+        )
+        assertEquals(
+            "Dunia Terbalik",
+            Logic.variantSearchTitle("Dunia Terbalik S16")
+        )
+        assertEquals(
+            "Dunia Terbalik",
+            Logic.variantSearchTitle("Dunia Terbalik Season 16")
+        )
+        // Tanpa penanda: utuh, bukan dipotong membabi buta.
+        assertEquals(
+            "Dunia Terbalik",
+            Logic.variantSearchTitle("Dunia Terbalik")
+        )
+        assertEquals(
+            "Film 2017",
+            Logic.variantSearchTitle("Film 2017")
+        )
+    }
+
+    @Test fun labelEpisodeRelatifChunkDiterimaDuaArah() {
+        val chunkDub = Dub(
+            "chunk", "Indonesian Dub", "dchunk",
+            seasonFrom = 16, seasonTo = 30
+        )
+        // Jalur utama minta absolut S16: label relatif
+        // S1E1 subject chunk adalah episode itu.
+        val alt = Logic.chunkAltSeason(
+            chunkDub, "chunk", "Dunia Terbalik S16-S30", 16
+        )
+        assertEquals(1, alt)
+        assertTrue(Logic.episodeMatchesAlt("S01E01", 16, 1, alt))
+        assertTrue(Logic.episodeMatchesAlt("S16E01", 16, 1, alt))
+        // Season relatif lain tetap ditolak.
+        assertFalse(Logic.episodeMatchesAlt("S02E01", 16, 1, alt))
+        assertFalse(Logic.episodeMatchesAlt("S17E01", 16, 1, alt))
+        assertFalse(Logic.episodeMatchesAlt("S01E02", 16, 1, alt))
+        // Retry minta relatif se=1: label absolut S16E1
+        // juga episode itu, S1E2/S17E1 bukan.
+        assertTrue(Logic.episodeMatchesAlt("S16E01", 1, 1, 16))
+        assertFalse(Logic.episodeMatchesAlt("S16E02", 1, 1, 16))
+        // Dub polos tanpa tag bukan wakil: tidak ditebak
+        // (S1E1-nya bisa season 1 sungguhan).
+        val polos = Dub("polos", "Original Audio", "dpolos")
+        assertEquals(
+            0,
+            Logic.chunkAltSeason(
+                polos, "chunk", "Dunia Terbalik S16-S30", 16
+            )
+        )
+        assertFalse(Logic.episodeMatchesAlt("S01E01", 16, 1, 0))
+        // Wakil sendiri berjudul chunk tanpa tag dub:
+        // penanda judul cukup.
+        assertEquals(
+            1,
+            Logic.chunkAltSeason(
+                Dub("chunk", "Original Audio", "dchunk"),
+                "chunk",
+                "Dunia Terbalik S16-S30",
+                16
+            )
+        )
+        // Rentang mulai S1 nomornya absolut: tanpa alt.
+        assertEquals(
+            0,
+            Logic.chunkAltSeason(
+                Dub(
+                    "aot", "Original Audio", "daot",
+                    seasonFrom = 1, seasonTo = 6
+                ),
+                "aot",
+                "Attack on Titan S1-S6",
+                4
+            )
+        )
+    }
+
+    @Test fun chunkRelatifTidakLengkapTetapRemap() {
+        // Daftar relatif chunk belum lengkap (1..10 dari
+        // S16-S30): S16 tetap se=1, bukan menuntut 1..15
+        // persis. Rata satu season tetap ditolak.
+        val sebagian = (1..10).flatMap { se ->
+            (1..3).map { ep -> Episode(se, ep, "") }
+        }
+        assertEquals(
+            Episode(1, 1, ""),
+            Logic.variantEpisode(
+                "Dunia Terbalik S16-S30",
+                sebagian,
+                Episode(16, 1, "")
+            )
+        )
+        val rata = (1..500).map { Episode(1, it, "") }
+        assertEquals(
+            Episode(16, 1, ""),
+            Logic.variantEpisode(
+                "Dunia Terbalik S16-S30",
+                rata,
+                Episode(16, 1, "")
+            )
+        )
+    }
+
+    @Test fun mergeDubsPertahankanTagSeason() {
+        val server = listOf(
+            Dub("chunk", "Indonesian Dub", "dchunk")
+        )
+        val device = listOf(
+            Dub(
+                "chunk", "Indonesian Dub", "",
+                seasonFrom = 16, seasonTo = 30
+            )
+        )
+        val merged = Logic.mergeDubs(server, device)
+        assertEquals(1, merged.size)
+        assertEquals(16, merged[0].seasonFrom)
+        assertEquals(30, merged[0].seasonTo)
+        assertEquals("dchunk", merged[0].detailPath)
+    }
+
     // Dub gabungan ditag penanda season varian pemiliknya
     // supaya retry nomor internal hanya ke chunk itu.
     @Test fun dubGabunganDitagaSeasonChunk() {
