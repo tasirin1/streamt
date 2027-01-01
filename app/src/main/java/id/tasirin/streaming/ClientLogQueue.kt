@@ -79,12 +79,12 @@ class ClientLogQueue(
 
     private fun ensureSchedulerLocked() {
         if (scheduler == null) {
-            val scheduler =
+            val created =
                 Executors.newSingleThreadScheduledExecutor { r ->
                     Thread(r, "client-log").apply { isDaemon = true }
                 }
-            scheduler = scheduler
-            scheduler.scheduleWithFixedDelay(
+            scheduler = created
+            created.scheduleWithFixedDelay(
                 { runCatching { flush() } },
                 Logic.CLIENT_LOG_FLUSH_MS,
                 Logic.CLIENT_LOG_FLUSH_MS,
@@ -128,16 +128,16 @@ class ClientLogQueue(
 
     /** Ambil batch berikut dari antre; kosong = belum waktunya. */
     private fun nextBatch(): List<ClientLogEvent> = synchronized(lock) {
-            val now = System.currentTimeMillis()
-            val due = Logic.shouldFlushClientLog(queue.size, lastFlushMs, now) ||
-                lastFlushMs == 0L
-            val ambil = if (due) {
-                minOf(Logic.CLIENT_LOG_BATCH, queue.size)
-            } else {
-                0
-            }
-            List(ambil) { queue.removeFirst() }
+        val now = System.currentTimeMillis()
+        val due = Logic.shouldFlushClientLog(queue.size, lastFlushMs, now) ||
+            lastFlushMs == 0L
+        val ambil = if (due) {
+            minOf(Logic.CLIENT_LOG_BATCH, queue.size)
+        } else {
+            0
         }
+        List(ambil) { queue.removeFirst() }
+    }
 
     private fun flush() {
         // Maks beberapa batch sekali jalan: antre panjang
