@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.1.58] - 2027-01-01
+
+### Changed
+
+- Logo dan banner TV baru dari gambar pemilik: ikon
+  peluncur huruf T merah berlatar hitam (adaptif di
+  Android 8+, PNG semua kepadatan untuk STB Android 6)
+  dan banner Android TV 960x540 judul Tasirin
+  Streaming, menggantikan ikon vektor lama.
+
 ## [0.1.57] - 2027-01-01
 
 ### Fixed
