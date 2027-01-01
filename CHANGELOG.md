@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.1.61] - 2027-01-01
+
+### Fixed
+
+- Feed Mode Dewasa menyesuaikan etalase asli provider:
+  modul tabId=9 hari ini jadi chip sesudah Semua
+  (sinkron harian, terpisah dari feed normal), modul
+  diambil per tabCode murni MovieBox, pelengkap
+  pencarian kata hanya bila etalase tipis sehingga
+  katalog dewasa tidak itu-itu saja. Paritas website
+  0.20.278.
+
 ## [0.1.60] - 2027-01-01
 
 ### Fixed

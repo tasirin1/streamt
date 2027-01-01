@@ -207,3 +207,10 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   gagal-dulu, log menentukan bukan tebakan. Laporan versi/
   commit/tes dibaca/cek perangkat; belum terverifikasi
   dinyatakan belum.
+
+- Feed per mode (0.1.61): modul etalase provider
+  tabId=0 normal dan tabId=9 dewasa sama-sama jadi
+  chip dinamis sinkron harian, tersimpan terpisah per
+  mode; modul dewasa diambil per tabCode murni
+  MovieBox, pelengkap pencarian kata hanya etalase
+  tipis (<24), bukan menimpa etalase penuh.

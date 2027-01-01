@@ -2630,6 +2630,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 // server; thumbnail provider dewasa dari server.
                 val parsedSection = Logic.parseAdultSection(section)
                 val keyword = Logic.adultKeyword(section)
+                val adultFeedCode = Logic.feedSectionCode(section)
                 // Sekali saja dari perangkat (MVB): katalog MVW
                 // dewasa jalur identik, dulu ter-fetch dobel lalu
                 // ter-dedupe judul sama.
@@ -2638,7 +2639,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 } else emptyList()) {
                     jobs.add {
                         if (keyword == null) {
-                            mobile.adultCatalog(page, provider)
+                            mobile.adultCatalog(
+                                page, provider, adultFeedCode
+                            )
                         } else {
                             // Pencarian dewasa perangkat gagal tidak
                             // boleh jadi "sebagian sumber gagal"
@@ -2657,6 +2660,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 for (provider in Logic.ADULT_PROVIDERS) {
                     jobs.add {
                         val items = when {
+                            // Modul feed dewasa murni MovieBox:
+                            // thumbnail provider tidak ikut
+                            // mengotori etalase asli.
+                            adultFeedCode.isNotEmpty() -> emptyList()
                             parsedSection != null ->
                                 if (parsedSection.first == provider) {
                                     api.home(provider, parsedSection.second, page)
@@ -2797,7 +2804,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     // Chip modul feed terisi fetch katalog ini:
                     // render ulang supaya etalase hari ini
                     // muncul di cold start, bukan sesudah pindah layar.
-                    if (!adult) rerenderFeedChips?.invoke()
+                    rerenderFeedChips?.invoke()
                     if (isTv && currentFocus == null) {
                         grid.post { grid.getChildAt(0)?.requestFocus() }
                     }
@@ -2948,7 +2955,24 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
         }
         if (adultMode) {
-            renderChips(Logic.adultChips(emptyList()))
+            var adultProviderChips: List<Pair<String, String>> =
+                emptyList()
+            renderChips(
+                Logic.adultChips(emptyList(), mobile.adultFeedSections)
+            )
+            rerenderFeedChips = {
+                if (screenKind == "catalog" && adultMode &&
+                    instance == screenInstance &&
+                    mobile.adultFeedSections.isNotEmpty()
+                ) {
+                    renderChips(
+                        Logic.adultChips(
+                            adultProviderChips,
+                            mobile.adultFeedSections,
+                        ).take(Api.MAX_SECTIONS)
+                    )
+                }
+            }
             runIo {
                 val byProvider = Logic.ADULT_PROVIDERS.associateWith { provider ->
                     runCatching { api.sections(provider) }
@@ -2956,13 +2980,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
                 // Chip section ber-prefix provider: kunci sama
                 // antar-provider tidak bertabrakan/terbuang.
-                val merged = Logic.adultChips(
+                adultProviderChips =
                     Logic.ADULT_PROVIDERS.flatMap { provider ->
                         byProvider[provider].orEmpty().map { (key, name) ->
                             Logic.adultSectionKey(provider, key) to
                                 "${Logic.providerInitial(provider)} $name"
                         }
-                    },
+                    }
+                val merged = Logic.adultChips(
+                    adultProviderChips,
+                    mobile.adultFeedSections,
                 )
                 postUi {
                     if (screenKind == "catalog" && adultMode &&

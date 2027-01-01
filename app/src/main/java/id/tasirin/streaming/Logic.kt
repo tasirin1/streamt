@@ -1533,13 +1533,21 @@ object Logic {
         "sex" to "Sex", "anime hentai" to "Anime Hentai",
     )
 
-    /** Chip dewasa: kategori bawaan + section provider, dedupe key. */
+    /**
+     * Chip dewasa: Semua + modul feed dewasa asli
+     * provider hari ini (tabId=9, sinkron harian) +
+     * kategori kata statis + section provider, dedupe.
+     */
     fun adultChips(
         providerSections: List<Pair<String, String>>,
+        feedSections: List<Pair<String, String>> = emptyList(),
     ): List<Pair<String, String>> {
         val seen = HashSet<String>()
         val out = ArrayList<Pair<String, String>>()
-        for (chip in ADULT_CATEGORIES + providerSections) {
+        val ordered = listOf(ADULT_CATEGORIES.first()) +
+            feedSections.filter { it.first.startsWith("feed:") } +
+            ADULT_CATEGORIES.drop(1) + providerSections
+        for (chip in ordered) {
             if (chip.first.isNotEmpty() && seen.add(chip.first)) out.add(chip)
         }
         return out
@@ -1713,8 +1721,13 @@ object Logic {
      * null = katalog utama adult:9 (tab-operating tabId=9).
      */
     fun adultKeyword(section: String): String? =
-        if (section.isEmpty() || section == "adult:9") null
-        else section.replace("-", " ")
+        if (section.isEmpty() || section == "adult:9" ||
+            section.startsWith("feed:")
+        ) {
+            null
+        } else {
+            section.replace("-", " ")
+        }
 
     /**
      * Sinonim kategori kata-cari dewasa: hasil provider
@@ -1976,6 +1989,7 @@ object Logic {
         if (adultMode) {
             when {
                 isAdultCategory(section) -> section
+                feedSectionCode(section).isNotEmpty() -> section
                 parseAdultSection(section) != null -> section
                 // Section provider dewasa: key polos tanpa
                 // prefix section normal MovieBox.

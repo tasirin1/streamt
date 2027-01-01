@@ -571,6 +571,14 @@ class MovieBoxMobile(
     var feedSections: List<Pair<String, String>> = emptyList()
         private set
 
+    // Modul feed dewasa (tabId=9) terpisah: chip Mode
+    // Dewasa mengikuti etalase asli provider hari ini,
+    // bukan daftar statis itu-itu saja (pemilik
+    // 2027-01-01), dan tidak menyeberang ke mode normal.
+    @Volatile
+    var adultFeedSections: List<Pair<String, String>> = emptyList()
+        private set
+
     /**
      * Feed provider langsung dari perangkat (perintah
      * pemilik 2027-01-01): etalase tab-operating +
@@ -596,9 +604,10 @@ class MovieBoxMobile(
         if (tab != null) {
             raw.addAll(deepSubjects(tab))
             val modules = feedModules(tab)
-            if (!adult && modules.any { it.second.isNotEmpty() }) {
-                feedSections = modules.filter { it.second.isNotEmpty() }
+            if (modules.any { it.second.isNotEmpty() }) {
+                val chips = modules.filter { it.second.isNotEmpty() }
                     .map { "feed:${it.first}" to it.second }
+                if (adult) adultFeedSections = chips else feedSections = chips
             }
             val codes = if (sectionCode.isNotEmpty()) {
                 listOf(sectionCode.take(Logic.FEED_CODE_MAX))
@@ -621,7 +630,10 @@ class MovieBoxMobile(
         }
         val items = subjectItems(raw, provider, adult = adult)
             .toMutableList()
-        if (adult && (p == 1 || items.size < 24)) {
+        // Pelengkap kata hanya etalase tipis: etalase
+        // penuh tidak ditimpa pencarian kata yang sama
+        // tiap hari; modul spesifik murni etalase asli.
+        if (adult && sectionCode.isEmpty() && items.size < 24) {
             adultSupplement(items, p, provider)
         }
         return items
@@ -682,8 +694,12 @@ class MovieBoxMobile(
     }
 
     /** Katalog dewasa MovieBox (Midnight, tabId=9). */
-    fun adultCatalog(page: Int, provider: String = "moviebox"): List<CatalogItem> =
-        feedCatalog(9, true, page, provider)
+    fun adultCatalog(
+        page: Int,
+        provider: String = "moviebox",
+        sectionCode: String = ""
+    ): List<CatalogItem> =
+        feedCatalog(9, true, page, provider, sectionCode)
 
     /** Feed beranda normal MovieBox (tabId=0) dari perangkat. */
     fun normalCatalog(

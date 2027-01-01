@@ -1205,6 +1205,24 @@ class LogicTest {
         assertEquals("midnight", Logic.adultKeyword("midnight"))
         assertEquals("anime hentai", Logic.adultKeyword("anime hentai"))
         assertEquals(null, Logic.adultKeyword("adult:9"))
+        // Feed dewasa menyesuaikan etalase asli provider
+        // (pemilik 2027-01-01): modul tabId=9 jadi chip
+        // sesudah Semua, bukan pencarian kata, dan pilihan
+        // modul tersimpan per mode tidak dibuang.
+        val feedChips = Logic.adultChips(
+            listOf("xvideos:trending" to "XVD Trending"),
+            listOf("feed:abc" to "Modul Hari Ini"),
+        )
+        assertEquals(
+            listOf("Semua", "Modul Hari Ini", "Midnight"),
+            feedChips.take(3).map { it.second },
+        )
+        assertEquals(null, Logic.adultKeyword("feed:abc"))
+        assertEquals("abc", Logic.feedSectionCode("feed:abc"))
+        assertEquals(
+            "feed:abc",
+            Logic.sectionForMode("feed:abc", adultMode = true),
+        )
     }
 
     @Test fun kategoriDewasaKataCariWajibRelevan() {
