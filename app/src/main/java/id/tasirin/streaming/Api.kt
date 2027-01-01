@@ -1,5 +1,6 @@
 package id.tasirin.streaming
 
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -43,6 +44,53 @@ class Api {
         const val MAX_SOURCES = 200
         const val MAX_CAPTIONS = 100
         const val MAX_ROOM_LIST = 200
+
+        /**
+         * Lepas header token room/poster/mode dewasa pada hop
+         * jaringan yang hostnya bukan server sendiri (S1
+         * challenge v0.1.63). Network interceptor jalan per
+         * hop termasuk redirect: OkHttp hanya melepas
+         * Authorization lintas host, header custom ikut, jadi
+         * redirect 302 server/CDN ke host lain dulu membawa
+         * token. Hop kembali ke server tetap ber-token karena
+         * request asal tidak diubah interceptor ini.
+         */
+        fun tokenStripInterceptor(): Interceptor = Interceptor { chain ->
+            val req = chain.request()
+            if (Logic.isServerUrl(req.url.toString())) {
+                chain.proceed(req)
+            } else {
+                chain.proceed(
+                    req.newBuilder()
+                        .removeHeader(S.H_ROOM)
+                        .removeHeader(S.H_POSTER)
+                        .removeHeader(S.H_ADULT)
+                        .build()
+                )
+            }
+        }
+
+        /**
+         * Baca body JSON dengan cap terbukti (R4): peek
+         * cap+1, body lebih besar = null (ditolak), bukan
+         * terpotong diam-diam lalu gagal parse setengah.
+         * Memori tetap terikat cap walau server/MITM mengirim
+         * body raksasa atau gzip mengembang.
+         */
+        fun readBodyCapped(response: Response): String? {
+            val declared = response.body?.contentLength() ?: -1L
+            if (Logic.isBodyTooLarge(declared, 0, MAX_BODY_BYTES)) {
+                return null
+            }
+            val text = response.peekBody(MAX_BODY_BYTES + 1).string()
+            return if (
+                Logic.isBodyTooLarge(-1L, text.length, MAX_BODY_BYTES)
+            ) {
+                null
+            } else {
+                text
+            }
+        }
     }
 
     // Timeout sambung pendek supaya gagal cepat terasa; baca tetap
@@ -58,6 +106,9 @@ class Api {
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        // S1: token tidak ikut redirect lintas host; semua
+        // klien turunan (API/log/player/MovieBox) mewarisi.
+        .addNetworkInterceptor(tokenStripInterceptor())
         // Ping protokol WebSocket 20 detik: koneksi half-open
         // (NAT/router membuang sesi diam, jaringan pindah)
         // gagal terdeteksi OkHttp dan jalur reconnect jalan,
@@ -102,7 +153,7 @@ class Api {
 
     /**
      * Token room wajib sebelum API server sendiri dipanggil
-     * (katalog/detail/search/sumber/sections/client-token):
+     * (katalog/detail/search/sumber/sections):
      * token kosong menunggu token terbit (join/reconnect
      * mengambil token baru dulu) sampai batas waktu, lalu
      * RoomGateException. Request tidak pernah terkirim tanpa
@@ -140,9 +191,11 @@ class Api {
             response.header(S.H_POSTER),
             posterToken
         )
-        // Body dibatasi: respons raksasa tidak menghabiskan
-        // memori STB (katalog/detail sah jauh di bawah batas).
-        val text = response.peekBody(MAX_BODY_BYTES).string()
+        // Body dibatasi terbukti: respons raksasa ditolak,
+        // tidak menghabiskan memori STB dan tidak terpotong
+        // diam-diam (katalog/detail sah jauh di bawah batas).
+        val text = readBodyCapped(response)
+            ?: throw IllegalStateException(Logic.GENERIC_ERROR)
         if (Logic.isGatewayError(response.code)) {
             throw GatewayException(response.code)
         }
@@ -211,10 +264,11 @@ class Api {
     fun home(
         provider: String, section: String = "", page: Int = 1,
     ): List<CatalogItem> {
+        val p = Logic.clampPage(page)
         val q = if (section.isEmpty()) {
-            "?page=$page"
+            "?page=$p"
         } else {
-            "?section=${enc(section)}&page=$page"
+            "?section=${enc(section)}&page=$p"
         }
         val items = get(providerPath(provider, S.E_HOME + q))
             .optJSONArray("items")
@@ -453,7 +507,7 @@ class Api {
         get(
             providerPath(
                 provider,
-                S.E_SEARCH + "?q=${enc(query)}&page=$page"
+                S.E_SEARCH + "?q=${enc(query)}&page=${Logic.clampPage(page)}"
             )
         ).optJSONArray("items"),
         provider
@@ -564,8 +618,8 @@ class Api {
         provider: String, id: String, detailPath: String,
         episode: Episode, absEp: Int = 0
     ): Pair<List<PlaySource>, List<Caption>> {
-        val se = episode.se
-        val ep = episode.ep
+        val se = Logic.clampSeEp(episode.se)
+        val ep = Logic.clampSeEp(episode.ep)
         val absQuery = if (absEp > ep && ep > 0) {
             "&absEp=${absEp.coerceAtMost(Logic.MAX_ABS_EP)}"
         } else {
@@ -620,11 +674,12 @@ class Api {
         return sources to captions
     }
 
-    /** Client-token H5 MovieBox dari server, sama website. */
-    fun clientToken(): String = runCatching {
-        get(providerPath("moviebox", S.E_CLIENT_TOKEN))
-            .optString("token")
-    }.getOrDefault("")
+    // T2 challenge v0.1.63: client-token H5 tidak lagi diambil
+    // dari server sendiri lalu diteruskan ke host H5 pihak
+    // ketiga. Nilainya bukan rahasia (detik + MD5 detik
+    // terbalik, deterministik) dan kini dibuat lokal di
+    // MovieBoxMobile persis rumus yang sama; tidak ada token
+    // server yang menyeberang ke pihak ketiga.
 
     /**
      * Daftarkan sumber hasil resolve perangkat ke proksi server
@@ -645,7 +700,9 @@ class Api {
         // ini terkirim tanpa header token.
         val req = request(S.E_REGISTER, token).post(body).build()
         val o = apiHttp.newCall(req).execute().use { readJson(it) }
-        val url = o.optString("url")
+        // R3: yang lolos cek adalah bentuk ter-trim, yang
+        // dikembalikan juga bentuk ter-trim yang sama.
+        val url = o.optString("url").trim()
         // Balasan hanya diterima bila path proksi opaque server.
         return if (Logic.isProxyStreamPath(url)) url else ""
     }
@@ -694,7 +751,7 @@ class Api {
         val o = apiHttp.newCall(builder.post(body).build())
             .execute().use { readJson(it) }
         val token = o.optString("roomToken").trim()
-        if (token.isEmpty()) {
+        if (!Logic.isRoomTokenShape(token)) {
             throw IllegalStateException(Logic.GENERIC_ERROR)
         }
         return token
@@ -776,6 +833,10 @@ class Api {
                 // Pesan socket lama (sesudah keluar/ganti room)
                 // tidak boleh menghidupkan sesi atau menimpa token.
                 if (generation != joinGeneration) return
+                // S3: frame raksasa ditolak sebelum parse;
+                // frame sah terbesar (joined+riwayat chat)
+                // jauh di bawah cap ini.
+                if (!Logic.isWsFrameAllowed(text.length)) return
                 val m = try { JSONObject(text) } catch (_: Exception) { return }
                 when (m.optString("type")) {
                     "pong" -> {
@@ -801,10 +862,10 @@ class Api {
                         // Token utama dari HTTP sebelum WS; frame
                         // joined tanpa token tidak mengosongkannya.
                         m.optString("roomToken").trim()
-                            .takeIf { it.isNotEmpty() }
+                            .takeIf { Logic.isRoomTokenShape(it) }
                             ?.let { roomToken = it }
-                        myId = m.optString("id")
-                        hostId = m.optString("hostId")
+                        myId = m.optString("id").take(64)
+                        hostId = m.optString("hostId").take(64)
                         // Token terbukti berlaku: antre log
                         // (start/crash/join) dikirim sekarang.
                         flushClientLogSoon()
@@ -813,13 +874,13 @@ class Api {
                     "chat" -> {
                         val msg = m.optJSONObject("message") ?: return
                         listener.onChat(
-                            msg.optString("name"),
-                            msg.optString("text"),
+                            Logic.cleanName(msg.optString("name")),
+                            Logic.cleanChatInput(msg.optString("text")),
                             msg.optBoolean("system"),
                         )
                     }
                     "members" -> {
-                        hostId = m.optString("hostId", hostId)
+                        hostId = m.optString("hostId", hostId).take(64)
                         val arr = m.optJSONArray("members") ?: JSONArray()
                         listener.onMembers(
                             (0 until arr.length().coerceAtMost(MAX_ROOM_LIST)).map {
@@ -829,12 +890,18 @@ class Api {
                         )
                     }
                     "sync" -> {
-                        hostId = m.optString("hostId", hostId)
-                        listener.onSync(
-                            m.optString("action"),
-                            m.optJSONObject("state") ?: JSONObject(),
-                            hostId,
-                        )
+                        val action = m.optString("action")
+                        val state = m.optJSONObject("state")
+                            ?: JSONObject()
+                        // S3: aksi asing/state raksasa dari relay
+                        // tidak diteruskan ke UI/player.
+                        if (Logic.isSyncRecvAction(action) &&
+                            state.toString().length <= 16384
+                        ) {
+                            hostId = m.optString("hostId", hostId)
+                                .take(64)
+                            listener.onSync(action, state, hostId)
+                        }
                     }
                     "error" -> {
                         // Frame error sebelum joined = percobaan
@@ -919,7 +986,20 @@ class Api {
         return sent
     }
 
+    // Ember jeda sync keluar per aksi (S3 lapis klien,
+    // cermin server): anchor 2 detik, aksi lain 200 ms.
+    private val lastSyncSentMs = HashMap<String, Long>()
+
     fun sendSync(action: String, extra: JSONObject = JSONObject()): Boolean {
+        val now = System.currentTimeMillis()
+        val allowed = synchronized(lastSyncSentMs) {
+            val ok = Logic.syncSendAllowed(
+                action, lastSyncSentMs[action] ?: 0L, now
+            )
+            if (ok) lastSyncSentMs[action] = now
+            ok
+        }
+        if (!allowed) return false
         val m = JSONObject().put("type", "sync").put("action", action)
         val keys = extra.keys()
         while (keys.hasNext()) {
@@ -927,7 +1007,10 @@ class Api {
             // Data tambahan tidak menimpa kunci inti frame.
             if (!Logic.isSyncCoreKey(k)) m.put(k, extra.get(k))
         }
-        return ws?.send(m.toString()) ?: false
+        val frame = m.toString()
+        // Frame sync sah jauh di bawah maxPayload server 16 KB.
+        if (frame.length > 15000) return false
+        return ws?.send(frame) ?: false
     }
 
     fun ping() {

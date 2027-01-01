@@ -214,3 +214,15 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   mode; modul dewasa diambil per tabCode murni
   MovieBox, pelengkap pencarian kata hanya etalase
   tipis (<24), bukan menimpa etalase penuh.
+
+- Challenge v0.1.63 (0.1.64, website 0.20.279):
+  client-token H5 dibuat lokal perangkat/browser (rumus
+  detik + MD5 terbalik, bukan rahasia), tidak diambil dari
+  server lalu diteruskan ke host H5; endpoint server tetap
+  ada hanya kompatibilitas APK lama, tetap gerbang token
+  room. Header token dilepas network interceptor pada hop
+  redirect lintas host (API/player/poster Glide OkHttp).
+  WS masuk cap frame/aksi/state, sync keluar allowlist +
+  jeda per aksi cermin server. Kode Acak SecureRandom
+  8 karakter. Body respons cap terbukti, page/se/ep
+  negatif dilipat, double-encode path media ditolak.

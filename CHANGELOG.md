@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [0.1.64] - 2027-01-01
+
+### Fixed
+
+- Tindak laporan challenge v0.1.63: client-token H5 dibuat
+  lokal di perangkat (detik + MD5 terbalik, bukan rahasia),
+  tidak lagi diambil dari server sendiri lalu diteruskan ke
+  host H5 pihak ketiga (T2); header token room/poster/mode
+  dewasa dilepas pada hop redirect lintas host di API,
+  player, dan poster Glide yang kini lewat OkHttp (S1);
+  frame/chat/sync WebSocket masuk dibatasi ukuran, aksi,
+  dan panjang, sync keluar allowlist + jeda per aksi (S3);
+  Kode Acak memakai SecureRandom 8 karakter dan rotasi
+  token room divalidasi bentuknya (S4); hasil
+  register-source dikembalikan ter-trim, double-encode
+  path media ditolak, page/se/ep negatif dilipat (R3);
+  body respons API/H5/mobile ditolak terbukti bila
+  melebihi cap, bukan terpotong diam-diam (R4). Identitas
+  terbukti upstream (K1/T1) tidak diubah.
+
 ## [0.1.63] - 2027-01-01
 
 ### Fixed

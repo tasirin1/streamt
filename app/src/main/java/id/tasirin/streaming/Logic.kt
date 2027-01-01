@@ -767,12 +767,18 @@ object Logic {
 
     private fun isSafeServerMediaPath(path: String): Boolean {
         val lowerPath = path.lowercase()
+        // Double-encode (%252e = %2e sesudah satu decode) di
+        // bagian path ditolak juga: path media sah hanya id
+        // opaque tanpa % sama sekali, jadi %25 di path tidak
+        // punya pemakaian sah. Query dibiarkan (id poster).
+        val pathOnly = lowerPath.substringBefore("?")
         return listOf(
             path.startsWith(S.E_API),
             !lowerPath.contains(".."),
             !lowerPath.contains("%2e"),
             !lowerPath.contains("%2f"),
             !lowerPath.contains("%5c"),
+            !pathOnly.contains("%25"),
             path.all {
                 it.isLetterOrDigit() || it in "/_~.%+=&?;-"
             }
@@ -796,6 +802,95 @@ object Logic {
 
     /** Kunci inti frame sync; data tambahan tidak menimpanya. */
     fun isSyncCoreKey(key: String): Boolean = key == "type" || key == "action"
+
+    // ---- Pengerasan challenge v0.1.63 (S3/S4/R3/R4) ----
+
+    /** Alfabet kode room acak: tanpa huruf/angka mirip. */
+    const val ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+    /** Kode acak 8 karakter (40 bit), naik dari 6 (30 bit). */
+    const val ROOM_CODE_RANDOM_LENGTH = 8
+
+    /**
+     * Kode room acak dari sumber acak pemanggil (wajib
+     * SecureRandom di UI, bukan Random biasa): indeks di luar
+     * rentang dilipat modulo supaya tidak crash.
+     */
+    fun randomRoomCode(nextInt: (Int) -> Int): String =
+        (1..ROOM_CODE_RANDOM_LENGTH).map {
+            val i = nextInt(ROOM_CODE_ALPHABET.length)
+            ROOM_CODE_ALPHABET[
+                ((i % ROOM_CODE_ALPHABET.length) +
+                    ROOM_CODE_ALPHABET.length) %
+                    ROOM_CODE_ALPHABET.length
+            ]
+        }.joinToString("")
+
+    /** Aksi sync yang boleh dikirim klien (sama server). */
+    val SYNC_SEND_ACTIONS = setOf(
+        "anchor", "stop", "url", "play", "pause", "seek",
+        "caption"
+    )
+
+    /** Aksi sync masuk sah: kirim + promoted dari server. */
+    val SYNC_RECV_ACTIONS = SYNC_SEND_ACTIONS + "promoted"
+
+    fun isSyncSendAction(action: String): Boolean =
+        action in SYNC_SEND_ACTIONS
+
+    fun isSyncRecvAction(action: String): Boolean =
+        action in SYNC_RECV_ACTIONS
+
+    /**
+     * Jeda minimum sync keluar per aksi, cermin ember server:
+     * anchor heartbeat 2 detik (klien sah 5 detik), aksi lain
+     * 200 ms. Aksi asing tidak pernah boleh.
+     */
+    fun syncSendAllowed(
+        action: String,
+        lastSentMs: Long,
+        nowMs: Long
+    ): Boolean {
+        if (!isSyncSendAction(action)) return false
+        val minMs = if (action == "anchor") 2000L else 200L
+        return lastSentMs <= 0L || nowMs - lastSentMs >= minMs
+    }
+
+    /** Frame WS masuk raksasa ditolak sebelum parse JSON. */
+    const val MAX_WS_FRAME_CHARS = 128_000
+
+    fun isWsFrameAllowed(length: Int): Boolean =
+        length in 0..MAX_WS_FRAME_CHARS
+
+    /**
+     * Bentuk token room sah (server: 24 char base64url):
+     * rotasi token dari frame joined bentuk asing ditolak,
+     * token lama yang sah tidak ditimpa.
+     */
+    fun isRoomTokenShape(token: String): Boolean {
+        val t = token.trim()
+        return t.length in 16..64 && t.all {
+            it.isLetterOrDigit() || it == '-' || it == '_'
+        }
+    }
+
+    /**
+     * Body respons melebihi cap: dari content-length terdeklarasi
+     * atau hasil peek cap+1 yang terbukti lebih panjang. Body
+     * terpotong diam-diam tidak lagi lolos parse setengah.
+     */
+    fun isBodyTooLarge(
+        declaredBytes: Long,
+        peekedChars: Int,
+        capBytes: Long
+    ): Boolean = declaredBytes > capBytes ||
+        peekedChars.toLong() > capBytes
+
+    /** Page katalog/search sah 1..50; negatif dilipat ke 1. */
+    fun clampPage(page: Int): Int = page.coerceIn(1, 50)
+
+    /** Season/episode sah >= 0 (0 = film); negatif ke 0. */
+    fun clampSeEp(value: Int): Int = value.coerceAtLeast(0)
 
     /**
      * Poster server sudah opaque dari proksi server; poster

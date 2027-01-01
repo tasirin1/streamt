@@ -9,6 +9,51 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 class LogicTest {
+    @Test fun challenge163KodeAcakWsDanCap() {
+        // S4: kode acak 8 char dari alfabet tanpa huruf mirip,
+        // indeks sumber acak dilipat aman.
+        var i = 0
+        val code = Logic.randomRoomCode { bound ->
+            assertEquals(32, bound)
+            i++
+        }
+        assertEquals(8, code.length)
+        assertTrue(code.all { it in Logic.ROOM_CODE_ALPHABET })
+        assertEquals(
+            "AAAAAAAA",
+            Logic.randomRoomCode { -1 + 1 }
+        )
+        // S3: aksi sync allowlist + jeda per aksi.
+        assertTrue(Logic.isSyncSendAction("anchor"))
+        assertFalse(Logic.isSyncSendAction("promoted"))
+        assertTrue(Logic.isSyncRecvAction("promoted"))
+        assertFalse(Logic.isSyncRecvAction("ledak"))
+        assertFalse(Logic.syncSendAllowed("ledak", 0, 99999))
+        assertFalse(Logic.syncSendAllowed("anchor", 1000, 2500))
+        assertTrue(Logic.syncSendAllowed("anchor", 1000, 3000))
+        assertFalse(Logic.syncSendAllowed("play", 1000, 1100))
+        assertTrue(Logic.syncSendAllowed("pause", 1000, 1200))
+        assertFalse(Logic.isWsFrameAllowed(Logic.MAX_WS_FRAME_CHARS + 1))
+        assertTrue(Logic.isWsFrameAllowed(Logic.MAX_WS_FRAME_CHARS))
+        // S4: bentuk token rotasi.
+        assertTrue(Logic.isRoomTokenShape("a".repeat(24)))
+        assertFalse(Logic.isRoomTokenShape("pendek"))
+        assertFalse(Logic.isRoomTokenShape("a".repeat(23) + " "))
+        assertFalse(Logic.isRoomTokenShape("a".repeat(65)))
+        // R4: cap body terdeklarasi/terbukti.
+        assertTrue(Logic.isBodyTooLarge(4000001, 0, 4000000))
+        assertTrue(Logic.isBodyTooLarge(-1, 4000001, 4000000))
+        assertFalse(Logic.isBodyTooLarge(4000000, 4000000, 4000000))
+        // R3: negatif dilipat, double-encode path ditolak.
+        assertEquals(1, Logic.clampPage(-3))
+        assertEquals(50, Logic.clampPage(999))
+        assertEquals(0, Logic.clampSeEp(-1))
+        assertFalse(
+            Logic.isAllowedServerMediaUrl("/api/stream/%252e%252e/x")
+        )
+        assertTrue(Logic.isAllowedServerMediaUrl("/api/stream/abc123"))
+    }
+
     @Test fun gateRoom401DanSambungUlang() {
         assertTrue(Logic.isRoomGateError(401))
         assertFalse(Logic.isRoomGateError(200))

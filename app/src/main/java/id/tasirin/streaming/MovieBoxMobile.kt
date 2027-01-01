@@ -28,7 +28,6 @@ data class SourceRequest(
     val adult: Boolean,
     val provider: String,
     val detailPath: String,
-    val clientToken: String,
     val hevcSupported: Boolean = true,
     // Judul + label wakil detail: subject wakil sendiri
     // dicoba jalur perangkat bila tidak ada di daftar dub
@@ -143,6 +142,18 @@ class MovieBoxMobile(
         MessageDigest.getInstance("MD5").digest(s.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
+    /**
+     * Client-token H5 dibuat lokal (T2 challenge v0.1.63):
+     * detik + MD5(detik terbalik), persis nilai yang dulu
+     * diterbitkan server sendiri lalu diteruskan ke host H5
+     * pihak ketiga. Bukan rahasia dan tidak ada token server
+     * yang menyeberang lagi; bentuk/waktu sama seperti dulu.
+     */
+    private fun h5ClientToken(): String {
+        val ts = System.currentTimeMillis() / 1000
+        return "$ts,${md5Hex(ts.toString().reversed())}"
+    }
+
     private fun hmacMd5Base64(msg: String): String {
         // Kunci tanda tangan aplikasi pihak ketiga: wajib ada
         // di perangkat karena API mobile menolak IP datacenter
@@ -254,7 +265,7 @@ class MovieBoxMobile(
                             }
                         } catch (_: Exception) { /* abaikan */ }
                     }
-                    val text = resp.peekBody(Api.MAX_BODY_BYTES).string()
+                    val text = Api.readBodyCapped(resp) ?: return@use null
                     if (text.isEmpty()) return@use null
                     val root = try { JSONObject(text) } catch (_: Exception) { null }
                         ?: return@use null
@@ -505,14 +516,14 @@ class MovieBoxMobile(
      * header H5 sama jalur sumber. Pencarian mobile saja
      * tidak mengembalikan subject series utama di aplikasi.
      */
-    fun h5Search(query: String, page: Int, clientToken: String): List<CatalogItem> {
+    fun h5Search(query: String, page: Int): List<CatalogItem> {
         val body = JSONObject()
             .put("keyword", query.take(100))
             .put("page", page.coerceIn(1, 50))
             .put("perPage", 20)
             .toString()
         for (host in listOf(S.H5HOST0, S.H5HOST1, S.H5HOST2)) {
-            val items = h5SearchAttempt(host, body, clientToken)
+            val items = h5SearchAttempt(host, body)
             if (items != null) return items
         }
         throw IllegalStateException(Logic.GENERIC_ERROR)
@@ -520,8 +531,7 @@ class MovieBoxMobile(
 
     private fun h5SearchAttempt(
         host: String,
-        body: String,
-        clientToken: String
+        body: String
     ): List<CatalogItem>? {
         val generation = tokenGeneration
         val builder = Request.Builder().url(host + S.P_H5_SEARCH)
@@ -532,8 +542,8 @@ class MovieBoxMobile(
             .header("X-No-High-Restrict", "1")
         if (h5Bearer.isNotEmpty()) {
             builder.header("Authorization", "Bearer $h5Bearer")
-        } else if (clientToken.isNotEmpty()) {
-            builder.header("X-Client-Token", clientToken)
+        } else {
+            builder.header("X-Client-Token", h5ClientToken())
         }
         builder.post(body.toRequestBody("application/json".toMediaType()))
         return try {
@@ -555,7 +565,7 @@ class MovieBoxMobile(
             }
         }
         val root = runCatching {
-            JSONObject(resp.peekBody(Api.MAX_BODY_BYTES).string())
+            JSONObject(Api.readBodyCapped(resp) ?: "")
         }.getOrNull()
         val data = root?.optJSONObject("data")
         return if (resp.isSuccessful && root?.optInt("code") == 0 && data != null) {
@@ -718,7 +728,6 @@ class MovieBoxMobile(
         val adult: Boolean,
         val provider: String,
         val detailPath: String,
-        val clientToken: String,
         // Label season alternatif chunk (relatif/absolut)
         // untuk pencocokan episode resource/detector;
         // 0 = tanpa alternatif. Nomor minta tetap [se].
@@ -771,7 +780,7 @@ class MovieBoxMobile(
             }
         }
         val root = try {
-            JSONObject(resp.peekBody(Api.MAX_BODY_BYTES).string())
+            JSONObject(Api.readBodyCapped(resp) ?: "")
         } catch (_: Exception) {
             null
         }
@@ -783,7 +792,7 @@ class MovieBoxMobile(
         }
     }
 
-    private fun h5Attempt(url: String, clientToken: String): List<JSONObject> {
+    private fun h5Attempt(url: String): List<JSONObject> {
         val generation = tokenGeneration
         val h5Client = http.newBuilder()
             .connectTimeout(H5_TIMEOUT_SEC, TimeUnit.SECONDS)
@@ -798,8 +807,8 @@ class MovieBoxMobile(
             .header("X-No-High-Risk-Restrict", "1")
         if (h5Bearer.isNotEmpty()) {
             builder.header("Authorization", "Bearer $h5Bearer")
-        } else if (clientToken.isNotEmpty()) {
-            builder.header("X-Client-Token", clientToken)
+        } else {
+            builder.header("X-Client-Token", h5ClientToken())
         }
         var found = emptyList<JSONObject>()
         try {
@@ -829,7 +838,7 @@ class MovieBoxMobile(
         var found = emptyList<JSONObject>()
         if (slug.isNotEmpty()) {
             for (url in urls) {
-                found = h5Attempt(url, req.clientToken)
+                found = h5Attempt(url)
                 if (found.isNotEmpty()) break
             }
         }
@@ -1378,12 +1387,11 @@ class MovieBoxMobile(
                     pool.submit<DubResult> {
                         val req = Req(
                             dub,
-                            seUse,
-                            request.ep,
+                            Logic.clampSeEp(seUse),
+                            Logic.clampSeEp(request.ep),
                             request.adult,
                             request.provider,
                             request.detailPath,
-                            request.clientToken,
                             altSe
                         )
                         dubSources(req, onPartial)

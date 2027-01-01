@@ -13,6 +13,9 @@
         android:usesCleartextTraffic="false"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules">
+        <meta-data
+            android:name="id.tasirin.streaming.PosterGlideModule"
+            android:value="GlideModule" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

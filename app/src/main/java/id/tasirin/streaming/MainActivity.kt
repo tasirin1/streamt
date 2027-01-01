@@ -1029,9 +1029,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val status = text("", 14f, Color.rgb(154, 163, 178))
         statusView = status
         randomBtn.setOnClickListener {
+            // S4: SecureRandom (bukan Random biasa) + 8
+            // karakter; kode room adalah satu-satunya kunci
+            // room, entropinya tidak boleh ditebak dari seed.
+            val secure = java.security.SecureRandom()
             roomInput.setText(
-                (1..6).map { "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".random() }
-                    .joinToString(""),
+                Logic.randomRoomCode { bound -> secure.nextInt(bound) }
             )
         }
         val retry = button("Coba lagi", accent = true)
@@ -1194,7 +1197,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // Samakan website terbukti: pencarian H5 perangkat
         // + pencarian mobile, hasilnya digabung wakil kartu.
         val h5 = runCatching {
-            mobile.h5Search(query, page, api.clientToken())
+            mobile.h5Search(query, page)
         }
         val mob = runCatching { mobile.deviceSearch(query, page) }
         val items = if (h5.isSuccess || mob.isSuccess) {
@@ -4358,7 +4361,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         Logic.isAdultItem(detail.item),
         detail.item.provider,
         detail.item.detailPath,
-        api.clientToken(),
         hevcSupported,
         sourceTitle,
         Logic.detailDubLabel(detail.item, detail.dubs)
@@ -5352,7 +5354,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // berotasi sesudah rejoin (server redeploy), token
         // tertangkap saat build dulu membuat segmen berikutnya
         // 401 padahal sesi sudah tersambung lagi.
-        val client = api.http.newBuilder().addInterceptor { chain ->
+        // Network interceptor (bukan application): jalan per
+        // hop redirect, jadi token hanya ditambah pada hop
+        // host server sendiri dan tidak ikut redirect lintas
+        // host ke CDN asing (S1 challenge v0.1.63).
+        val client = api.http.newBuilder().addNetworkInterceptor { chain ->
             val req = chain.request()
             if (!Logic.isServerUrl(req.url.toString())) {
                 chain.proceed(req)

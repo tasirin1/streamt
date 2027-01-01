@@ -22,6 +22,8 @@
 
 # Entry point manifest + komponen Android.
 -keep class id.tasirin.streaming.MainActivity { *; }
+# GlideModule dibaca lewat meta-data manifest (refleksi).
+-keep class id.tasirin.streaming.PosterGlideModule { *; }
 -keep class * extends android.app.Activity { *; }
 -keep class * extends android.app.Application { *; }
 -keep class * extends android.content.BroadcastReceiver { *; }
