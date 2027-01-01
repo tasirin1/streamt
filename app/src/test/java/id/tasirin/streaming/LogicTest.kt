@@ -2048,16 +2048,20 @@ class LogicTest {
             sheet: Boolean = false,
             key: String = "right",
             visible: Boolean = false,
-            edge: Boolean = false,
-            screen: String = "player",
-        ) = Logic.episodePanelKeyAction(
-            screen, panel, sheet, key, visible, edge,
-        )
+            edge: Boolean = false
+        ): String {
+            return Logic.episodePanelKeyAction(
+                panel,
+                sheet,
+                key,
+                visible,
+                edge
+            )
+        }
         assertEquals("open", action())
         assertEquals("open", action(visible = true, edge = true))
         assertEquals("", action(visible = true, edge = false))
         assertEquals("", action(sheet = true))
-        assertEquals("", action(screen = "catalog"))
         assertEquals("", action(key = "up"))
         assertEquals("close", action(panel = true, key = "left"))
         assertEquals("", action(panel = true, key = "right"))
@@ -2071,15 +2075,15 @@ class LogicTest {
         assertEquals(0, Logic.episodePanelGroupIndex(eps, Episode(9, 9, "")))
         assertEquals(
             "S1 E25 · Sedang diputar",
-            Logic.episodeRowLabel(Episode(1, 25, ""), Episode(1, 25, "")),
+            Logic.episodeRowLabel(Episode(1, 25, ""), Episode(1, 25, ""))
         )
         assertEquals(
             "S1 E26",
-            Logic.episodeRowLabel(Episode(1, 26, "S1 E26"), Episode(1, 25, "")),
+            Logic.episodeRowLabel(Episode(1, 26, "S1 E26"), Episode(1, 25, ""))
         )
         assertEquals(
             "Film",
-            Logic.episodeRowLabel(Episode(0, 0, "Film"), null),
+            Logic.episodeRowLabel(Episode(0, 0, "Film"), null)
         )
     }
 

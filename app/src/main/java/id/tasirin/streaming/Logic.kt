@@ -332,27 +332,22 @@ object Logic {
      * terbuka: D-pad menavigasi lembar itu dulu.
      */
     fun episodePanelKeyAction(
-        screen: String,
         panelOpen: Boolean,
         otherSheetOpen: Boolean,
         keyName: String,
         controllerVisible: Boolean,
         focusAtRightEdge: Boolean
     ): String = when {
-        screen != "player" -> ""
         panelOpen && keyName == "left" -> "close"
         panelOpen -> ""
         otherSheetOpen -> ""
-        keyName == "right" &&
-            (!controllerVisible || focusAtRightEdge) -> "open"
+        keyName == "right"
+            && (!controllerVisible || focusAtRightEdge) -> "open"
         else -> ""
     }
 
     /** Indeks grup episode (per 50) yang memuat episode kini. */
-    fun episodePanelGroupIndex(
-        episodes: List<Episode>,
-        current: Episode?
-    ): Int {
+    fun episodePanelGroupIndex(episodes: List<Episode>, current: Episode?): Int {
         if (current == null) return 0
         val idx = episodeGroups(episodes).indexOfFirst { (_, group) ->
             group.any { it.se == current.se && it.ep == current.ep }
@@ -369,8 +364,8 @@ object Logic {
         } else {
             label
         }
-        val isCurrent = current != null &&
-            episode.se == current.se && episode.ep == current.ep
+        val isCurrent = current != null
+            && episode.se == current.se && episode.ep == current.ep
         return if (isCurrent) "$named · Sedang diputar" else named
     }
 

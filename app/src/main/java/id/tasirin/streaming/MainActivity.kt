@@ -359,6 +359,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         const val PLAYER_MENU_BUTTON_DP = 40
         const val PLAYER_MENU_WIDTH_DP = 232
         const val PLAYER_MENU_WIDTH_TV_DP = 264
+        const val EPISODE_PANEL_SCROLL_OFFSET_DP = 72
     }
 
     private var isFullscreen = false
@@ -4809,10 +4810,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     /** Episode yang sedang diputar (lokal atau meta host). */
-    private fun currentPlayingEpisode(): Episode? = nowEpisode
-        ?: remoteMeta?.let {
+    private fun currentPlayingEpisode(): Episode? {
+        return nowEpisode ?: remoteMeta?.let {
             Episode(it.optInt("se"), it.optInt("ep"), "")
         }
+    }
 
     /**
      * Isi panel episode: judul + meta + grup per 50 (series
@@ -4820,80 +4822,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * terpilih, terfokus, dan digeser ke pandangan supaya
      * D-pad atas/bawah langsung memilih dari posisi kini.
      */
-    private fun renderEpisodePanel(
-        detail: Api.Detail,
-        focusCurrent: Boolean
-    ) {
-        val list = playerEpisodeList ?: return
-        val groupsBox = playerEpisodeGroups ?: return
+    private fun renderEpisodePanel(detail: Api.Detail, focusCurrent: Boolean) {
         val current = currentPlayingEpisode()
         playerEpisodeTitle?.text = Logic.cardTitle(detail.item)
         playerEpisodeMeta?.text = listOf(
-            detail.item.year, detail.country, detail.item.genre
+            detail.item.year,
+            detail.country,
+            detail.item.genre
         ).filter { it.isNotEmpty() }.joinToString(" · ")
-        val episodes = detail.episodes
-            .ifEmpty { listOf(Episode(0, 0, "Film")) }
+        val episodes = detail.episodes.ifEmpty {
+            listOf(Episode(0, 0, "Film"))
+        }
         val groups = Logic.episodeGroups(episodes)
-        var groupIndex = Logic.episodePanelGroupIndex(episodes, current)
-
-        fun renderRows() {
-            list.removeAllViews()
-            var currentRow: Button? = null
-            for (ep in groups[groupIndex].second) {
-                val isCurrent = current != null &&
-                    ep.se == current.se && ep.ep == current.ep
-                val row = button(
-                    Logic.episodeRowLabel(ep, current),
-                    accent = isCurrent
-                ).apply {
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    tag = "episode-row"
-                    isSelected = isCurrent
-                }
-                row.setOnClickListener {
-                    playEpisodeFromPanel(detail, ep)
-                }
-                if (isCurrent) currentRow = row
-                list.addView(
-                    row,
-                    LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = dp(6) }
-                )
-            }
-            val target = currentRow
-                ?: list.getChildAt(0) as? Button
-            if (focusCurrent && target != null) {
-                // Fokus + geser sesudah layout: baris kini
-                // langsung terlihat walau E25 di tengah grup.
-                list.post {
-                    playerEpisodeScroll?.scrollTo(
-                        0, (target.top - dp(72)).coerceAtLeast(0)
-                    )
-                    target.requestFocus()
-                }
-            }
-        }
-
-        groupsBox.removeAllViews()
-        groupsBox.visibility =
-            if (groups.size > 1) View.VISIBLE else View.GONE
-        if (groups.size > 1) {
-            val groupChips = ArrayList<Button>()
-            for ((index, group) in groups.withIndex()) {
-                val gChip = chip(
-                    group.first, selected = index == groupIndex
-                ).apply { tag = "episode-group" }
-                gChip.setOnClickListener {
-                    groupIndex = index
-                    groupChips.forEach { it.isSelected = it == gChip }
-                    renderRows()
-                }
-                groupChips.add(gChip)
-                groupsBox.addView(gChip, chipParams())
-            }
-        }
+        val groupIndex = Logic.episodePanelGroupIndex(episodes, current)
         playerEpisodeStatus?.text = if (
             episodes.size <= 1 && episodes.first().se == 0
         ) {
@@ -4901,7 +4842,78 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         } else {
             ""
         }
-        renderRows()
+        renderEpisodeGroups(detail, groups, groupIndex, current, focusCurrent)
+        renderEpisodeRows(detail, groups[groupIndex].second, current, focusCurrent)
+    }
+
+    /** Chip grup episode per 50; grup kini terpilih. */
+    private fun renderEpisodeGroups(
+        detail: Api.Detail,
+        groups: List<Pair<String, List<Episode>>>,
+        groupIndex: Int,
+        current: Episode?,
+        focusCurrent: Boolean
+    ) {
+        val groupsBox = playerEpisodeGroups ?: return
+        groupsBox.removeAllViews()
+        groupsBox.visibility = if (groups.size > 1) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+        if (groups.size <= 1) return
+        val groupChips = ArrayList<Button>()
+        for ((index, group) in groups.withIndex()) {
+            val gChip = chip(group.first, selected = index == groupIndex)
+            gChip.tag = "episode-group"
+            gChip.setOnClickListener {
+                groupChips.forEach { it.isSelected = it == gChip }
+                renderEpisodeRows(detail, group.second, current, focusCurrent)
+            }
+            groupChips.add(gChip)
+            groupsBox.addView(gChip, chipParams())
+        }
+    }
+
+    /** Baris episode satu grup; baris kini terfokus. */
+    private fun renderEpisodeRows(
+        detail: Api.Detail,
+        episodes: List<Episode>,
+        current: Episode?,
+        focusCurrent: Boolean
+    ) {
+        val list = playerEpisodeList ?: return
+        list.removeAllViews()
+        var currentRow: Button? = null
+        for (ep in episodes) {
+            val isCurrent = current != null
+                && ep.se == current.se && ep.ep == current.ep
+            val row = button(Logic.episodeRowLabel(ep, current), accent = isCurrent)
+            row.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            row.tag = "episode-row"
+            row.isSelected = isCurrent
+            row.setOnClickListener { playEpisodeFromPanel(detail, ep) }
+            if (isCurrent) currentRow = row
+            val params = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            params.topMargin = dp(6)
+            list.addView(row, params)
+        }
+        val target = currentRow ?: list.getChildAt(0) as? Button
+        if (focusCurrent && target != null) {
+            // Fokus + geser sesudah layout: baris kini
+            // langsung terlihat walau E25 di tengah grup.
+            list.post {
+                val offset = dp(EPISODE_PANEL_SCROLL_OFFSET_DP)
+                playerEpisodeScroll?.scrollTo(
+                    0,
+                    (target.top - offset).coerceAtLeast(0)
+                )
+                target.requestFocus()
+            }
+        }
     }
 
     /**
@@ -4928,8 +4940,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val detail = nowDetail ?: episodePanelDetail
         if (detail != null) {
             renderEpisodePanel(detail, focusCurrent = true)
-            return
+        } else {
+            loadEpisodePanelDetail(box)
         }
+    }
+
+    /** Penonton: ambil detail judul host dari meta sync. */
+    private fun loadEpisodePanelDetail(box: View) {
         val meta = remoteMeta
         val detailPath = meta?.optString("detailPath").orEmpty()
         playerEpisodeTitle?.text = remoteTitle.ifEmpty { nowTitle }
@@ -4937,8 +4954,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         playerEpisodeGroups?.removeAllViews()
         playerEpisodeList?.removeAllViews()
         if (detailPath.isEmpty() || episodePanelLoading) {
-            playerEpisodeStatus?.text =
-                "Daftar episode belum tersedia."
+            playerEpisodeStatus?.text = "Daftar episode belum tersedia."
             return
         }
         episodePanelLoading = true
@@ -4946,11 +4962,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val item = CatalogItem(
             id = meta?.optString("id").orEmpty(),
             title = remoteTitle.ifEmpty { nowTitle },
-            type = if ((meta?.optInt("se") ?: 0) > 0) {
-                "series"
-            } else {
-                "movie"
-            },
+            type = if ((meta?.optInt("se") ?: 0) > 0) "series" else "movie",
             poster = "",
             year = "",
             genre = "",
@@ -4965,29 +4977,34 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val fetched = runCatching { fetchDetail(item) }
             postUi {
                 episodePanelLoading = false
-                if (instance != screenInstance ||
-                    screenKind != "player" ||
-                    box.visibility != View.VISIBLE
-                ) {
-                    return@postUi
-                }
-                fetched.onSuccess { loaded ->
-                    // Meta host sudah pindah judul selagi
-                    // memuat: detail lama tidak ditampilkan.
-                    if (remoteMeta?.optString("detailPath") !=
-                        detailPath && nowDetail == null
-                    ) {
-                        playerEpisodeStatus?.text =
-                            "Daftar episode belum tersedia."
-                        return@onSuccess
-                    }
-                    episodePanelDetail = loaded
-                    renderEpisodePanel(loaded, focusCurrent = true)
-                }.onFailure {
-                    playerEpisodeStatus?.text =
-                        "Gagal memuat episode. Coba lagi."
-                }
+                applyEpisodePanelDetail(fetched, box, instance, detailPath)
             }
+        }
+    }
+
+    /** Hasil ambil detail penonton masuk panel bila masih sama. */
+    private fun applyEpisodePanelDetail(
+        fetched: Result<Api.Detail>,
+        box: View,
+        instance: Int,
+        detailPath: String
+    ) {
+        val stillOpen = instance == screenInstance
+            && screenKind == "player" && box.visibility == View.VISIBLE
+        if (!stillOpen) return
+        fetched.onSuccess { loaded ->
+            // Meta host sudah pindah judul selagi memuat:
+            // detail lama tidak ditampilkan.
+            val moved = remoteMeta?.optString("detailPath") != detailPath
+                && nowDetail == null
+            if (moved) {
+                playerEpisodeStatus?.text = "Daftar episode belum tersedia."
+            } else {
+                episodePanelDetail = loaded
+                renderEpisodePanel(loaded, focusCurrent = true)
+            }
+        }.onFailure {
+            playerEpisodeStatus?.text = "Gagal memuat episode. Coba lagi."
         }
     }
 
@@ -5011,71 +5028,79 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val current = currentPlayingEpisode()
         val sameTitle = (nowDetail ?: episodePanelDetail)
             ?.item?.detailPath == detail.item.detailPath
-        if (sameTitle && current != null &&
-            ep.se == current.se && ep.ep == current.ep
-        ) {
+        val sameEpisode = current != null
+            && ep.se == current.se && ep.ep == current.ep
+        if (sameTitle && sameEpisode) {
             closeEpisodePanel()
             return
         }
-        playerEpisodeStatus?.text =
-            "Mencari sumber ${Logic.episodeLabel(ep)}…"
+        playerEpisodeStatus?.text = "Mencari sumber ${Logic.episodeLabel(ep)}…"
         val generation = ++playGeneration
-        runIo {
-            try {
-                val resolved = resolveEpisodeSources(detail, ep)
-                val sorted = resolved.first
-                postUi {
-                    if (!Logic.isCurrentGeneration(
-                            generation, playGeneration
-                        ) || screenKind != "player"
-                    ) {
-                        return@postUi
-                    }
-                    val first = Logic.preferredAutoSource(
-                        sorted, resolutionChoice
-                    )
-                    if (first == null) {
-                        playerEpisodeStatus?.text =
-                            "Sumber episode ini kosong."
-                        toast("Sumber episode ini kosong.")
-                    } else {
-                        if (!api.isHost) followingRoom = false
-                        playerErrorFallbacks = 0
-                        closeEpisodePanel()
-                        playSource(
-                            detail, ep, first, resolved.second, sorted
-                        )
-                    }
-                }
-            } catch (e: Api.RoomGateException) {
-                postUi {
-                    if (Logic.isCurrentGeneration(
-                            generation, playGeneration
-                        ) && screenKind == "player" && !manualLeave
-                    ) {
-                        pendingAfterRejoin = {
-                            if (screenKind == "player" && !manualLeave) {
-                                playEpisodeFromPanel(detail, ep)
-                            }
-                        }
-                        scheduleRejoin(immediate = true)
-                        playerEpisodeStatus?.text =
-                            "Koneksi room putus, menyambung lagi…"
-                    }
-                }
-            } catch (e: Exception) {
-                postUi {
-                    if (Logic.isCurrentGeneration(
-                            generation, playGeneration
-                        )
-                    ) {
-                        playerEpisodeStatus?.text =
-                            Logic.friendlyError(e)
-                        toast(Logic.friendlyError(e))
-                    }
+        runIo { resolveEpisodeFromPanel(detail, ep, generation) }
+    }
+
+    /** Resolve sumber episode pilihan panel (thread io). */
+    private fun resolveEpisodeFromPanel(
+        detail: Api.Detail,
+        ep: Episode,
+        generation: Int
+    ) {
+        try {
+            val resolved = resolveEpisodeSources(detail, ep)
+            postUi {
+                applyEpisodeFromPanel(detail, ep, generation, resolved)
+            }
+        } catch (e: Api.RoomGateException) {
+            postUi { retryEpisodeFromPanel(detail, ep, generation) }
+        } catch (e: Exception) {
+            postUi {
+                if (Logic.isCurrentGeneration(generation, playGeneration)) {
+                    playerEpisodeStatus?.text = Logic.friendlyError(e)
+                    toast(Logic.friendlyError(e))
                 }
             }
         }
+    }
+
+    /** Sumber episode pilihan siap: putar atau laporkan kosong. */
+    private fun applyEpisodeFromPanel(
+        detail: Api.Detail,
+        ep: Episode,
+        generation: Int,
+        resolved: Pair<List<PlaySource>, List<Caption>>
+    ) {
+        val current = Logic.isCurrentGeneration(generation, playGeneration)
+            && screenKind == "player"
+        if (!current) return
+        val sorted = resolved.first
+        val first = Logic.preferredAutoSource(sorted, resolutionChoice)
+        if (first == null) {
+            playerEpisodeStatus?.text = "Sumber episode ini kosong."
+            toast("Sumber episode ini kosong.")
+        } else {
+            if (!api.isHost) followingRoom = false
+            playerErrorFallbacks = 0
+            closeEpisodePanel()
+            playSource(detail, ep, first, resolved.second, sorted)
+        }
+    }
+
+    /** Register kena 401: sambung ulang lalu ulangi pilihan. */
+    private fun retryEpisodeFromPanel(
+        detail: Api.Detail,
+        ep: Episode,
+        generation: Int
+    ) {
+        val current = Logic.isCurrentGeneration(generation, playGeneration)
+            && screenKind == "player" && !manualLeave
+        if (!current) return
+        pendingAfterRejoin = {
+            if (screenKind == "player" && !manualLeave) {
+                playEpisodeFromPanel(detail, ep)
+            }
+        }
+        scheduleRejoin(immediate = true)
+        playerEpisodeStatus?.text = "Koneksi room putus, menyambung lagi…"
     }
 
     /** Tampilkan kontrol gambar sendiri + jadwal auto-hide. */
@@ -6992,40 +7017,43 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // player lama tidak ditahan sampai putar berikutnya.
         runCatching { loudness?.release() }
         loudness = null
-        if (!keepView) {
-            playerView = null
-            playerTitleView = null
-            playerQualityView = null
-            playerResolutionBtn = null
-            trackSelector = null
-            danmakuLayer = null
-            playerChatSheet = null
-            playerDetailBox = null
-            playerMenuBox = null
-            playerEpisodeBox = null
-            playerEpisodeTitle = null
-            playerEpisodeMeta = null
-            playerEpisodeGroups = null
-            playerEpisodeList = null
-            playerEpisodeScroll = null
-            playerEpisodeStatus = null
-            playerEpisodeBtn = null
-            playerChatBtn = null
-            playerDetailBtn = null
-            playerGearBtn = null
-            playerFwdBtn = null
-            episodePanelDetail = null
-            episodePanelLoading = false
-            playerSideCol = null
-            playerControlsBox = null
-            playerTopBar = null
-            playerPlayPauseBtn = null
-            playerSeekBar = null
-            playerTimeView = null
-            playerFsBtn = null
-            playerCenterRow = null
-            playerBottomBar = null
-        }
+        if (!keepView) clearPlayerViewRefs()
+    }
+
+    /** Lepas semua rujukan view player sesudah keluar. */
+    private fun clearPlayerViewRefs() {
+        playerView = null
+        playerTitleView = null
+        playerQualityView = null
+        playerResolutionBtn = null
+        trackSelector = null
+        danmakuLayer = null
+        playerChatSheet = null
+        playerDetailBox = null
+        playerMenuBox = null
+        playerEpisodeBox = null
+        playerEpisodeTitle = null
+        playerEpisodeMeta = null
+        playerEpisodeGroups = null
+        playerEpisodeList = null
+        playerEpisodeScroll = null
+        playerEpisodeStatus = null
+        playerEpisodeBtn = null
+        playerChatBtn = null
+        playerDetailBtn = null
+        playerGearBtn = null
+        playerFwdBtn = null
+        episodePanelDetail = null
+        episodePanelLoading = false
+        playerSideCol = null
+        playerControlsBox = null
+        playerTopBar = null
+        playerPlayPauseBtn = null
+        playerSeekBar = null
+        playerTimeView = null
+        playerFsBtn = null
+        playerCenterRow = null
+        playerBottomBar = null
     }
 
     // ---------- chat ----------
@@ -7569,6 +7597,53 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * pause tak sengaja), tekanan berikut bekerja normal.
      * Sentuh HP tidak berubah.
      */
+    /**
+     * Panel episode: kanan membuka (kontrol sembunyi atau
+     * fokus tepi kanan), kiri dari baris episode/grup
+     * pertama menutup, kanan di baris episode diam di panel
+     * (fokus tidak lari ke kontrol di belakangnya).
+     */
+    private fun handleEpisodePanelKey(
+        keyName: String,
+        panelOpen: Boolean,
+        otherSheetOpen: Boolean
+    ): Boolean {
+        val focus = currentFocus
+        val focusAtRightEdge = focus != null && listOf(
+            playerGearBtn,
+            playerFsBtn,
+            playerFwdBtn
+        ).any { it === focus }
+        val action = Logic.episodePanelKeyAction(
+            panelOpen,
+            otherSheetOpen,
+            keyName,
+            controllerVisible,
+            focusAtRightEdge
+        )
+        return when (action) {
+            "open" -> {
+                clearControllerSuppression()
+                openEpisodePanel()
+                true
+            }
+            "close" -> closeEpisodePanelFromKey(focus)
+            else -> panelOpen && keyName == "right"
+                && focus?.tag == "episode-row"
+        }
+    }
+
+    /** Kiri menutup panel hanya dari baris/grup pertama. */
+    private fun closeEpisodePanelFromKey(focus: View?): Boolean {
+        val tag = focus?.tag as? String
+        val groupFirst = tag == "episode-group" && focus != null
+            && (focus.parent as? ViewGroup)?.indexOfChild(focus) == 0
+        val shouldClose = tag == "episode-row" || groupFirst
+            || focus == null
+        if (shouldClose) closeEpisodePanel()
+        return shouldClose
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val keyName = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
@@ -7585,47 +7660,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             playerChatSheet, playerDetailBox, playerMenuBox
         ).any { it?.visibility == View.VISIBLE }
         val sheetOpen = panelOpen || otherSheetOpen
-        if (event.action == KeyEvent.ACTION_DOWN &&
-            screenKind == "player" && keyName.isNotEmpty()
+        if (event.action == KeyEvent.ACTION_DOWN
+            && screenKind == "player" && keyName.isNotEmpty()
+            && handleEpisodePanelKey(keyName, panelOpen, otherSheetOpen)
         ) {
-            // Panel episode: kanan membuka (kontrol sembunyi
-            // atau fokus tepi kanan), kiri dari baris episode
-            // / grup pertama menutup, kanan di baris episode
-            // diam di panel (fokus tidak lari ke kontrol).
-            val focus = currentFocus
-            val focusAtRightEdge = focus != null && listOf(
-                playerGearBtn, playerFsBtn, playerFwdBtn
-            ).any { it === focus }
-            when (
-                Logic.episodePanelKeyAction(
-                    screenKind, panelOpen, otherSheetOpen, keyName,
-                    controllerVisible, focusAtRightEdge
-                )
-            ) {
-                "open" -> {
-                    clearControllerSuppression()
-                    openEpisodePanel()
-                    return true
-                }
-                "close" -> {
-                    val tag = focus?.tag as? String
-                    val groupFirst = tag == "episode-group" &&
-                        focus != null &&
-                        (focus.parent as? ViewGroup)
-                            ?.indexOfChild(focus) == 0
-                    if (tag == "episode-row" || groupFirst ||
-                        focus == null
-                    ) {
-                        closeEpisodePanel()
-                        return true
-                    }
-                }
-            }
-            if (panelOpen && keyName == "right" &&
-                focus?.tag == "episode-row"
-            ) {
-                return true
-            }
+            return true
         }
         if (event.action == KeyEvent.ACTION_DOWN &&
             Logic.wakeController(screenKind, controllerVisible, sheetOpen, keyName)
