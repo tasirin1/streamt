@@ -1994,7 +1994,8 @@ class LogicTest {
         assertEquals(3, Logic.wideSpanSize(tv = true, span = 8))
         assertEquals(4, Logic.wideSpanSize(tv = true, span = 10))
         assertEquals(4, Logic.wideSpanSize(tv = false, span = 4))
-        assertEquals(128, Logic.posterHeightDp(false, 400, 4))
+        assertEquals(138, Logic.posterHeightDp(false, 400, 4))
+        assertEquals(123, Logic.posterHeightDp(false, 360, 4))
         assertEquals(159, Logic.posterHeightDp(true, 960, 8))
     }
 
@@ -3514,5 +3515,51 @@ class LogicTest {
         // Tanpa petunjuk absolut tidak ada jalur TV.
         assertFalse(need(listOf(mp4), 0))
         assertFalse(need(listOf(mp4), 1))
+    }
+
+    @Test fun auditTampilanPlayerChatDanRiwayatCari() {
+        // Langkah seek D-pad ~10 detik di durasi berapa pun.
+        assertEquals(10, Logic.seekKeyIncrement(0))
+        assertEquals(4, Logic.seekKeyIncrement(2_700_000))
+        assertEquals(1, Logic.seekKeyIncrement(7_200_000))
+        assertEquals(33, Logic.seekKeyIncrement(300_000))
+        // Tombol media remote.
+        assertEquals("toggle", Logic.mediaKeyAction("play-pause"))
+        assertEquals("forward", Logic.mediaKeyAction("fast-forward"))
+        assertEquals("", Logic.mediaKeyAction("stop"))
+        // Judul player: film tanpa embel "Film", tag dub bersih.
+        val film = CatalogItem(
+            id = "1", title = "Avengers [Indonesian]", type = "movie",
+            poster = "", year = "2012", genre = "", rating = "",
+            detailPath = "avengers", provider = "moviebox"
+        )
+        assertEquals("Avengers", Logic.playerTitle(film, Episode(0, 0, "Film")))
+        assertEquals(
+            "Avengers · S1 E2",
+            Logic.playerTitle(film, Episode(1, 2, ""))
+        )
+        // Gabung pertama: banner, bukan diseret masuk film.
+        assertFalse(Logic.shouldAutoEnterRoomFilm("", true))
+        assertFalse(Logic.shouldAutoEnterRoomFilm("catalog", true))
+        assertTrue(Logic.shouldAutoEnterRoomFilm("player", true))
+        assertFalse(Logic.shouldAutoEnterRoomFilm("player", false))
+        // Riwayat pencarian: parse/push/hapus per entri.
+        assertEquals(
+            listOf("a", "b"),
+            Logic.parseSearchHistory("a\n\nb\na")
+        )
+        assertEquals(
+            listOf("b", "a"),
+            Logic.pushSearchHistory(listOf("a", "b"), "b")
+        )
+        assertEquals(
+            listOf("a"),
+            Logic.removeSearchHistory(listOf("a", "b"), "b")
+        )
+        assertEquals("a\nb", Logic.encodeSearchHistory(listOf("a", "b", "a")))
+        // Chat tidak merampas posisi baca di atas.
+        assertTrue(Logic.chatShouldAutoScroll(atBottom = true, force = false))
+        assertFalse(Logic.chatShouldAutoScroll(atBottom = false, force = false))
+        assertTrue(Logic.chatShouldAutoScroll(atBottom = false, force = true))
     }
 }

@@ -343,6 +343,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private val chatLines = ArrayList<String>()
     private var chatListView: LinearLayout? = null
     private var chatPanel: View? = null
+    private var chatInputView: EditText? = null
+    private var detailSkeletonProgress: ProgressBar? = null
+    private var detailSkeletonRetry: Button? = null
     private var statusView: TextView? = null
     private var retryBtn: Button? = null
     private var catalogAdapter: CatalogAdapter? = null
@@ -433,6 +436,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var playerEpisodeTitle: TextView? = null
     private var playerEpisodeMeta: TextView? = null
     private var playerEpisodeGroups: LinearLayout? = null
+    private var playerEpisodeGroupScroll: HorizontalScrollView? = null
     private var playerEpisodeList: LinearLayout? = null
     private var playerEpisodeScroll: ScrollView? = null
     private var playerEpisodeStatus: TextView? = null
@@ -897,10 +901,28 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             setHintTextColor(Color.rgb(154, 163, 178))
             setBackgroundResource(R.drawable.bg_card)
             setPadding(dp(16), dp(12), dp(16), dp(12))
+            // Satu baris: Enter keyboard = aksi (gabung/cari/
+            // kirim), bukan baris baru di nama/kode/pesan.
             inputType = InputType.TYPE_CLASS_TEXT
+            isSingleLine = true
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
             isFocusable = true
             minHeight = dp(48)
         }
+
+    /** Geser baris chip horizontal sampai chip terpilih terlihat. */
+    private fun scrollChipIntoView(
+        scroll: HorizontalScrollView,
+        chip: View?,
+    ) {
+        if (chip == null) {
+            scroll.post { scroll.scrollTo(0, 0) }
+            return
+        }
+        scroll.post {
+            scroll.scrollTo((chip.left - dp(16)).coerceAtLeast(0), 0)
+        }
+    }
 
     private fun show(view: View) {
         // Modal layar lama (subtitle/konfirmasi) tidak tertinggal
@@ -1024,8 +1046,22 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             retry.visibility = View.GONE
             joinBtn.isEnabled = false
             api.joinRoom(myName, roomCode, this)
-            postUiDelayed({ joinBtn.isEnabled = true }, 4000)
+            // Tombol hidup lagi hanya bila gabung belum juga
+            // berhasil/gagal sesudah 15 detik (onError
+            // menghidupkan lebih cepat lewat retry).
+            postUiDelayed({
+                if (screenKind == "join" && !api.joined) {
+                    joinBtn.isEnabled = true
+                }
+            }, 15_000)
         }
+        nameInput.imeOptions =
+            android.view.inputmethod.EditorInfo.IME_ACTION_NEXT
+        nameInput.setOnEditorActionListener { _, _, _ ->
+            roomInput.requestFocus()
+            true
+        }
+        roomInput.setOnEditorActionListener { _, _, _ -> doJoin(); true }
         joinBtn.setOnClickListener { doJoin() }
         retry.setOnClickListener { doJoin() }
         col.addView(
@@ -1191,7 +1227,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         back.contentDescription = "Kembali"
         back.setOnClickListener { showCatalog(restore = true) }
         row.addView(back, chipParams())
-        val inputBox = input("Cari film / series…")
+        val inputBox = input("Cari film / series…").apply {
+            imeOptions =
+                android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+        }
         row.addView(
             inputBox,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
@@ -1257,24 +1296,94 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // menggabung dari sini, bukan dari urutan layar yang
         // sudah diacak orderCatalog mode dewasa.
         var rawItems: List<CatalogItem> = emptyList()
+        var searchHistoryUndo: List<String>? = null
+        fun saveSearchHistory(items: List<String>) {
+            prefs.edit()
+                .putString("searchHistory", Logic.encodeSearchHistory(items))
+                .apply()
+        }
         fun renderHistory() {
             historyBox.removeAllViews()
-            val hist = (prefs.getString("searchHistory", "") ?: "")
-                .lines().filter { it.isNotBlank() }
-            if (hist.isEmpty() || query.isNotEmpty()) return
-            historyBox.addView(
-                text("Pencarian terakhir", 15f, bold = true)
-                    .apply { setPadding(0, dp(6), 0, dp(4)) },
+            val hist = Logic.parseSearchHistory(
+                prefs.getString("searchHistory", "") ?: ""
             )
+            if (query.isNotEmpty()) return
+            val undo = searchHistoryUndo
+            if (!undo.isNullOrEmpty() && undo != hist) {
+                val undoBtn = button("Urungkan hapus riwayat pencarian")
+                undoBtn.setOnClickListener {
+                    saveSearchHistory(undo)
+                    searchHistoryUndo = null
+                    renderHistory()
+                }
+                historyBox.addView(
+                    undoBtn,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ).apply { topMargin = dp(8) },
+                )
+            }
+            if (hist.isEmpty()) return
+            val headRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            headRow.addView(
+                text("Pencarian terakhir", 15f, bold = true),
+                LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ),
+            )
+            val clearAll = smallButton("Hapus semua")
+            clearAll.setOnClickListener {
+                askConfirm(
+                    "Hapus riwayat pencarian?",
+                    "Hapus semua riwayat pencarian di perangkat ini?",
+                    "Hapus semua",
+                ) {
+                    searchHistoryUndo = hist
+                    saveSearchHistory(emptyList())
+                    renderHistory()
+                }
+            }
+            headRow.addView(clearAll)
+            historyBox.addView(headRow)
             for (q in hist.take(10)) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
                 val b = button(q)
                 b.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                b.maxLines = 1
+                b.ellipsize = android.text.TextUtils.TruncateAt.END
                 b.setOnClickListener {
                     inputBox.setText(q)
                     go.performClick()
                 }
-                historyBox.addView(
+                row.addView(
                     b,
+                    LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                    ),
+                )
+                val del = smallButton("Hapus")
+                del.contentDescription = "Hapus pencarian $q"
+                del.setOnClickListener {
+                    searchHistoryUndo = hist
+                    saveSearchHistory(Logic.removeSearchHistory(hist, q))
+                    renderHistory()
+                }
+                row.addView(
+                    del,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ).apply { marginStart = dp(8) },
+                )
+                historyBox.addView(
+                    row,
                     LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1445,11 +1554,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             query = Logic.cleanSearchQuery(inputBox.text.toString())
             if (query.isEmpty()) return
             if (Logic.shouldSaveSearchHistory(adultMode)) {
-                val hist = (prefs.getString("searchHistory", "") ?: "")
-                    .lines().filter { it.isNotBlank() && it != query }
+                val hist = Logic.parseSearchHistory(
+                    prefs.getString("searchHistory", "") ?: ""
+                )
                 prefs.edit().putString(
                     "searchHistory",
-                    (listOf(query) + hist).take(20).joinToString("\n"),
+                    Logic.encodeSearchHistory(
+                        Logic.pushSearchHistory(hist, query)
+                    ),
                 ).apply()
             }
             historyBox.removeAllViews()
@@ -1815,12 +1927,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         applyOrientation("catalog")
         val rootCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(12))
         }
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(24))
-        }
-        col.addView(text("Riwayat", 24f, bold = true))
+        rootCol.addView(text("Riwayat", 24f, bold = true))
         // Status persiapan putar tampil di layar ini juga:
         // klik riwayat langsung putar, layar tidak kosong
         // selagi detail/sumber dimuat.
@@ -1828,37 +1937,51 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             setPadding(0, dp(8), 0, 0)
         }
         statusView = status
-        col.addView(status)
+        rootCol.addView(status)
         val prefs = getSharedPreferences("tasirin", MODE_PRIVATE)
         val allItems = Logic.decodeHistory(prefs.getString("history", "") ?: "")
         val items = Logic.historyForMode(allItems, adultMode)
         var firstFocus: View? = null
         if (items.isEmpty()) {
-            col.addView(
+            rootCol.addView(
                 text(
                     "Belum ada tontonan. Film yang kamu putar akan muncul di sini.",
                     15f, Color.rgb(154, 163, 178),
                 ).apply { setPadding(0, dp(16), 0, 0) },
             )
         } else {
-            for (item in items) {
-                val btn = button(
-                    "${Logic.cardTitle(item)} · ${Logic.providerInitial(item.provider)}" +
-                        if (item.year.isNotEmpty()) " · ${item.year}" else "",
-                )
-                btn.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                // Pemilik 2026-12-30: klik Riwayat langsung
-                // putar lanjut episode+posisi terakhir, sumber
-                // otomatis; bukan detail memilih manual.
-                btn.setOnClickListener { playFromHistory(item) }
-                if (firstFocus == null) firstFocus = btn
-                col.addView(
-                    btn,
-                    LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ).apply { topMargin = dp(8) },
-                )
+            // Grid poster sama katalog/website: riwayat dulu
+            // daftar tombol teks tanpa poster. Klik tetap
+            // langsung putar lanjut episode+posisi terakhir
+            // (pemilik 2026-12-30), bukan detail manual.
+            val grid = RecyclerView(this)
+            gridWidthDp = screenWidthDp()
+            val span = Logic.catalogSpan(isTv, gridWidthDp)
+            gridSpan = span
+            val layoutManager = GridLayoutManager(this, span)
+            grid.layoutManager = layoutManager
+            grid.setPadding(0, dp(8), 0, dp(8))
+            grid.clipToPadding = false
+            val adapter = CatalogAdapter { item -> playFromHistory(item) }
+            grid.adapter = adapter
+            layoutManager.spanSizeLookup =
+                object : GridLayoutManager.SpanSizeLookup() {
+                    override fun getSpanSize(position: Int): Int =
+                        if (adapter.isWide(position)) {
+                            Logic.wideSpanSize(isTv, span)
+                        } else {
+                            1
+                        }
+                }
+            adapter.submit(items)
+            rootCol.addView(
+                grid,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+                ),
+            )
+            if (isTv) {
+                grid.post { grid.getChildAt(0)?.requestFocus() }
             }
         }
         if (Logic.hasPrivacyResidue(prefs.all.keys)) {
@@ -1888,27 +2011,24 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     showHistory()
                 }
             }
-            col.addView(
+            rootCol.addView(
                 clear,
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(16) },
+                ).apply { topMargin = dp(12) },
             )
-            if (firstFocus == null) firstFocus = clear
+            // Fokus awal TV: poster pertama bila ada, tombol
+            // hapus hanya bila riwayat kosong.
+            if (items.isEmpty()) firstFocus = clear
         }
-        val scroll = ScrollView(this).apply { addView(col) }
-        rootCol.addView(
-            scroll,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
-        )
         show(navShell("riwayat", rootCol))
         attachChatPanel()
         if (isTv) firstFocus?.requestFocus()
     }
 
     /** Pengaturan ala website; Keluar room hanya di sini. */
-    private fun showSettings() {
+    private fun showSettings(focusTarget: String = "") {
         ++screenInstance
         screenKind = "settings"
         applyOrientation("catalog")
@@ -1971,7 +2091,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             navPref = Logic.nextNavPref(navPref)
             getSharedPreferences("tasirin", MODE_PRIVATE).edit()
                 .putString("navMode", navPref).apply()
-            showSettings()
+            showSettings(focusTarget = "nav")
         }
         val navParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -2015,6 +2135,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         )
                         volLabel.text = "$volumePercent%"
                         applyVolumeBoost()
+                        // D-pad mengubah progres tanpa
+                        // onStopTrackingTouch: simpan di sini
+                        // supaya pilihan remote tidak hilang.
+                        if (fromUser) {
+                            getSharedPreferences("tasirin", MODE_PRIVATE)
+                                .edit()
+                                .putInt("volumePercent", volumePercent)
+                                .apply()
+                        }
                     }
 
                     @Suppress("EmptyFunctionBlock")
@@ -2043,7 +2172,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             setOnClickListener {
                 if (adultMode) {
                     setAdultMode(false)
-                    showSettings()
+                    showSettings(focusTarget = "adult")
                 } else {
                     askConfirm(
                         "Mode Dewasa",
@@ -2081,7 +2210,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         )
         show(navShell("anda", rootCol))
         attachChatPanel()
-        copyBtn.requestFocus()
+        // Gambar ulang (ganti tampilan/mode) tidak melempar
+        // fokus D-pad kembali ke tombol paling atas.
+        when (focusTarget) {
+            "nav" -> navBtn.requestFocus()
+            "adult" -> adultRow.requestFocus()
+            else -> copyBtn.requestFocus()
+        }
     }
 
     /** Nyalakan/matikan Mode Dewasa: tiga lapis server kompak. */
@@ -2578,7 +2713,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                                 "$label · sebagian sumber gagal"
                             } else label,
                         ))
-                        if (result.hadError && merged.isNotEmpty()) {
+                        if (merged.isEmpty()) {
+                            // "Katalog kosong, coba lagi" wajib
+                            // punya tombolnya, bukan teks saja.
+                            retryAction = { loadFirst() }
+                            styleRetry(retryCatalogBtn, 0, true)
+                        } else if (result.hadError) {
                             retryAction = { loadFirst() }
                             styleRetry(retryCatalogBtn, merged.size, true)
                         }
@@ -2729,9 +2869,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 buttons.add(chip)
                 chipsRow.addView(chip, chipParams())
             }
+            val selectedChip = buttons.firstOrNull { it.isSelected }
+            // Kategori tersimpan jauh di kanan tidak boleh
+            // terpilih tapi tak terlihat saat layar dibuka.
+            scrollChipIntoView(chipsScroll, selectedChip)
             if (hadFocus) {
-                (buttons.firstOrNull { it.isSelected }
-                    ?: buttons.firstOrNull())?.requestFocus()
+                (selectedChip ?: buttons.firstOrNull())?.requestFocus()
             }
         }
         if (adultMode) {
@@ -2902,11 +3045,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             col.addView(text("", 13f, bold = true).apply {
                 // Judul panjang dipotong elipsis, bukan dipecah
                 // tengah kata (screenshot pemilik: "Wednesda y").
+                // Tinggi tetap 2 baris: kartu satu baris tidak
+                // membuat baris grid bergerigi.
                 maxLines = 2
+                minLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(0, dp(6), 0, 0)
             })
-            col.addView(text("", 12f, Color.rgb(154, 163, 178)))
+            col.addView(text("", 12f, Color.rgb(154, 163, 178)).apply {
+                // Meta satu baris elipsis ala website, tidak
+                // melipat 2-3 baris di kolom poster sempit.
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
             return Holder(col)
         }
 
@@ -3320,10 +3471,24 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         status.setPadding(0, dp(16), 0, dp(6))
         statusView = status
         col.addView(status)
+        val progress = ProgressBar(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+        }
+        detailSkeletonProgress = progress
+        col.addView(progress)
+        // Error detail: spinner berhenti + jalan coba lagi,
+        // bukan kerangka berputar selamanya tanpa tombol.
+        val retryDetail = button("Coba lagi", accent = true).apply {
+            visibility = View.GONE
+            setOnClickListener { openDetail(item) }
+        }
+        detailSkeletonRetry = retryDetail
         col.addView(
-            ProgressBar(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
-            }
+            retryDetail,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) },
         )
         val sourcesTitle = text("Sumber putar", 16f, bold = true)
         sourcesTitle.setPadding(0, dp(16), 0, dp(6))
@@ -3417,7 +3582,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 )
                 if (Logic.shouldApplyAsync(instance, screenInstance, generation, detailGeneration)) {
                     toast(Logic.friendlyError(e))
-                    setStatus(Logic.friendlyError(e))
+                    postUi {
+                        setStatus(Logic.friendlyError(e))
+                        detailSkeletonProgress?.visibility = View.GONE
+                        detailSkeletonRetry?.visibility = View.VISIBLE
+                        if (isTv) detailSkeletonRetry?.requestFocus()
+                    }
                 }
             }
         }
@@ -3794,6 +3964,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             info.addView(
                 text(detail.description, 14f).apply {
                     maxLines = 6
+                    ellipsize = android.text.TextUtils.TruncateAt.END
                     setPadding(0, dp(10), 0, 0)
                 },
             )
@@ -3835,11 +4006,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             fun renderEpisodes(list: List<Episode>) {
                 epRow.removeAllViews()
                 val epChips = ArrayList<Button>()
+                var selectedChip: Button? = null
                 for (ep in list) {
                     val chip = chip(
                         Logic.episodeLabel(ep), selected = ep == selected,
                     )
+                    if (ep == selected) selectedChip = chip
                     chip.setOnClickListener {
+                        // Episode yang sama: sumber sudah/sedang
+                        // dimuat, klik ulang tidak mengosongkan
+                        // daftar dan memuat dari nol.
+                        if (ep == selected) return@setOnClickListener
                         selected = ep
                         epChips.forEach { it.isSelected = it == chip }
                         loadSources(detail, ep, sourcesBox)
@@ -3847,7 +4024,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     epChips.add(chip)
                     epRow.addView(chip, chipParams())
                 }
-                epScroll.scrollTo(0, 0)
+                // Episode lanjut dari riwayat (mis. E37) wajib
+                // terlihat terpilih, bukan tersembunyi di kanan.
+                scrollChipIntoView(epScroll, selectedChip)
             }
             val groups = Logic.episodeGroups(episodes)
             if (groups.size > 1) {
@@ -3862,13 +4041,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
                 col.addView(groupScroll)
                 val groupChips = ArrayList<Button>()
+                var selectedGroupChip: Button? = null
                 for ((label, group) in groups) {
-                    val gChip = chip(
-                        label,
-                        selected = group.any {
-                            it.se == selected.se && it.ep == selected.ep
-                        },
-                    )
+                    val isSelectedGroup = group.any {
+                        it.se == selected.se && it.ep == selected.ep
+                    }
+                    val gChip = chip(label, selected = isSelectedGroup)
+                    if (isSelectedGroup) selectedGroupChip = gChip
                     gChip.setOnClickListener {
                         groupChips.forEach { it.isSelected = it == gChip }
                         renderEpisodes(group)
@@ -3876,6 +4055,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     groupChips.add(gChip)
                     groupRow.addView(gChip, chipParams())
                 }
+                scrollChipIntoView(groupScroll, selectedGroupChip)
             }
             col.addView(epScroll)
             renderEpisodes(
@@ -4771,6 +4951,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     currentCaptions = safeCaptions
                     captionIndex = chosenIndex
                     nowQualityLabel = Logic.sourceLabel(source)
+                    val playTitle = Logic.playerTitle(detail.item, ep)
                     // Tanpa varian terbukti, mp4 diputar langsung
                     // dari perangkat ini (proksi ditolak CDN 428);
                     // sync di bawah tetap streamPath proksi + meta.
@@ -4778,7 +4959,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     currentSyncUrl = api.absolute(streamPath)
                     startPlayer(
                         directUrl.ifEmpty { api.absolute(streamPath) },
-                        "${detail.item.title} ${Logic.episodeLabel(ep)}",
+                        playTitle,
                         source.ext,
                         positionSec = startPos,
                         playing = startPlaying,
@@ -4791,7 +4972,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     if (broadcastSync && !api.isHost && notJoined) {
                         pendingHostSync = "url" to JSONObject()
                             .put("url", streamPath)
-                            .put("title", "${detail.item.title} ${Logic.episodeLabel(ep)}")
+                            .put("title", playTitle)
                             .put("position", startPos)
                             .put("playing", startPlaying)
                             .put(
@@ -4815,7 +4996,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             "url",
                             JSONObject()
                                 .put("url", streamPath)
-                                .put("title", "${detail.item.title} ${Logic.episodeLabel(ep)}")
+                                .put("title", playTitle)
                                 .put("position", startPos)
                                 .put("playing", startPlaying)
                                 .put(
@@ -5243,10 +5424,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             gChip.tag = "episode-group"
             gChip.setOnClickListener {
                 groupChips.forEach { it.isSelected = it == gChip }
-                renderEpisodeRows(detail, group.second, current, focusCurrent)
+                // Jelajah grup dengan D-pad: fokus tetap di
+                // chip grup, tidak dilompatkan ke baris episode.
+                renderEpisodeRows(detail, group.second, current, false)
             }
             groupChips.add(gChip)
             groupsBox.addView(gChip, chipParams())
+        }
+        playerEpisodeGroupScroll?.let { scroll ->
+            scrollChipIntoView(scroll, groupChips.getOrNull(groupIndex))
         }
     }
 
@@ -5535,6 +5721,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         playerPlayPauseBtn?.contentDescription =
             if (exo.playWhenReady) "Jeda" else "Putar"
         val duration = exo.duration.coerceAtLeast(0)
+        playerSeekBar?.keyProgressIncrement =
+            Logic.seekKeyIncrement(duration)
         if (!seekDragging) {
             playerSeekBar?.progress =
                 Logic.seekProgress(exo.currentPosition, duration)
@@ -5743,7 +5931,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val chatRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
-        val chatInput = input("Tulis pesan…")
+        val chatInput = input("Tulis pesan…").apply {
+            imeOptions =
+                android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+        }
         val chatSend = smallButton("Kirim")
         fun doSendChat() {
             val msg = Logic.cleanChatInput(chatInput.text.toString())
@@ -5837,6 +6028,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             addView(episodeGroups)
             setPadding(0, dp(4), 0, dp(2))
         }
+        playerEpisodeGroupScroll = episodeGroupScroll
         episodeBox.addView(episodeGroupScroll)
         val episodeList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -6225,14 +6417,6 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         playerFsBtn = fsBtn
         fsBtn.setOnClickListener {
             if (isFullscreen) exitFullscreen() else enterFullscreen()
-            fsBtn.setImageResource(
-                if (isFullscreen) {
-                    R.drawable.ic_player_exit_fullscreen
-                } else {
-                    R.drawable.ic_player_fullscreen
-                }
-            )
-            fsBtn.contentDescription = Logic.fullscreenLabel(isFullscreen)
             scheduleControlsHide()
         }
         bottomRow.addView(fsBtn)
@@ -6468,6 +6652,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     )
                 } else {
                     toast("Film tidak bisa diputar. Coba sumber lain.")
+                    // Jalan keluar terlihat: kontrol tampil,
+                    // bukan layar hitam tanpa tombol.
+                    clearControllerSuppression()
+                    showPlayerControls(focusPlayPause = isTv)
                 }
             }
         })
@@ -6532,11 +6720,27 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         scheduleAnchor()
     }
 
+    /** Ikon+label tombol layar penuh mengikuti keadaan nyata. */
+    private fun refreshFullscreenButton() {
+        playerFsBtn?.setImageResource(
+            if (isFullscreen) {
+                R.drawable.ic_player_exit_fullscreen
+            } else {
+                R.drawable.ic_player_fullscreen
+            }
+        )
+        playerFsBtn?.contentDescription =
+            Logic.fullscreenLabel(isFullscreen)
+    }
+
     /** Layar penuh immersive: bar sistem sembunyi, film melebar. */
     private fun enterFullscreen() {
         // Auto fullscreen sejak film diputar: immersive landscape,
         // video memenuhi layar, panel hanya sementara dari kontrol.
         isFullscreen = true
+        // Auto-fullscreen dulu tidak memperbarui ikon: tombol
+        // tetap bergambar "masuk penuh" padahal sudah penuh.
+        refreshFullscreenButton()
         applyOrientation("player")
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.systemBarsBehavior =
@@ -6548,6 +6752,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun exitFullscreen() {
         if (!isFullscreen) return
         isFullscreen = false
+        refreshFullscreenButton()
         showPlayerControls()
         WindowCompat.getInsetsController(window, window.decorView)
             .show(WindowInsetsCompat.Type.systemBars())
@@ -6901,7 +7106,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val detail = nowDetail ?: return
         val ep = nowEpisode ?: return
         val next = Logic.nextEpisode(detail.episodes, ep)
-        if (!Logic.shouldPlayNextOnEnded(api.isHost, next != null)) return
+        if (!Logic.shouldPlayNextOnEnded(api.isHost, next != null)) {
+            // Tamat beneran tanpa berikut (atau penonton):
+            // kontrol tampil buat putar ulang/kembali, tidak
+            // tertinggal frame akhir tanpa jalan keluar.
+            if (api.isHost && next == null) {
+                clearControllerSuppression()
+                showPlayerControls(focusPlayPause = isTv)
+            }
+            return
+        }
         val forKey = currentPreloadForKey()
         val ready = preloadedNext?.takeIf {
             it.forKey == forKey &&
@@ -7404,6 +7618,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         playerEpisodeTitle = null
         playerEpisodeMeta = null
         playerEpisodeGroups = null
+        playerEpisodeGroupScroll = null
         playerEpisodeList = null
         playerEpisodeScroll = null
         playerEpisodeStatus = null
@@ -7435,7 +7650,22 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             visibility = View.GONE
         }
-        panel.addView(text("Chat room $roomCode", 16f, bold = true))
+        // Kepala panel + Tutup: panel HP menutupi bar bawah,
+        // dulu tidak ada jalan tutup selain tombol Back.
+        val headRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headRow.addView(
+            text("Chat room $roomCode", 16f, bold = true),
+            LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ),
+        )
+        val closeChat = smallButton("Tutup")
+        closeChat.setOnClickListener { toggleChat() }
+        headRow.addView(closeChat)
+        panel.addView(headRow)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         chatListView = list
         val scroll = ScrollView(this).apply { addView(list) }
@@ -7444,7 +7674,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
         )
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val inputBox = input("Tulis pesan…")
+        val inputBox = input("Tulis pesan…").apply {
+            imeOptions =
+                android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+        }
+        chatInputView = inputBox
         val send = button("Kirim", accent = true)
         fun doSend() {
             val msg = Logic.cleanChatInput(inputBox.text.toString())
@@ -7488,7 +7722,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun toggleChat() {
         val panel = chatPanel ?: return
         panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        if (panel.visibility == View.VISIBLE) renderChat(force = true)
+        if (panel.visibility == View.VISIBLE) {
+            renderChat(force = true)
+            // D-pad langsung bisa mengetik/menutup dari panel.
+            chatInputView?.requestFocus()
+        }
     }
 
     private fun renderChat(force: Boolean = false) {
@@ -7501,14 +7739,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             return
         }
         val list = chatListView ?: return
+        val scroll = list.parent as? ScrollView
+        // Sudah di bawah? Pesan baru tidak merampas posisi
+        // baca pengguna yang sedang menggulir riwayat chat.
+        val atBottom = scroll?.canScrollVertically(1) != true
         list.removeAllViews()
         for (line in chatLines.takeLast(80)) {
             list.addView(
                 text(line, 14f).apply { setPadding(0, dp(3), 0, dp(3)) },
             )
         }
-        (list.parent as? ScrollView)?.post {
-            (list.parent as ScrollView).fullScroll(View.FOCUS_DOWN)
+        if (Logic.chatShouldAutoScroll(atBottom, force)) {
+            scroll?.post { scroll.fullScroll(View.FOCUS_DOWN) }
         }
     }
 
@@ -7614,12 +7856,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             restoreDetail = null
             showCatalog()
             when {
-                state != null && state.optString("url").isNotEmpty() &&
-                    restore == "player" -> applyRemoteState(state)
+                // Room sudah memutar + gabung pertama: banner
+                // Gabung nonton/Chat saja di katalog (website),
+                // penonton memilih, tidak diseret masuk player.
+                Logic.shouldAutoEnterRoomFilm(
+                    restore,
+                    state != null && state.optString("url").isNotEmpty()
+                ) && state != null -> applyRemoteState(state)
                 restore == "detail" && detailItem != null ->
                     openDetail(detailItem)
-                state != null && state.optString("url").isNotEmpty() ->
-                    applyRemoteState(state)
+                else -> refreshRoomBanner()
             }
         }
     }
@@ -8025,7 +8271,50 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         return shouldClose
     }
 
+    /** Tombol media remote STB/TV di player; true = tertangani. */
+    private fun handleMediaKey(event: KeyEvent): Boolean {
+        val mediaName = when (event.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "play-pause"
+            KeyEvent.KEYCODE_MEDIA_PLAY -> "play"
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "fast-forward"
+            KeyEvent.KEYCODE_MEDIA_REWIND -> "rewind"
+            else -> ""
+        }
+        val mediaAction = Logic.mediaKeyAction(mediaName)
+        if (mediaAction.isEmpty() || screenKind != "player") return false
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            event.repeatCount == 0
+        ) {
+            clearControllerSuppression()
+            player?.let { exo ->
+                when (mediaAction) {
+                    "toggle" -> exo.playWhenReady = !exo.playWhenReady
+                    "play" -> exo.playWhenReady = true
+                    "pause" -> exo.playWhenReady = false
+                    "forward" -> exo.seekTo(
+                        Logic.skipPositionMs(
+                            exo.currentPosition,
+                            Logic.SKIP_MS,
+                            exo.duration.coerceAtLeast(0)
+                        )
+                    )
+                    "rewind" -> exo.seekTo(
+                        Logic.skipPositionMs(
+                            exo.currentPosition,
+                            -Logic.SKIP_MS,
+                            exo.duration.coerceAtLeast(0)
+                        )
+                    )
+                }
+            }
+            showPlayerControls()
+        }
+        return true
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (handleMediaKey(event)) return true
         val keyName = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_NUMPAD_ENTER -> "ok"
@@ -8070,8 +8359,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             when (Logic.backAction(screenKind, openSheet != null)) {
                 "close-sheet" -> {
                     openSheet?.visibility = View.GONE
-                    if (openSheet === playerEpisodeBox) {
-                        playerEpisodeBtn?.isSelected = false
+                    when (openSheet) {
+                        playerEpisodeBox ->
+                            playerEpisodeBtn?.isSelected = false
+                        playerChatSheet ->
+                            playerChatBtn?.isSelected = false
+                        playerDetailBox ->
+                            playerDetailBtn?.isSelected = false
+                        playerMenuBox ->
+                            playerGearBtn?.isSelected = false
                     }
                     if (screenKind == "player") {
                         refreshPlayerChrome()

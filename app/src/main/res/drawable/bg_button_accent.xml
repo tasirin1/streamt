@@ -14,6 +14,12 @@
             <solid android:color="#C40812"/>
         </shape>
     </item>
+    <item android:state_enabled="false">
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp"/>
+            <solid android:color="#5A2A2E"/>
+        </shape>
+    </item>
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="20dp"/>

@@ -2,6 +2,40 @@
 
 ## [Unreleased]
 
+## [0.1.57] - 2027-01-01
+
+### Fixed
+
+- Audit seluruh logika tampilan basis v0.1.56 (paritas
+  website 0.20.277): panel chat di luar player tidak
+  punya tombol Tutup dan menutupi bar bawah HP (kini
+  ada Tutup + fokus input, pesan baru tidak merampas
+  posisi baca chat); gabung room pertama yang sudah
+  memutar tidak lagi diseret masuk player, memilih
+  lewat banner Gabung nonton/Chat saja seperti website;
+  error detail menghentikan spinner kerangka dan
+  menampilkan tombol Coba lagi; ikon layar penuh ikut
+  keadaan auto-fullscreen (dulu basi); volume tambahan
+  yang diubah D-pad tersimpan (dulu hanya sentuh);
+  chip kategori/episode/grup terpilih digeser terlihat;
+  klik episode yang sama tidak memuat ulang sumber;
+  klik grup panel episode tidak merampas fokus D-pad.
+- Riwayat jadi grid poster sama katalog/website (dulu
+  daftar tombol teks), klik tetap langsung putar;
+  riwayat pencarian bisa dihapus per entri/hapus
+  semua/urungkan seperti website; kartu poster 2:3
+  mengikuti lebar nyata, judul tetap 2 baris, meta
+  1 baris elipsis; katalog kosong punya tombol Coba
+  lagi; fokus Pengaturan pulih sesudah gambar ulang.
+- Player: judul film bersih tanpa embel "Film"/tag
+  [Indonesian]; langkah seek D-pad sekitar 10 detik
+  di durasi berapa pun (dulu 72 detik/tekan di film
+  2 jam); tombol media remote play/pause/maju/mundur
+  bekerja; error/tamat tanpa episode berikut
+  menampilkan kontrol; Back menutup lembar membersihkan
+  ikon terpilih; input satu baris Enter = gabung/cari/
+  kirim; keadaan pressed/disabled tombol terlihat.
+
 ## [0.1.56] - 2027-01-01
 
 ### Fixed

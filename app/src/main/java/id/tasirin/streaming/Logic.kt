@@ -136,7 +136,8 @@ object Logic {
     const val LEBAR_TV_XL_DP = 1400
     const val LEBAR_TV_DP = 900
     const val LEBAR_TV_KECIL_DP = 700
-    const val POSTER_HP_DP = 128
+    const val POSTER_HP_MIN_DP = 100
+    const val POSTER_HP_MAX_DP = 210
     const val POSTER_TV_MIN_DP = 140
     const val POSTER_TV_MAX_DP = 210
     const val REL_DAN_PADDING_DP = 112
@@ -291,11 +292,21 @@ object Logic {
      */
     fun wideSpanSize(tv: Boolean, span: Int): Int = if (tv) maxOf(2, (span + 2) / 3) else span
 
-    /** Tinggi poster tegak mengikuti lebar kartu TV. */
+    /**
+     * Tinggi poster tegak 2:3 mengikuti lebar kartu nyata
+     * (website aspect-ratio 2/3): HP lebar/tablet dulu tetap
+     * 128dp sehingga poster gepeng terpotong; TV sama rumus
+     * dengan batas min/maks layar besar.
+     */
     fun posterHeightDp(tv: Boolean, widthDp: Int, span: Int): Int {
-        if (!tv) return POSTER_HP_DP
-        val cardDp = (widthDp - REL_DAN_PADDING_DP) / maxOf(1, span)
-        return (cardDp * 3 / 2).coerceIn(POSTER_TV_MIN_DP, POSTER_TV_MAX_DP)
+        val chromeDp = if (tv) REL_DAN_PADDING_DP else HP_GRID_PADDING_DP
+        val cardDp = (widthDp - chromeDp) / maxOf(1, span)
+        val height = cardDp * POSTER_RATIO_NUM / POSTER_RATIO_DEN
+        return if (tv) {
+            height.coerceIn(POSTER_TV_MIN_DP, POSTER_TV_MAX_DP)
+        } else {
+            height.coerceIn(POSTER_HP_MIN_DP, POSTER_HP_MAX_DP)
+        }
     }
 
     /**
@@ -494,6 +505,29 @@ object Logic {
         } else {
             target.coerceAtLeast(0)
         }
+    }
+
+    /**
+     * Langkah D-pad kiri/kanan di seek bar: sekitar 10 detik
+     * berapa pun durasi film. Increment tetap 10/1000 dulu
+     * berarti 72 detik per tekan di film 2 jam dan 3 detik
+     * di klip 5 menit.
+     */
+    fun seekKeyIncrement(durationMs: Long): Int = if (durationMs <= 0) {
+        10
+    } else {
+        ((SKIP_MS * SEEK_BAR_MAX + durationMs / 2) / durationMs)
+            .toInt().coerceIn(1, 50)
+    }
+
+    /** Tombol media remote STB/TV -> aksi player. */
+    fun mediaKeyAction(keyName: String): String = when (keyName) {
+        "play-pause" -> "toggle"
+        "play" -> "play"
+        "pause" -> "pause"
+        "fast-forward" -> "forward"
+        "rewind" -> "rewind"
+        else -> ""
     }
 
     /**
@@ -2223,6 +2257,18 @@ object Logic {
         if (episode.se > 0) "S${episode.se} E${episode.ep}" else "Film"
 
     /**
+     * Judul player/sync: judul tampil bersih (tanpa tag
+     * [Indonesian]) + episode hanya untuk series; film
+     * dulu tampil "Judul Film".
+     */
+    fun playerTitle(item: CatalogItem, episode: Episode): String =
+        if (episode.se > 0) {
+            "${cardTitle(item)} · ${episodeLabel(episode)}"
+        } else {
+            cardTitle(item)
+        }
+
+    /**
      * Episode lanjut dari riwayat (klik Riwayat langsung putar,
      * pemilik 2026-12-30): episode terakhir yang cocok di
      * daftar detail; tidak cocok/tidak ada riwayat = episode
@@ -3492,6 +3538,39 @@ object Logic {
 
     /** Pencarian Mode Dewasa tidak disimpan ke riwayat permanen. */
     fun shouldSaveSearchHistory(adultMode: Boolean): Boolean = !adultMode
+
+    /** Riwayat pencarian tersimpan per baris, maks 20. */
+    fun parseSearchHistory(raw: String): List<String> =
+        raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            .distinct().take(20)
+
+    fun encodeSearchHistory(items: List<String>): String =
+        items.distinct().take(20).joinToString("\n")
+
+    /** Kata cari baru naik ke atas riwayat, tanpa duplikat. */
+    fun pushSearchHistory(items: List<String>, query: String): List<String> =
+        (listOf(query) + items.filter { it != query }).take(20)
+
+    /** Hapus satu entri riwayat pencarian (paritas website). */
+    fun removeSearchHistory(items: List<String>, query: String): List<String> =
+        items.filter { it != query }
+
+    /**
+     * Gabung room pertama yang sudah memutar: penonton
+     * memilih lewat banner Gabung nonton/Chat saja (website),
+     * tidak diseret masuk player. Hanya sesi yang memang
+     * dipulihkan dari player yang langsung masuk lagi.
+     */
+    fun shouldAutoEnterRoomFilm(restore: String, hasState: Boolean): Boolean =
+        restore == "player" && hasState
+
+    /**
+     * Chat auto-scroll hanya bila pengguna sudah di bawah
+     * (atau panel baru dibuka): pesan masuk tidak merampas
+     * posisi baca riwayat chat di atas.
+     */
+    fun chatShouldAutoScroll(atBottom: Boolean, force: Boolean): Boolean =
+        force || atBottom
 
     /** Ekstensi stream dari meta, atau dari path URL tanpa query. */
     fun streamExt(url: String, metaExt: String): String {
