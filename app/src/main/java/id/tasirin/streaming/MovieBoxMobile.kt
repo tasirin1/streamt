@@ -29,8 +29,29 @@ data class SourceRequest(
     val provider: String,
     val detailPath: String,
     val clientToken: String,
-    val hevcSupported: Boolean = true
+    val hevcSupported: Boolean = true,
+    // Judul + label wakil detail: subject wakil sendiri
+    // dicoba jalur perangkat bila tidak ada di daftar dub
+    // dan nomor internal chunk-nya ("S16-S30" relatif)
+    // dicoba sesudah nomor tujuan kosong.
+    val title: String = "",
+    val detailLabel: String = ""
 )
+
+/** Hitungan stream mentah per tahap, bahan log diag. */
+data class SourceDiag(
+    val playInfo: Int = 0,
+    val resource: Int = 0,
+    val detector: Int = 0,
+    val h5: Int = 0
+) {
+    operator fun plus(other: SourceDiag): SourceDiag = SourceDiag(
+        playInfo + other.playInfo,
+        resource + other.resource,
+        detector + other.detector,
+        h5 + other.h5
+    )
+}
 
 class MovieBoxMobile(
     private val http: OkHttpClient,
@@ -714,6 +735,7 @@ class MovieBoxMobile(
         // Indonesia (paritas caption hunt website).
         val streamIds = ArrayList<String>()
         val resourceIds = ArrayList<String>()
+        var diag = SourceDiag()
     }
 
     private data class DubResult(
@@ -721,7 +743,8 @@ class MovieBoxMobile(
         val sources: List<PlaySource>,
         val captions: List<Caption>,
         val streamIds: List<String>,
-        val resourceIds: List<String>
+        val resourceIds: List<String>,
+        val diag: SourceDiag = SourceDiag()
     )
 
     private fun h5Parse(resp: okhttp3.Response, generation: Int): List<JSONObject> {
@@ -893,6 +916,7 @@ class MovieBoxMobile(
         val det = request(path, adult = req.adult)
         val detectors = det?.optJSONArray("resourceDetectors")
         if (detectors != null) {
+            sink.diag += SourceDiag(detector = detectors.length())
             for (i in 0 until detectors.length()) {
                 val detector = detectors.optJSONObject(i) ?: continue
                 detectorItem(req, sink, detector)
@@ -908,6 +932,7 @@ class MovieBoxMobile(
         var h264 = false
         val streams = play?.optJSONArray("streams")
         if (streams != null) {
+            sink.diag += SourceDiag(playInfo = streams.length())
             for (i in 0 until streams.length()) {
                 val stream = streams.optJSONObject(i) ?: continue
                 addStream(req, sink, stream)
@@ -927,6 +952,7 @@ class MovieBoxMobile(
         val res = request(path, adult = req.adult)
         val list = res?.optJSONArray("list")
         if (list != null) {
+            sink.diag += SourceDiag(resource = list.length())
             for (i in 0 until list.length()) {
                 val item = list.optJSONObject(i) ?: continue
                 if (episodeOk(item, req)) {
@@ -980,14 +1006,16 @@ class MovieBoxMobile(
         }
         if (!hasProven) {
             val slug = req.dub.detailPath.ifEmpty { req.detailPath }
-            for (stream in h5Streams(req, slug)) {
+            val h5Found = h5Streams(req, slug)
+            sink.diag += SourceDiag(h5 = h5Found.size)
+            for (stream in h5Found) {
                 addStream(req, sink, stream)
             }
             emit()
         }
         return DubResult(
             req.dub, sink.out, sink.caps,
-            sink.streamIds, sink.resourceIds
+            sink.streamIds, sink.resourceIds, sink.diag
         )
     }
 
@@ -1262,6 +1290,7 @@ class MovieBoxMobile(
      */
     fun sourcesProgressive(
         request: SourceRequest,
+        onDiag: (SourceDiag) -> Unit = {},
         onPartial: (List<PlaySource>, List<Caption>) -> Unit
     ): Pair<List<PlaySource>, List<Caption>> {
         ensureToken(request.adult)
@@ -1269,25 +1298,72 @@ class MovieBoxMobile(
             Dub(request.detailId, "Original Audio", request.detailPath)
         )
         val wanted = Logic.selectDubs(request.dubs.ifEmpty { fallback })
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
-        val futures = wanted.map { dub ->
-            pool.submit<DubResult> {
-                val req = Req(
-                    dub,
-                    request.se,
-                    request.ep,
-                    request.adult,
-                    request.provider,
-                    request.detailPath,
-                    request.clientToken
-                )
-                dubSources(req, onPartial)
+        fun runPass(
+            targets: List<Pair<Dub, Int>>
+        ): List<DubResult> {
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+            try {
+                val futures = targets.map { (dub, seUse) ->
+                    pool.submit<DubResult> {
+                        val req = Req(
+                            dub,
+                            seUse,
+                            request.ep,
+                            request.adult,
+                            request.provider,
+                            request.detailPath,
+                            request.clientToken
+                        )
+                        dubSources(req, onPartial)
+                    }
+                }
+                return futures.mapNotNull {
+                    runCatching { it.get() }.getOrNull()
+                }
+            } finally {
+                pool.shutdown()
             }
         }
-        val results = futures.mapNotNull {
-            runCatching { it.get() }.getOrNull()
+        var results = runPass(wanted.map { it to request.se })
+        // Jalur nomor tujuan kosong semua: coba subject
+        // wakil sendiri (belum tentu ada di daftar dub;
+        // server lane mencobanya, perangkat dulu tidak)
+        // dan nomor season internal chunk berpenanda
+        // ("S16" -> se=1, "S16-S30" -> relatif). Hanya
+        // sesudah kosong, jadi judul yang jalan tidak
+        // berubah; dub tanpa tag penanda tidak ditebak
+        // nomornya (episode salah lebih buruk).
+        if (results.all { it.sources.isEmpty() } && request.se > 0) {
+            val tried = wanted.map { it.id to request.se }.toSet()
+            val retry = ArrayList<Pair<Dub, Int>>()
+            val rep = Dub(
+                request.detailId,
+                request.detailLabel.ifEmpty { "Original Audio" },
+                request.detailPath,
+                request.provider
+            )
+            if (request.detailId.isNotEmpty() &&
+                wanted.none { it.id == request.detailId }
+            ) {
+                retry.add(rep to request.se)
+            }
+            Logic.titleRemapSeason(request.title, request.se)
+                ?.let { retry.add(rep to it) }
+            for (dub in wanted) {
+                Logic.dubRemapSeason(dub, request.se)
+                    ?.let { retry.add(dub to it) }
+            }
+            val targets = retry.distinctBy { it.first.id to it.second }
+                .filter { (it.first.id to it.second) !in tried }
+            if (targets.isNotEmpty()) {
+                results = results + runPass(targets)
+            }
         }
-        pool.shutdown()
+        onDiag(
+            results.fold(SourceDiag()) { acc, result ->
+                acc + result.diag
+            }
+        )
         val sources = results.flatMap { it.sources }
         var captions = results.flatMap { it.captions }
         // Caption Indonesia belum ada padahal sumber jalan

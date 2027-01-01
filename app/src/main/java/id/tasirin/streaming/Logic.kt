@@ -30,7 +30,15 @@ data class Dub(
     // Provider asal subject dub ini: sumber server subject
     // per-season diminta ke provider pemiliknya, bukan
     // selalu provider wakil detail gabungan.
-    val provider: String = ""
+    val provider: String = "",
+    // Penanda season subject pemilik dub ini dari judul
+    // varian detail gabungan ("S16" = 16..16,
+    // "S16-S30" = 16..30; 0..0 tidak diketahui): jalur
+    // utama kosong boleh mencoba nomor season internal
+    // subject chunk itu (se=1 / relatif), bukan menebak
+    // ke semua dub.
+    val seasonFrom: Int = 0,
+    val seasonTo: Int = 0
 )
 
 /** Bagian detail satu varian judul, bahan gabungan detail. */
@@ -2584,7 +2592,11 @@ object Logic {
 
     // Bobot skor wakil kartu/detail dan batas nomor season
     // wajar pada judul rentang season.
-    private const val MAX_SEASON_NUMBER = 20
+    // Cap season judul: sinetron panjang chunk-nya sampai
+    // "S16-S30" (Dunia Terbalik, screenshot pemilik
+    // 2027-01-01); cap 20 lama membuat penanda itu tidak
+    // terbaca sama sekali. 99 = dua digit, selaras web.
+    private const val MAX_SEASON_NUMBER = 99
     private const val CARD_RANGE_WEIGHT = 100.0
     private const val CARD_RATING_WEIGHT = 10.0
     private const val CARD_PLAIN_TITLE_BONUS = 5.0
@@ -2857,9 +2869,15 @@ object Logic {
                         candidate.title,
                         options.targetSeason
                     )
+            // Wakil sendiri yang mencakup season tujuan
+            // ikut dicoba ulang fallback: dulu sameSubject
+            // selalu dibuang walau includeCoveredSeasonMatch,
+            // jadi subject pemilik season (wakil S16-S30)
+            // tidak pernah di-remap episode-nya dan fallback
+            // var-0 (log pemilik 2027-01-01 10.07).
             isVariantOf(reference, candidate) &&
                 (!excluded || coveredSeasonRetry) &&
-                !sameSubject
+                (!sameSubject || coveredSeasonRetry)
         }
         // Tahun referensi kosong + kandidat beda tahun
         // (remake judul sama): hanya tahun terbanyak yang
@@ -2916,10 +2934,13 @@ object Logic {
      * internalnya dinomori season lain (se=1) diminta
      * season tunggal itu dengan ep sama: minta se=16 ke
      * subject begitu menjawab play-info kosong. Subject
-     * season lain/judul polos/rentang tidak di-remap:
-     * sumber episode salah season lebih buruk dari kosong
-     * (subject rentang rata se=1 ep global, remap-nya
-     * menunjuk episode awal series). Tidak ketemu sama
+     * chunk rentang ("S16-S30") yang daftar episodenya
+     * terbukti bernomor relatif 1..15 di-remap relatif
+     * (S16 -> se=1): bukti dari daftar episode subject
+     * itu sendiri, bukan tebakan judul. Subject season
+     * lain/judul polos/rentang rata se=1 ep global tidak
+     * di-remap: sumber episode salah season lebih buruk
+     * dari kosong. Tidak ketemu sama
      * sekali: episode tujuan apa adanya (daftar episode
      * varian bisa tidak lengkap). Film se0/ep0: episode
      * pertama varian.
@@ -2932,6 +2953,20 @@ object Logic {
             marker.first == marker.last &&
             marker.first == target.se &&
             singleSeason
+        // Rentang relatif: season daftar episode persis
+        // 1..(akhir-awal+1) dan tujuan di dalam rentang
+        // judul; daftar absolut 16..30 ketemu tepat di
+        // atas, daftar rata satu season tidak lolos sini.
+        val seasons = episodes.map { it.se }.distinct().sorted()
+        val relativeSe = if (marker != null &&
+            marker.first > 1 &&
+            target.se in marker &&
+            seasons == (1..(marker.last - marker.first + 1)).toList()
+        ) {
+            target.se - marker.first + 1
+        } else {
+            0
+        }
         return when {
             target.se == 0 && target.ep == 0 ->
                 episodes.firstOrNull() ?: target
@@ -2940,11 +2975,41 @@ object Logic {
             } ?: if (remap) {
                 episodes.firstOrNull { it.ep == target.ep }
                     ?: target
+            } else if (relativeSe > 0) {
+                episodes.firstOrNull {
+                    it.se == relativeSe && it.ep == target.ep
+                } ?: target
             } else {
                 target
             }
         }
     }
+
+    /**
+     * Nomor season internal cadangan buat subject chunk
+     * berpenanda [from]..[to] saat nomor tujuan [se]
+     * menjawab kosong: satu-season pemilik tujuan -> 1,
+     * rentang mulai >1 yang mencakup tujuan -> relatif.
+     * Null = tidak ada tebakan aman (tanpa penanda,
+     * season lain, rentang mulai S1 nomornya absolut).
+     * Hanya dipakai sesudah jalur nomor tujuan kosong.
+     */
+    fun chunkRemapSeason(from: Int, to: Int, se: Int): Int? = when {
+        se <= 0 || from <= 0 || to < from -> null
+        from == to -> if (from == se) 1 else null
+        from > 1 && se in from..to -> se - from + 1
+        else -> null
+    }
+
+    /** [chunkRemapSeason] dari penanda judul subject. */
+    fun titleRemapSeason(title: String, se: Int): Int? {
+        val marker = seasonMarker(title) ?: return null
+        return chunkRemapSeason(marker.first, marker.last, se)
+    }
+
+    /** [chunkRemapSeason] dari tag season dub gabungan. */
+    fun dubRemapSeason(dub: Dub, se: Int): Int? =
+        chunkRemapSeason(dub.seasonFrom, dub.seasonTo, se)
 
     /**
      * Detail wajib digabung variannya: series (subject
@@ -3035,7 +3100,17 @@ object Logic {
         val other = if (chosen === dub) current else dub
         return chosen.copy(
             detailPath = chosen.detailPath.ifEmpty { other.detailPath },
-            provider = chosen.provider.ifEmpty { other.provider }
+            provider = chosen.provider.ifEmpty { other.provider },
+            seasonFrom = if (chosen.seasonFrom > 0) {
+                chosen.seasonFrom
+            } else {
+                other.seasonFrom
+            },
+            seasonTo = if (chosen.seasonTo > 0) {
+                chosen.seasonTo
+            } else {
+                other.seasonTo
+            }
         )
     }
 
@@ -3116,7 +3191,26 @@ object Logic {
      * untuk subject yang terbukti sub.
      */
     fun mergedDetailParts(parts: List<DetailParts>): DetailParts {
-        val dubs = mergeVariantDubs(parts.map { it.dubs })
+        // Dub ditag penanda season judul varian pemiliknya:
+        // jalur utama kosong mencoba nomor internal chunk
+        // itu saja, dub global tanpa penanda tidak ditebak.
+        val dubs = mergeVariantDubs(parts.map { part ->
+            val marker = seasonMarker(part.item.title)
+            if (marker == null) {
+                part.dubs
+            } else {
+                part.dubs.map { dub ->
+                    if (dub.seasonFrom > 0) {
+                        dub
+                    } else {
+                        dub.copy(
+                            seasonFrom = marker.first,
+                            seasonTo = marker.last
+                        )
+                    }
+                }
+            }
+        })
         val ranked = parts.sortedByDescending {
             detailCompletenessScore(it)
         }
@@ -3739,8 +3833,10 @@ object Logic {
         setOf("", "MVB", "MVW", "XVD", "NX", "PNH", "R34", "CSM")
     private val clientLogKelasRegex =
         Regex("[A-Za-z][A-Za-z0-9]{0,39}(Exception|Error)")
-    private val clientLogSumberKosongRegex =
-        Regex("dub-\\d{1,3}-var-\\d{1,3}")
+    private val clientLogSumberKosongRegex = Regex(
+        "dub-\\d{1,3}-var-\\d{1,3}" +
+            "(-pi\\d-rs\\d-dt\\d-h5\\d)?"
+    )
 
     /**
      * Kejadian log bersih dari bahan mentah; jenis asing
@@ -3805,6 +3901,29 @@ object Logic {
     fun clientLogSumberKosongSebab(jumlahDub: Int, jumlahVarian: Int): String = "dub-" +
         "${jumlahDub.coerceIn(0, CLIENT_LOG_MAX_DUB)}" +
         "-var-${jumlahVarian.coerceIn(0, MAX_VARIANT_FALLBACK)}"
+
+    /**
+     * Sebab sumber kosong + hitungan stream mentah per
+     * tahap jalur perangkat (play-info/resource/detector/
+     * H5, 9 = 9 atau lebih): membedakan upstream memang
+     * kosong semua tahap dari stream ada tapi tersaring
+     * episode/format. Angka saja, maks 30 char selaras
+     * whitelist sebab server.
+     */
+    fun clientLogSumberKosongDiag(
+        jumlahDub: Int,
+        jumlahVarian: Int,
+        playInfo: Int,
+        resource: Int,
+        detector: Int,
+        h5: Int
+    ): String = clientLogSumberKosongSebab(
+        jumlahDub.coerceIn(0, 99),
+        jumlahVarian
+    ) + "-pi${playInfo.coerceIn(0, 9)}" +
+        "-rs${resource.coerceIn(0, 9)}" +
+        "-dt${detector.coerceIn(0, 9)}" +
+        "-h5${h5.coerceIn(0, 9)}"
 
     /** Kategori dub sumber tanpa label mentah upstream. */
     fun clientLogDubSebab(label: String): String =

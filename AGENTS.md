@@ -99,10 +99,17 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   kandidat, subject pemilik season tercakup dicoba
   ulang saat jalur utama kosong. Episode varian satu
   season berjudul season tujuan tapi internal se lain
-  di-remap season tunggalnya; subject season
-  lain/polos/rentang tidak di-remap (sumber salah
-  season lebih buruk dari kosong). Sebab log sumber
-  kosong `dub-<n>-var-<m>` angka saja.
+  di-remap season tunggalnya; subject season lain/polos
+  tidak di-remap (sumber salah season lebih buruk dari
+  kosong). Chunk rentang panjang ("S16-S30", cap season
+  judul 99) yang daftar episodenya terbukti relatif
+  1..15 di-remap relatif, daftar absolut/rata ep global
+  tidak; wakil pemilik season ikut fallback coba-ulang
+  (0.1.54, dulu sameSubject selalu dibuang -> var-0).
+  Jalur perangkat sesudah nomor tujuan kosong mencoba
+  wakil sendiri + nomor internal chunk berpenanda.
+  Sebab log sumber kosong
+  `dub-<n>-var-<m>-pi<a>-rs<b>-dt<c>-h5<d>` angka saja.
 
 ## Closed-source / anti-bocor
 

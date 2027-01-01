@@ -2767,6 +2767,154 @@ class LogicTest {
         )
     }
 
+    // Screenshot pemilik 2027-01-01 10.08: judul nyata
+    // "Dunia Terbalik S16-S30" 2017, S16 E1 kosong sebab
+    // dub-2-var-0 di v0.1.53. Cap season 20 membuat
+    // penanda S30 tidak terbaca, wakil sendiri selalu
+    // dibuang fallback, dan rentang relatif tidak
+    // di-remap. Ketiganya wajib jalan sekarang.
+    @Test fun chunkS16S30PenandaRemapDanFallbackWakil() {
+        val wakil = aoTItem(
+            "wakil",
+            "Dunia Terbalik S16-S30",
+            year = "2017"
+        )
+        assertEquals(16..30, Logic.seasonMarker(wakil.title))
+        assertTrue(Logic.titleCoversSeason(wakil.title, 16))
+        assertTrue(Logic.titleCoversSeason(wakil.title, 30))
+        assertFalse(Logic.titleCoversSeason(wakil.title, 15))
+        assertEquals(15, Logic.seasonRangeSpan(wakil.title))
+        // Beda tahun chunk rentang panjang tetap varian.
+        assertTrue(
+            Logic.isVariantOf(
+                aoTItem("polos", "Dunia Terbalik", year = "2017"),
+                aoTItem(
+                    "chunk",
+                    "Dunia Terbalik S16-S30",
+                    year = "2023"
+                )
+            )
+        )
+        // Wakil sendiri tercakup dicoba ulang fallback
+        // saat jalur utama kosong, bukan var-0.
+        val cobaUlang = Logic.selectVariantMatches(
+            wakil,
+            listOf(wakil),
+            excludeIds = setOf("wakil"),
+            max = 12,
+            options = Logic.VariantSelectOptions(
+                targetSeason = 16,
+                includeCoveredSeasonMatch = true
+            )
+        )
+        assertEquals(listOf("wakil"), cobaUlang.map { it.id })
+        // Tanpa ownEmpty wakil sendiri tetap tidak dobel.
+        val biasa = Logic.selectVariantMatches(
+            wakil,
+            listOf(wakil),
+            excludeIds = emptySet(),
+            max = 12,
+            options = Logic.VariantSelectOptions(
+                targetSeason = 16
+            )
+        )
+        assertTrue(biasa.isEmpty())
+        // Daftar episode relatif 1..15: S16 E1 -> se=1,
+        // S30 E2 -> se=15.
+        val relatif = (1..15).flatMap { se ->
+            (1..3).map { ep -> Episode(se, ep, "") }
+        }
+        assertEquals(
+            Episode(1, 1, ""),
+            Logic.variantEpisode(
+                wakil.title,
+                relatif,
+                Episode(16, 1, "")
+            )
+        )
+        assertEquals(
+            Episode(15, 2, ""),
+            Logic.variantEpisode(
+                wakil.title,
+                relatif,
+                Episode(30, 2, "")
+            )
+        )
+        // Daftar absolut 16..30: tepat, tidak di-remap.
+        val absolut = (16..30).flatMap { se ->
+            (1..3).map { ep -> Episode(se, ep, "") }
+        }
+        assertEquals(
+            Episode(16, 1, ""),
+            Logic.variantEpisode(
+                wakil.title,
+                absolut,
+                Episode(16, 1, "")
+            )
+        )
+        // Daftar rata satu season ep global: tidak remap
+        // (episode awal series bukan S16 E1).
+        val rata = (1..500).map { Episode(1, it, "") }
+        assertEquals(
+            Episode(16, 1, ""),
+            Logic.variantEpisode(
+                wakil.title,
+                rata,
+                Episode(16, 1, "")
+            )
+        )
+        // Nomor internal cadangan jalur utama kosong.
+        assertEquals(1, Logic.titleRemapSeason(wakil.title, 16))
+        assertEquals(15, Logic.titleRemapSeason(wakil.title, 30))
+        assertEquals(
+            null,
+            Logic.titleRemapSeason(wakil.title, 15)
+        )
+        assertEquals(
+            1,
+            Logic.titleRemapSeason("Dunia Terbalik S16", 16)
+        )
+        assertEquals(
+            null,
+            Logic.titleRemapSeason("Attack on Titan S1-S6", 4)
+        )
+        assertEquals(
+            null,
+            Logic.titleRemapSeason("Dunia Terbalik", 16)
+        )
+    }
+
+    // Dub gabungan ditag penanda season varian pemiliknya
+    // supaya retry nomor internal hanya ke chunk itu.
+    @Test fun dubGabunganDitagaSeasonChunk() {
+        val chunk = DetailParts(
+            aoTItem(
+                "chunk",
+                "Dunia Terbalik S16-S30",
+                year = "2017"
+            ),
+            "",
+            "",
+            (16..30).map { Episode(it, 1, "") },
+            listOf(Dub("chunk", "Indonesian Dub", "dchunk"))
+        )
+        val polos = DetailParts(
+            aoTItem("polos", "Dunia Terbalik", year = "2017"),
+            "",
+            "",
+            listOf(Episode(1, 1, "")),
+            listOf(Dub("polos", "Original Audio", "dpolos"))
+        )
+        val merged = Logic.mergedDetailParts(listOf(chunk, polos))
+        val dubChunk = merged.dubs.first { it.id == "chunk" }
+        assertEquals(16, dubChunk.seasonFrom)
+        assertEquals(30, dubChunk.seasonTo)
+        assertEquals(1, Logic.dubRemapSeason(dubChunk, 16))
+        val dubPolos = merged.dubs.first { it.id == "polos" }
+        assertEquals(0, dubPolos.seasonFrom)
+        assertEquals(null, Logic.dubRemapSeason(dubPolos, 16))
+    }
+
     // Sebab sumber kosong hanya hitungan dub/varian,
     // lolos whitelist log klien apa adanya.
     @Test fun sebabSumberKosongHitunganSaja() {
@@ -2790,6 +2938,25 @@ class LogicTest {
             )
         )
         assertEquals("dub-3-var-0", e?.sebab)
+        // Diag tahap: angka saja, <=30 char whitelist
+        // server, lolos whitelist klien apa adanya.
+        val diag = Logic.clientLogSumberKosongDiag(
+            2, 3, 0, 5, 0, 12
+        )
+        assertEquals("dub-2-var-3-pi0-rs5-dt0-h59", diag)
+        assertTrue(diag.length <= 30)
+        val e2 = Logic.clientLogEvent(
+            ClientLogEvent(
+                0,
+                "sumber",
+                status = "kosong",
+                provider = "moviebox",
+                se = 16,
+                ep = 1,
+                sebab = diag
+            )
+        )
+        assertEquals(diag, e2?.sebab)
     }
 
     @Test fun detailWakilS1S6BukanVarianIndonesian66() {

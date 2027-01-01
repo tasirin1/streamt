@@ -90,6 +90,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     // untuk sebab log sumber kosong (angka saja).
     @Volatile
     private var lastVariantCount = 0
+
+    // Hitungan stream mentah per tahap jalur perangkat
+    // pencarian sumber terakhir, untuk sebab log sumber
+    // kosong (angka saja, tanpa judul/URL/token).
+    @Volatile
+    private var lastSourceDiag = SourceDiag()
+    private val diagLock = Any()
     private val main = Handler(Looper.getMainLooper())
 
     // Activity sudah dihancurkan (keluar aplikasi): tugas
@@ -216,9 +223,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         ep,
         jumlah,
         sebab = if (jumlah == 0) {
-            Logic.clientLogSumberKosongSebab(
+            val diag = synchronized(diagLock) { lastSourceDiag }
+            Logic.clientLogSumberKosongDiag(
                 detail.dubs.size,
-                lastVariantCount
+                lastVariantCount,
+                diag.playInfo,
+                diag.resource,
+                diag.detector,
+                diag.h5
             )
         } else {
             ""
@@ -3933,8 +3945,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             detail.item.provider,
                             detail.item.detailPath,
                             api.clientToken(),
-                            hevcSupported
-                        )
+                            hevcSupported,
+                            detail.item.title,
+                            Logic.detailDubLabel(
+                                detail.item,
+                                detail.dubs
+                            )
+                        ),
+                        onDiag = { diag ->
+                            synchronized(diagLock) {
+                                lastSourceDiag += diag
+                            }
+                        }
                     ) { sources, captions -> emit(sources, captions) }
                 }
             }
@@ -3983,8 +4005,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             detail.item.provider,
                             detail.item.detailPath,
                             api.clientToken(),
-                            hevcSupported
-                        )
+                            hevcSupported,
+                            detail.item.title,
+                            Logic.detailDubLabel(
+                                detail.item,
+                                detail.dubs
+                            )
+                        ),
+                        onDiag = { diag ->
+                            synchronized(diagLock) {
+                                lastSourceDiag += diag
+                            }
+                        }
                     ) { sources, captions -> emit(sources, captions) }
                 }
             }
@@ -4368,6 +4400,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     private fun loadSources(detail: Api.Detail, ep: Episode, box: LinearLayout) {
+        synchronized(diagLock) { lastSourceDiag = SourceDiag() }
+        lastVariantCount = 0
         clogSumber("mulai", detail.item.provider, ep)
         val instance = screenInstance
         val generation = ++sourcesGeneration

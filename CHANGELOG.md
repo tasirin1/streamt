@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [0.1.54] - 2027-01-01
+
+### Fixed
+
+- Dunia Terbalik S16 E1 masih kosong di v0.1.53
+  (screenshot pemilik: judul nyata "S16-S30" 2017,
+  sebab `dub-2-var-0`): cap nomor season judul 20
+  membuat penanda S30 tidak terbaca sama sekali, wakil
+  sendiri selalu dibuang fallback varian walau mencakup
+  season tujuan, dan subject chunk rentang bernomor
+  relatif tidak di-remap. Kini cap season 99 (selaras
+  web), wakil pemilik season dicoba ulang fallback saat
+  jalur utama kosong, episode chunk "S16-S30" yang
+  daftarnya terbukti relatif 1..15 di-remap relatif
+  (daftar absolut/rata ep global tidak disentuh),
+  jalur perangkat mencoba subject wakil sendiri bila
+  tidak ada di daftar dub plus nomor season internal
+  chunk berpenanda sesudah nomor tujuan kosong, dan
+  sebab log sumber kosong menambah hitungan stream
+  mentah per tahap `pi/rs/dt/h5` (angka saja) supaya
+  percobaan berikut membedakan upstream kosong dari
+  stream tersaring.
+
 ## [0.1.53] - 2027-01-01
 
 ### Fixed
