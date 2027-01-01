@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.1.68] - 2027-01-02
+
+### Fixed
+
+- Volume tambahan kereset sesudah update (pemilik
+  2027-01-02): pilihan disimpan dengan apply() yang
+  antre tulis disk, dan update aplikasi membunuh proses
+  sebelum antrean flush. Kini commit() sinkron: D-pad
+  commit tiap ubah, drag sentuh commit sekali saat
+  lepas. Batas naik 200% ke 300% atas permintaan
+  pemilik; gain mengikuti amplitudo persen
+  (200% = +602 mB, 300% = +954 mB, rumus logaritmik)
+  supaya label persen jujur dan tidak clipping empat
+  kali amplitudo. Tes volumeTambahanGainAman diperbarui.
+
 ## [0.1.67] - 2027-01-02
 
 ### Fixed

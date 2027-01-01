@@ -2649,20 +2649,23 @@ object Logic {
     /** Auto-show kontrol Media3 mati selama ditekan. */
     fun controllerAutoShow(suppressed: Boolean): Boolean = !suppressed
 
-    /** Volume tambahan Pengaturan 100-200 persen. */
+    /** Volume tambahan Pengaturan 100-300 persen. */
     const val VOLUME_MIN = 100
-    const val VOLUME_MAX = 200
-    const val VOLUME_GAIN_PER_PERCENT = 6
+    const val VOLUME_MAX = 300
 
     fun sanitizeVolumePercent(v: Int): Int = v.coerceIn(VOLUME_MIN, VOLUME_MAX)
 
     /**
-     * Gain LoudnessEnhancer mB: 100% = 0, 200% = +600 mB
-     * (sekitar dua kali amplitudo), dibatasi supaya tidak
-     * clipping berlebihan di speaker STB/HP.
+     * Gain LoudnessEnhancer mB mengikuti amplitudo persen:
+     * 100% = 0, 200% = +602 mB (dua kali amplitudo),
+     * 300% = +954 mB (tiga kali). Rumus logaritmik
+     * 2000*log10(persen/100), bukan linear per persen yang
+     * di 300% jadi +1200 mB (empat kali, clipping berat).
      */
     fun volumeGainMb(percent: Int): Int =
-        (sanitizeVolumePercent(percent) - VOLUME_MIN) * VOLUME_GAIN_PER_PERCENT
+        kotlin.math.round(
+            2000.0 * kotlin.math.log10(sanitizeVolumePercent(percent) / 100.0)
+        ).toInt()
 
     /**
      * Log player terstruktur untuk artifact/kedipan

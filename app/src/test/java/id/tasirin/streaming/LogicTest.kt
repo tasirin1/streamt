@@ -2378,10 +2378,13 @@ class LogicTest {
 
     @Test fun volumeTambahanGainAman() {
         assertEquals(100, Logic.sanitizeVolumePercent(50))
-        assertEquals(200, Logic.sanitizeVolumePercent(300))
+        assertEquals(200, Logic.sanitizeVolumePercent(200))
+        assertEquals(300, Logic.sanitizeVolumePercent(300))
+        assertEquals(300, Logic.sanitizeVolumePercent(400))
         assertEquals(0, Logic.volumeGainMb(100))
-        assertEquals(300, Logic.volumeGainMb(150))
-        assertEquals(600, Logic.volumeGainMb(200))
+        assertEquals(352, Logic.volumeGainMb(150))
+        assertEquals(602, Logic.volumeGainMb(200))
+        assertEquals(954, Logic.volumeGainMb(300))
     }
 
     @Test fun tokenPosterHanyaSuksesDanBentukWajar() {

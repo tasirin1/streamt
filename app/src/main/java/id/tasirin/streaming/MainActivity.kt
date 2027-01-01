@@ -2187,15 +2187,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(16) },
         )
-        // Volume tambahan 100-200 persen, tersimpan.
+        // Volume tambahan 100-300 persen, tersimpan.
         val volLabel = row("Volume tambahan", "$volumePercent%")
         val volBar = android.widget.SeekBar(this).apply {
-            max = 100
+            max = Logic.VOLUME_MAX - Logic.VOLUME_MIN
             keyProgressIncrement = 5
             progress = volumePercent - 100
             isFocusable = true
             setOnSeekBarChangeListener(
                 object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    private var dragging = false
+
                     override fun onProgressChanged(
                         bar: android.widget.SeekBar?,
                         value: Int,
@@ -2207,23 +2209,30 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                         volLabel.text = "$volumePercent%"
                         applyVolumeBoost()
                         // D-pad mengubah progres tanpa
-                        // onStopTrackingTouch: simpan di sini
-                        // supaya pilihan remote tidak hilang.
-                        if (fromUser) {
+                        // onStopTrackingTouch: simpan sinkron
+                        // (commit) di sini. apply() antre tulis
+                        // disk; update aplikasi membunuh proses
+                        // sebelum antrean sempat flush sehingga
+                        // volume kereset sesudah update (pemilik
+                        // 2027-01-02). Saat drag sentuh, commit
+                        // cukup sekali di onStopTrackingTouch.
+                        if (fromUser && !dragging) {
                             getSharedPreferences("tasirin", MODE_PRIVATE)
                                 .edit()
                                 .putInt("volumePercent", volumePercent)
-                                .apply()
+                                .commit()
                         }
                     }
 
-                    @Suppress("EmptyFunctionBlock")
                     override fun onStartTrackingTouch(bar: android.widget.SeekBar?) {
-                        // Tidak ada aksi saat mulai geser.
+                        dragging = true
                     }
                     override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {
+                        dragging = false
+                        // commit, bukan apply: lihat catatan
+                        // kereset sesudah update di atas.
                         getSharedPreferences("tasirin", MODE_PRIVATE).edit()
-                            .putInt("volumePercent", volumePercent).apply()
+                            .putInt("volumePercent", volumePercent).commit()
                     }
                 }
             )
