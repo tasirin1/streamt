@@ -4081,11 +4081,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         detail: Api.Detail,
         ep: Episode,
         ownEmpty: Boolean = false
-    ): Pair<List<PlaySource>, List<Caption>> = fetchOtherProviderSourcesProgressive(
-            detail,
-            ep,
-            ownEmpty
-        ) { _, _ -> }
+    ): Pair<List<PlaySource>, List<Caption>> {
+        return fetchOtherProviderSourcesProgressive(detail, ep, ownEmpty) { _, _ -> }
+    }
 
     /**
      * Sama [fetchOtherProviderSources], tapi tiap provider

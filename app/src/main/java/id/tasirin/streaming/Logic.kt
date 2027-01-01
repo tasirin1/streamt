@@ -3802,10 +3802,7 @@ object Logic {
      * "dub ada tapi semua kosong" dari "varian tidak
      * ketemu sama sekali" di log server.
      */
-    fun clientLogSumberKosongSebab(
-        jumlahDub: Int,
-        jumlahVarian: Int
-    ): String = "dub-" +
+    fun clientLogSumberKosongSebab(jumlahDub: Int, jumlahVarian: Int): String = "dub-" +
         "${jumlahDub.coerceIn(0, CLIENT_LOG_MAX_DUB)}" +
         "-var-${jumlahVarian.coerceIn(0, MAX_VARIANT_FALLBACK)}"
 
