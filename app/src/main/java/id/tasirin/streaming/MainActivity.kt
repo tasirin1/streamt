@@ -227,10 +227,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             Logic.clientLogSumberKosongDiag(
                 detail.dubs.size,
                 lastVariantCount,
-                diag.playInfo,
-                diag.resource,
-                diag.detector,
-                diag.h5
+                diag
             )
         } else {
             ""
@@ -4399,10 +4396,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         return retry
     }
 
-    private fun loadSources(detail: Api.Detail, ep: Episode, box: LinearLayout) {
+    // Reset diag + log mulai pencarian sumber episode.
+    private fun mulaiLoadSources(detail: Api.Detail, ep: Episode) {
         synchronized(diagLock) { lastSourceDiag = SourceDiag() }
         lastVariantCount = 0
         clogSumber("mulai", detail.item.provider, ep)
+    }
+
+    private fun loadSources(detail: Api.Detail, ep: Episode, box: LinearLayout) {
+        mulaiLoadSources(detail, ep)
         val instance = screenInstance
         val generation = ++sourcesGeneration
         setStatus("Mencari sumber ${Logic.episodeLabel(ep)}…")

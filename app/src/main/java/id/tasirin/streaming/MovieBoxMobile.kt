@@ -38,21 +38,6 @@ data class SourceRequest(
     val detailLabel: String = ""
 )
 
-/** Hitungan stream mentah per tahap, bahan log diag. */
-data class SourceDiag(
-    val playInfo: Int = 0,
-    val resource: Int = 0,
-    val detector: Int = 0,
-    val h5: Int = 0
-) {
-    operator fun plus(other: SourceDiag): SourceDiag = SourceDiag(
-        playInfo + other.playInfo,
-        resource + other.resource,
-        detector + other.detector,
-        h5 + other.h5
-    )
-}
-
 class MovieBoxMobile(
     private val http: OkHttpClient,
     // Identitas terbukti diterima upstream, tersamar di S:

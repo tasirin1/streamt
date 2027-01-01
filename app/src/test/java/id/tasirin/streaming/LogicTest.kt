@@ -2819,6 +2819,14 @@ class LogicTest {
             )
         )
         assertTrue(biasa.isEmpty())
+    }
+
+    @Test fun chunkS16S30RemapEpisodeRelatif() {
+        val wakil = aoTItem(
+            "wakil",
+            "Dunia Terbalik S16-S30",
+            year = "2017"
+        )
         // Daftar episode relatif 1..15: S16 E1 -> se=1,
         // S30 E2 -> se=15.
         val relatif = (1..15).flatMap { se ->
@@ -2862,6 +2870,14 @@ class LogicTest {
                 rata,
                 Episode(16, 1, "")
             )
+        )
+    }
+
+    @Test fun chunkS16S30NomorInternalCadangan() {
+        val wakil = aoTItem(
+            "wakil",
+            "Dunia Terbalik S16-S30",
+            year = "2017"
         )
         // Nomor internal cadangan jalur utama kosong.
         assertEquals(1, Logic.titleRemapSeason(wakil.title, 16))
@@ -2941,7 +2957,9 @@ class LogicTest {
         // Diag tahap: angka saja, <=30 char whitelist
         // server, lolos whitelist klien apa adanya.
         val diag = Logic.clientLogSumberKosongDiag(
-            2, 3, 0, 5, 0, 12
+            2,
+            3,
+            SourceDiag(playInfo = 0, resource = 5, h5 = 12)
         )
         assertEquals("dub-2-var-3-pi0-rs5-dt0-h59", diag)
         assertTrue(diag.length <= 30)

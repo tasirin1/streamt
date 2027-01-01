@@ -41,6 +41,21 @@ data class Dub(
     val seasonTo: Int = 0
 )
 
+/** Hitungan stream mentah per tahap, bahan log diag. */
+data class SourceDiag(
+    val playInfo: Int = 0,
+    val resource: Int = 0,
+    val detector: Int = 0,
+    val h5: Int = 0
+) {
+    operator fun plus(other: SourceDiag): SourceDiag = SourceDiag(
+        playInfo + other.playInfo,
+        resource + other.resource,
+        detector + other.detector,
+        h5 + other.h5
+    )
+}
+
 /** Bagian detail satu varian judul, bahan gabungan detail. */
 data class DetailParts(
     val item: CatalogItem,
@@ -2953,20 +2968,7 @@ object Logic {
             marker.first == marker.last &&
             marker.first == target.se &&
             singleSeason
-        // Rentang relatif: season daftar episode persis
-        // 1..(akhir-awal+1) dan tujuan di dalam rentang
-        // judul; daftar absolut 16..30 ketemu tepat di
-        // atas, daftar rata satu season tidak lolos sini.
-        val seasons = episodes.map { it.se }.distinct().sorted()
-        val relativeSe = if (marker != null &&
-            marker.first > 1 &&
-            target.se in marker &&
-            seasons == (1..(marker.last - marker.first + 1)).toList()
-        ) {
-            target.se - marker.first + 1
-        } else {
-            0
-        }
+        val relativeSe = relativeChunkSe(marker, episodes, target)
         return when {
             target.se == 0 && target.ep == 0 ->
                 episodes.firstOrNull() ?: target
@@ -2982,6 +2984,26 @@ object Logic {
             } else {
                 target
             }
+        }
+    }
+
+    // Rentang relatif: season daftar episode persis
+    // 1..(akhir-awal+1) dan tujuan di dalam rentang
+    // judul; daftar absolut 16..30 ketemu tepat, daftar
+    // rata satu season tidak lolos sini. 0 = bukan relatif.
+    private fun relativeChunkSe(
+        marker: IntRange?,
+        episodes: List<Episode>,
+        target: Episode
+    ): Int {
+        if (marker == null || marker.first <= 1) return 0
+        if (target.se !in marker) return 0
+        val seasons = episodes.map { it.se }.distinct().sorted()
+        val relative = (1..(marker.last - marker.first + 1)).toList()
+        return if (seasons == relative) {
+            target.se - marker.first + 1
+        } else {
+            0
         }
     }
 
@@ -3809,6 +3831,7 @@ object Logic {
     private const val CLIENT_LOG_VERSION_MAX = 12
     private const val CLIENT_LOG_SEBAB_MAX = 40
     private const val CLIENT_LOG_MAX_DUB = 999
+    private const val CLIENT_LOG_MAX_DUB_DIAG = 99
     private const val HTTP_UNAUTHORIZED = 401
     private const val HTTP_FORBIDDEN = 403
 
@@ -3913,17 +3936,14 @@ object Logic {
     fun clientLogSumberKosongDiag(
         jumlahDub: Int,
         jumlahVarian: Int,
-        playInfo: Int,
-        resource: Int,
-        detector: Int,
-        h5: Int
+        diag: SourceDiag
     ): String = clientLogSumberKosongSebab(
-        jumlahDub.coerceIn(0, 99),
+        jumlahDub.coerceIn(0, CLIENT_LOG_MAX_DUB_DIAG),
         jumlahVarian
-    ) + "-pi${playInfo.coerceIn(0, 9)}" +
-        "-rs${resource.coerceIn(0, 9)}" +
-        "-dt${detector.coerceIn(0, 9)}" +
-        "-h5${h5.coerceIn(0, 9)}"
+    ) + "-pi${diag.playInfo.coerceIn(0, 9)}" +
+        "-rs${diag.resource.coerceIn(0, 9)}" +
+        "-dt${diag.detector.coerceIn(0, 9)}" +
+        "-h5${diag.h5.coerceIn(0, 9)}"
 
     /** Kategori dub sumber tanpa label mentah upstream. */
     fun clientLogDubSebab(label: String): String =
