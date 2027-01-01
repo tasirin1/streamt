@@ -1277,6 +1277,51 @@ class MovieBoxMobile(
      * Sub Indonesia dulu) sehingga parsial tercepat adalah
      * yang paling dicari; hasil akhir tetap urutan sortSources.
      */
+    // Target retry sesudah nomor tujuan kosong: wakil
+    // sendiri + nomor internal chunk berpenanda, label
+    // absolut diterima saat retry relatif.
+    private fun retryTargets(
+        request: SourceRequest,
+        wanted: List<Dub>
+    ): List<Triple<Dub, Int, Int>> {
+            val tried = wanted.map { it.id to request.se }.toSet()
+        val retry = ArrayList<Triple<Dub, Int, Int>>()
+        val rep = Dub(
+            request.detailId,
+            request.detailLabel.ifEmpty { "Original Audio" },
+            request.detailPath,
+            request.provider
+        )
+        if (request.detailId.isNotEmpty() &&
+            wanted.none { it.id == request.detailId }
+        ) {
+            retry.add(
+                Triple(
+                    rep,
+                    request.se,
+                    Logic.chunkAltSeason(
+                        rep,
+                        request.detailId,
+                        request.title,
+                        request.se
+                    )
+                )
+            )
+        }
+        // Retry nomor relatif: label absolut diterima
+        // juga (alt = season tujuan).
+        Logic.titleRemapSeason(request.title, request.se)
+            ?.let { retry.add(Triple(rep, it, request.se)) }
+        for (dub in wanted) {
+            Logic.dubRemapSeason(dub, request.se)
+                ?.let {
+                    retry.add(Triple(dub, it, request.se))
+                }
+        }
+        return retry.distinctBy { it.first.id to it.second }
+            .filter { (it.first.id to it.second) !in tried }
+    }
+
     fun sourcesProgressive(
         request: SourceRequest,
         onDiag: (SourceDiag) -> Unit = {},
@@ -1342,42 +1387,7 @@ class MovieBoxMobile(
         // berubah; dub tanpa tag penanda tidak ditebak
         // nomornya (episode salah lebih buruk).
         if (results.all { it.sources.isEmpty() } && request.se > 0) {
-            val tried = wanted.map { it.id to request.se }.toSet()
-            val retry = ArrayList<Triple<Dub, Int, Int>>()
-            val rep = Dub(
-                request.detailId,
-                request.detailLabel.ifEmpty { "Original Audio" },
-                request.detailPath,
-                request.provider
-            )
-            if (request.detailId.isNotEmpty() &&
-                wanted.none { it.id == request.detailId }
-            ) {
-                retry.add(
-                    Triple(
-                        rep,
-                        request.se,
-                        Logic.chunkAltSeason(
-                            rep,
-                            request.detailId,
-                            request.title,
-                            request.se
-                        )
-                    )
-                )
-            }
-            // Retry nomor relatif: label absolut diterima
-            // juga (alt = season tujuan).
-            Logic.titleRemapSeason(request.title, request.se)
-                ?.let { retry.add(Triple(rep, it, request.se)) }
-            for (dub in wanted) {
-                Logic.dubRemapSeason(dub, request.se)
-                    ?.let {
-                        retry.add(Triple(dub, it, request.se))
-                    }
-            }
-            val targets = retry.distinctBy { it.first.id to it.second }
-                .filter { (it.first.id to it.second) !in tried }
+            val targets = retryTargets(request, wanted)
             if (targets.isNotEmpty()) {
                 results = results + runPass(targets)
             }

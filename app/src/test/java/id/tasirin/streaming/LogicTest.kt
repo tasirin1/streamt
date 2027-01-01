@@ -2937,13 +2937,19 @@ class LogicTest {
 
     @Test fun labelEpisodeRelatifChunkDiterimaDuaArah() {
         val chunkDub = Dub(
-            "chunk", "Indonesian Dub", "dchunk",
-            seasonFrom = 16, seasonTo = 30
+            "chunk",
+            "Indonesian Dub",
+            "dchunk",
+            seasonFrom = 16,
+            seasonTo = 30
         )
         // Jalur utama minta absolut S16: label relatif
         // S1E1 subject chunk adalah episode itu.
         val alt = Logic.chunkAltSeason(
-            chunkDub, "chunk", "Dunia Terbalik S16-S30", 16
+            chunkDub,
+            "chunk",
+            "Dunia Terbalik S16-S30",
+            16
         )
         assertEquals(1, alt)
         assertTrue(Logic.episodeMatchesAlt("S01E01", 16, 1, alt))
@@ -2962,7 +2968,10 @@ class LogicTest {
         assertEquals(
             0,
             Logic.chunkAltSeason(
-                polos, "chunk", "Dunia Terbalik S16-S30", 16
+                polos,
+                "chunk",
+                "Dunia Terbalik S16-S30",
+                16
             )
         )
         assertFalse(Logic.episodeMatchesAlt("S01E01", 16, 1, 0))
@@ -2982,8 +2991,11 @@ class LogicTest {
             0,
             Logic.chunkAltSeason(
                 Dub(
-                    "aot", "Original Audio", "daot",
-                    seasonFrom = 1, seasonTo = 6
+                    "aot",
+                    "Original Audio",
+                    "daot",
+                    seasonFrom = 1,
+                    seasonTo = 6
                 ),
                 "aot",
                 "Attack on Titan S1-S6",
@@ -3024,8 +3036,11 @@ class LogicTest {
         )
         val device = listOf(
             Dub(
-                "chunk", "Indonesian Dub", "",
-                seasonFrom = 16, seasonTo = 30
+                "chunk",
+                "Indonesian Dub",
+                "",
+                seasonFrom = 16,
+                seasonTo = 30
             )
         )
         val merged = Logic.mergeDubs(server, device)
