@@ -2652,6 +2652,7 @@ object Logic {
     /** Volume tambahan Pengaturan 100-300 persen. */
     const val VOLUME_MIN = 100
     const val VOLUME_MAX = 300
+    const val VOLUME_GAIN_MB_FACTOR = 2000.0
 
     fun sanitizeVolumePercent(v: Int): Int = v.coerceIn(VOLUME_MIN, VOLUME_MAX)
 
@@ -2662,10 +2663,10 @@ object Logic {
      * 2000*log10(persen/100), bukan linear per persen yang
      * di 300% jadi +1200 mB (empat kali, clipping berat).
      */
-    fun volumeGainMb(percent: Int): Int =
-        kotlin.math.round(
-            2000.0 * kotlin.math.log10(sanitizeVolumePercent(percent) / 100.0)
-        ).toInt()
+    fun volumeGainMb(percent: Int): Int = kotlin.math.round(
+        VOLUME_GAIN_MB_FACTOR *
+            kotlin.math.log10(sanitizeVolumePercent(percent) / VOLUME_MIN.toDouble())
+    ).toInt()
 
     /**
      * Log player terstruktur untuk artifact/kedipan
