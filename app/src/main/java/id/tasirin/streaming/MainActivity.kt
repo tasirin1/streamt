@@ -3920,11 +3920,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun fetchSourcesForProgressive(
         detail: Api.Detail,
         ep: Episode,
-        onPartial: (List<PlaySource>, List<Caption>) -> Unit,
         // Judul varian berpenanda chunk diteruskan ke
         // jalur perangkat: judul detail server bisa polos
         // sehingga remap season chunk tidak pernah jalan.
-        titleOverride: String = ""
+        titleOverride: String = "",
+        onPartial: (List<PlaySource>, List<Caption>) -> Unit
     ): Pair<List<PlaySource>, List<Caption>> {
         val sourceTitle = titleOverride
             .ifEmpty { detail.item.title }
@@ -4300,8 +4300,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val found = fetchSourcesForProgressive(
                 other,
                 otherEp,
-                onPartial,
-                titleOverride = variantTitle
+                titleOverride = variantTitle,
+                onPartial = onPartial
             )
             sources.addAll(found.first)
             captions.addAll(found.second)
