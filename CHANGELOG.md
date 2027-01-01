@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [0.1.66] - 2027-01-02
+
+### Changed
+
+- Audit tampilan biar ringan: decode poster kini tepat
+  selebar piksel kartu (dulu 2x piksel kartu = memori
+  bitmap 4x karena faktor 2 di Logic dikali density lagi
+  di pemanggil), poster detail tetap decode 120dp;
+  grid katalog/cari/riwayat tanpa animasi item dan
+  ukuran tetap; bind kartu tanpa alokasi LayoutParams/
+  listener berulang dan poster yang sama tidak dimuat
+  ulang saat bind ulang; chip kategori yang sama tidak
+  dibangun ulang oleh panggilan async beruntun.
+
 ## [0.1.65] - 2027-01-01
 
 ### Fixed

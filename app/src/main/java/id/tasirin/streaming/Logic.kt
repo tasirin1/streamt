@@ -310,17 +310,18 @@ object Logic {
     }
 
     /**
-     * Ukuran decode poster (dp) mengikuti lebar kartu nyata,
-     * 2x untuk ketajaman. Dulu tetap 320x480dp: di TV density
-     * 2 itu bitmap 640x960 untuk kartu ±106dp (212px), di HP
-     * density 2,75 bitmap 880x1320 untuk kartu ±82dp — memori
-     * dan jank scroll di STB/HP kentang tanpa manfaat visual.
-     * Thumbnail lebar dibatasi 480dp, poster 320dp.
+     * Ukuran decode poster (dp) = lebar kartu nyata persis:
+     * pemanggil mengubah dp ke px (override(dp(w))), jadi
+     * bitmap tepat selebar piksel kartu. Dulu dikali 2 di
+     * sini lalu dikali density lagi di pemanggil = bitmap
+     * 2x piksel kartu (memori 4x) tanpa manfaat visual,
+     * jank scroll di STB/HP kentang. Thumbnail lebar
+     * dibatasi 240dp, poster 160dp.
      */
-    const val POSTER_DECODE_MIN_DP = 160
-    const val POSTER_DECODE_MAX_DP = 320
-    const val WIDE_DECODE_MIN_DP = 320
-    const val WIDE_DECODE_MAX_DP = 480
+    const val POSTER_DECODE_MIN_DP = 80
+    const val POSTER_DECODE_MAX_DP = 160
+    const val WIDE_DECODE_MIN_DP = 160
+    const val WIDE_DECODE_MAX_DP = 240
     const val HP_GRID_PADDING_DP = 32
     const val CARD_MIN_DP = 48
     const val WIDE_RATIO_NUM = 9
@@ -343,10 +344,10 @@ object Logic {
         val cardDp = (contentDp / safeSpan).coerceAtLeast(CARD_MIN_DP)
         return if (wide) {
             val wideCardDp = cardDp * wideSpanSize(tv, safeSpan)
-            val w = (wideCardDp * 2).coerceIn(WIDE_DECODE_MIN_DP, WIDE_DECODE_MAX_DP)
+            val w = wideCardDp.coerceIn(WIDE_DECODE_MIN_DP, WIDE_DECODE_MAX_DP)
             w to (w * WIDE_RATIO_NUM / WIDE_RATIO_DEN)
         } else {
-            val w = (cardDp * 2).coerceIn(POSTER_DECODE_MIN_DP, POSTER_DECODE_MAX_DP)
+            val w = cardDp.coerceIn(POSTER_DECODE_MIN_DP, POSTER_DECODE_MAX_DP)
             w to (w * POSTER_RATIO_NUM / POSTER_RATIO_DEN)
         }
     }

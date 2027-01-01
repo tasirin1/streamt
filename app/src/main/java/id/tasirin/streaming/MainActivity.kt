@@ -1331,6 +1331,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         gridSpan = span
         val layoutManager = GridLayoutManager(this, span)
         grid.layoutManager = layoutManager
+        // Ringan STB/HP kentang: tanpa animasi item (notify
+        // penuh tidak menganimasikan ratusan kartu) dan ukuran
+        // grid tetap (weight), RecyclerView tidak mengukur ulang.
+        grid.itemAnimator = null
+        grid.setHasFixedSize(true)
         grid.setPadding(dp(8), dp(4), dp(8), dp(28))
         grid.clipToPadding = false
         val adapter = CatalogAdapter { item ->
@@ -2021,6 +2026,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             gridSpan = span
             val layoutManager = GridLayoutManager(this, span)
             grid.layoutManager = layoutManager
+            // Ringan STB/HP kentang: tanpa animasi item, ukuran tetap.
+            grid.itemAnimator = null
+            grid.setHasFixedSize(true)
             grid.setPadding(0, dp(8), 0, dp(8))
             grid.clipToPadding = false
             val adapter = CatalogAdapter { item -> playFromHistory(item) }
@@ -2591,6 +2599,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         gridSpan = span
         val layoutManager = GridLayoutManager(this, span)
         grid.layoutManager = layoutManager
+        // Ringan STB/HP kentang: tanpa animasi item (notify
+        // penuh tidak menganimasikan ratusan kartu) dan ukuran
+        // grid tetap (weight), RecyclerView tidak mengukur ulang.
+        grid.itemAnimator = null
+        grid.setHasFixedSize(true)
         grid.setPadding(dp(8), dp(4), dp(8), dp(28))
         grid.clipToPadding = false
         val adapter = CatalogAdapter { item ->
@@ -2923,7 +2936,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // dewasa tampil seketika (Semua/Midnight/Hentai/dst),
         // section provider dewasa menyusul; chip normal tidak
         // pernah tampil di mode dewasa, begitu juga sebaliknya.
+        var renderedChips: List<Pair<String, String>>? = null
+        var renderedSection: String? = null
         fun renderChips(chips: List<Pair<String, String>>) {
+            // Panggilan async beruntun dengan chip+pilihan sama
+            // tidak membangun ulang puluhan tombol (jank+fokus).
+            if (chips == renderedChips &&
+                currentSection == renderedSection &&
+                chipsRow.childCount == chips.size
+            ) {
+                return
+            }
+            renderedChips = chips
+            renderedSection = currentSection
             // Chip async mengganti baris: fokus D-pad yang ada
             // di chip tidak hilang ke null.
             val focusedIndex = (0 until chipsRow.childCount)
@@ -3168,7 +3193,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 ellipsize = android.text.TextUtils.TruncateAt.END
             }
             col.addView(metaView)
-            return Holder(col)
+            val holder = Holder(col)
+            // Listener sekali per holder, bukan alokasi tiap
+            // bind saat scroll; posisi dibaca saat klik.
+            col.setOnClickListener {
+                items.getOrNull(holder.bindingAdapterPosition)
+                    ?.let(onClick)
+            }
+            return holder
         }
 
         override fun getItemCount(): Int = items.size
@@ -3194,23 +3226,34 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             // (dulu dikunci 190dp: terlalu tinggi + bilah hitam,
             // screenshot pemilik 2026-12-29 20:06 WIB), poster
             // film tegak tetap.
+            // LayoutParams poster sudah MATCH_PARENT/WRAP sejak
+            // holder dibuat; wide hanya mengubah ukuran ukur.
             (holder.poster as WideThumbView).wide = wide
-            holder.poster.layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
             loadPoster(holder.poster, item.poster, wide)
-            holder.view.setOnClickListener { onClick(item) }
         }
     }
 
-    private fun loadPoster(view: ImageView, poster: String, wide: Boolean = false) {
+    private fun loadPoster(
+        view: ImageView,
+        poster: String,
+        wide: Boolean = false,
+        minWidthDp: Int = 0,
+    ) {
+        val url = Logic.posterUrl(poster)
+        // Bind ulang poster yang sama (notify penuh/scroll
+        // balik) tidak membatalkan & memuat ulang bitmap yang
+        // sudah tampil: kedip dan decode berulang di STB.
+        val tag = "$wide|$minWidthDp|$url"
+        if (url.isNotEmpty() && view.tag == tag &&
+            view.drawable != null
+        ) {
+            return
+        }
+        view.tag = tag
         // Batalkan request Glide holder daur ulang: poster film
         // lama tidak menempel ke kartu baru berposter kosong.
         Glide.with(view).clear(view)
         view.setImageDrawable(null)
-        if (poster.isEmpty()) return
-        val url = Logic.posterUrl(poster)
         if (url.isEmpty()) return
         val headers = LazyHeaders.Builder()
         // Token hanya ke server sendiri, tidak ke host asing.
@@ -3228,7 +3271,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // 320x480dp yang jadi bitmap raksasa di density tinggi.
         val widthDp = if (gridWidthDp > 0) gridWidthDp else screenWidthDp()
         val span = if (gridSpan > 0) gridSpan else Logic.catalogSpan(isTv, widthDp)
-        val (decodeW, decodeH) = Logic.posterDecodeDp(wide, isTv, widthDp, span)
+        val (gridW, gridH) = Logic.posterDecodeDp(wide, isTv, widthDp, span)
+        // Poster detail 120dp lebih lebar dari kartu grid:
+        // decode jangan di bawah lebar tampilnya (buram).
+        val decodeW = maxOf(gridW, minWidthDp)
+        val decodeH = if (decodeW == gridW) {
+            gridH
+        } else {
+            decodeW * Logic.POSTER_RATIO_NUM / Logic.POSTER_RATIO_DEN
+        }
         if (wide) {
             // Thumbnail dewasa sumber sering ber bilah hitam
             // kiri-kanan tertanam; potong tengah 82% lebar dulu
@@ -3541,7 +3592,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             scaleType = ImageView.ScaleType.CENTER_CROP
             layoutParams = LinearLayout.LayoutParams(dp(120), dp(180))
         }
-        loadPoster(poster, item.poster)
+        loadPoster(poster, item.poster, minWidthDp = 120)
         titleRow.addView(poster)
         val info = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -4074,7 +4125,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             scaleType = ImageView.ScaleType.CENTER_CROP
             layoutParams = LinearLayout.LayoutParams(dp(120), dp(180))
         }
-        loadPoster(poster, item.poster)
+        loadPoster(poster, item.poster, minWidthDp = 120)
         titleRow.addView(poster)
         val info = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

@@ -2118,29 +2118,30 @@ class LogicTest {
     }
 
     @Test fun decodePosterIkutLebarKartu() {
-        // TV 960dp 8 kolom: kartu 106dp, decode 212x318dp
-        // (dulu 320x480dp = bitmap 640x960 di density 2).
+        // TV 960dp 8 kolom: kartu 106dp, decode 106x159dp
+        // (pemanggil mengubah ke px: bitmap pas piksel kartu,
+        // bukan 2x piksel/memori 4x seperti dulu).
         assertEquals(
-            212 to 318,
+            106 to 159,
             Logic.posterDecodeDp(wide = false, tv = true, 960, 8),
         )
-        // HP 360dp 4 kolom: kartu 82dp, decode 164x246dp.
+        // HP 360dp 4 kolom: kartu 82dp, decode 82x123dp.
         assertEquals(
-            164 to 246,
+            82 to 123,
             Logic.posterDecodeDp(wide = false, tv = false, 360, 4),
         )
-        // Thumbnail lebar TV 3 kolom kartu, dibatasi 480x270dp.
+        // Thumbnail lebar TV 3 kolom kartu, dibatasi 240x135dp.
         assertEquals(
-            480 to 270,
+            240 to 135,
             Logic.posterDecodeDp(wide = true, tv = true, 960, 8),
         )
         // Layar sangat kecil/lebar tidak menghasilkan nol/raksasa.
         assertEquals(
-            160 to 240,
+            80 to 120,
             Logic.posterDecodeDp(wide = false, tv = false, 240, 4),
         )
         assertEquals(
-            320 to 480,
+            160 to 240,
             Logic.posterDecodeDp(wide = false, tv = true, 1920, 4),
         )
     }
