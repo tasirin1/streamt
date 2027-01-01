@@ -1166,6 +1166,9 @@ class LogicTest {
         // Thumbnail lebar persis 16:9 dari lebar isi kartu.
         assertEquals(182, Logic.wideThumbHeightDp(324))
         assertEquals(270, Logic.wideThumbHeightDp(480))
+        // Poster tegak persis 2:3 lebar nyata kartu.
+        assertEquals(99, Logic.posterThumbHeight(66))
+        assertEquals(180, Logic.posterThumbHeight(120))
     }
 
     @Test fun chipKategoriBergantiModeDewasa() {

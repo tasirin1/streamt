@@ -2202,6 +2202,16 @@ object Logic {
     fun wideThumbHeightDp(cardInnerWidthDp: Int): Int =
         (cardInnerWidthDp * 9 + 8) / 16
 
+    /**
+     * Tinggi poster tegak persis 2:3 dari lebar nyata
+     * kartu (px/dp sama rumus): tinggi dari lebar layar
+     * dulu tidak menghitung margin+padding kartu, poster
+     * ketarik kepanjangan dan kepotong (pemilik
+     * 2027-01-01).
+     */
+    fun posterThumbHeight(cardInnerWidth: Int): Int =
+        (cardInnerWidth * POSTER_RATIO_NUM + 1) / POSTER_RATIO_DEN
+
     /** Mode efektif hanya sesudah konfirmasi umur sesi ini. */
     fun adultEffective(saved: Boolean, sessionConfirmed: Boolean): Boolean =
         saved && sessionConfirmed

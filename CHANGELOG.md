@@ -17,6 +17,10 @@
   palsu dibatalkan, tidak loncat episode). Penonton
   tetap mengikuti sync host, resume episode berikut
   tetap jalur lama.
+- Poster kartu katalog ketarik kepanjangan dan
+  kepotong: tinggi kini persis 2:3 dari lebar nyata
+  kartu (margin+padding kartu ikut terhitung), sama
+  pola thumbnail lebar 16:9.
 
 ## [0.1.58] - 2027-01-01
 

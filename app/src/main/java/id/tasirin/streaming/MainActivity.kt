@@ -3068,7 +3068,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 setBackgroundColor(Color.rgb(35, 41, 54))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    dp(Logic.posterHeightDp(isTv, gridWidthDp, gridSpan))
+                    ViewGroup.LayoutParams.WRAP_CONTENT
                 )
             }
             col.addView(poster)
@@ -3116,14 +3116,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             // screenshot pemilik 2026-12-29 20:06 WIB), poster
             // film tegak tetap.
             (holder.poster as WideThumbView).wide = wide
-            val posterHeight = if (wide) {
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            } else {
-                dp(Logic.posterHeightDp(isTv, gridWidthDp, gridSpan))
-            }
             holder.poster.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                posterHeight
+                ViewGroup.LayoutParams.WRAP_CONTENT
             )
             loadPoster(holder.poster, item.poster, wide)
             holder.view.setOnClickListener { onClick(item) }
@@ -8774,9 +8769,8 @@ private data class PreloadedNext(
 }
 
 /**
- * Poster kartu: mode lebar (thumbnail dewasa) tingginya persis
- * 16:9 dari lebar nyata kartu, sama website aspect-ratio 16/9.
- * Mode poster film tinggi tetap dari layoutParams.
+ * Poster kartu: tingginya persis dari lebar nyata kartu,
+ * sama website aspect-ratio: lebar 16:9, tegak 2:3.
  */
 class WideThumbView(context: Context) :
     androidx.appcompat.widget.AppCompatImageView(context) {
@@ -8789,12 +8783,12 @@ class WideThumbView(context: Context) :
         }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (!wide) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            return
-        }
         val width = MeasureSpec.getSize(widthMeasureSpec)
-        val height = Logic.wideThumbHeightDp(width)
+        val height = if (wide) {
+            Logic.wideThumbHeightDp(width)
+        } else {
+            Logic.posterThumbHeight(width)
+        }
         setMeasuredDimension(width, height)
     }
 }
