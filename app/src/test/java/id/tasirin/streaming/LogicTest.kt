@@ -1356,6 +1356,14 @@ class LogicTest {
             "▶ Sedang diputar: Judul Dewasa",
             label("Judul Dewasa", metaAdult = true, adultMode = true)
         )
+        // Host pause: banner jujur dijeda (0.1.60).
+        assertEquals(
+            "⏸ Dijeda: Stranger Things",
+            Logic.roomBannerLabel(
+                "Stranger Things", true, false, false, false,
+                playing = false
+            )
+        )
     }
 
     @Test fun driftSyncPakaiOffsetJamServer() {

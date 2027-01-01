@@ -3944,10 +3944,15 @@ object Logic {
         hasUrl: Boolean,
         isHost: Boolean,
         metaAdult: Boolean,
-        adultMode: Boolean
+        adultMode: Boolean,
+        playing: Boolean = true
     ): String? = when {
         !hasUrl || isHost -> null
         metaAdult && !adultMode -> null
+        // Host pause: banner jujur dijeda, bukan mengklaim
+        // sedang diputar (audit tampilan 0.1.60).
+        !playing ->
+            "⏸ Dijeda: ${title.trim().ifEmpty { "Film room" }}"
         else -> "▶ Sedang diputar: ${title.trim().ifEmpty { "Film room" }}"
     }
 

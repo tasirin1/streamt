@@ -377,6 +377,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var cachedCatalogDay = ""
     private var cachedCatalogAt = 0L
     private var searchGeneration = 0
+    private var detailOrigin = "catalog"
+    private var lastSearchQuery = ""
     private var sourcesGeneration = 0
     private var detailGeneration = 0
 
@@ -1272,13 +1274,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         return row
     }
 
-    private fun showSearch() {
+    private fun showSearch(initialQuery: String = "") {
         val instance = ++screenInstance
         screenKind = "search"
         applyOrientation("catalog")
         val rootCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), 0)
+            setPadding(dp(8), dp(16), dp(8), 0)
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1581,7 +1583,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         })
         fun doSearch() {
             query = Logic.cleanSearchQuery(inputBox.text.toString())
-            if (query.isEmpty()) return
+            if (query.isEmpty()) {
+                // Query kosong tidak diam: hasil lama dibersihkan,
+                // riwayat pencarian tampil lagi.
+                lastSearchQuery = ""
+                rawItems = emptyList()
+                adapter.submit(emptyList())
+                setStatus("")
+                renderHistory()
+                return
+            }
+            lastSearchQuery = query
             if (Logic.shouldSaveSearchHistory(adultMode)) {
                 val hist = Logic.parseSearchHistory(
                     prefs.getString("searchHistory", "") ?: ""
@@ -1672,6 +1684,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         go.setOnClickListener { doSearch() }
         inputBox.setOnEditorActionListener { _, _, _ -> doSearch(); true }
         renderHistory()
+        if (initialQuery.isNotEmpty()) {
+            // Kembali dari detail: kata cari + hasil dipulihkan,
+            // bukan mulai dari nol.
+            inputBox.setText(initialQuery)
+            inputBox.setSelection(initialQuery.length)
+            doSearch()
+        }
         inputBox.requestFocus()
     }
 
@@ -1808,11 +1827,21 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     private fun navItems(active: String, rail: Boolean): List<View> = listOf(
-        navCell(active == "beranda", "Beranda", R.drawable.ic_nav_home, rail) { showCatalog() },
-        navCell(active == "cari", "Cari", R.drawable.ic_nav_search, rail) { showSearch() },
+        // Nav layar aktif tidak memuat ulang dari nol:
+        // scroll/hasil pencarian tidak hilang tak sengaja.
+        navCell(active == "beranda", "Beranda", R.drawable.ic_nav_home, rail) {
+            if (screenKind != "catalog") showCatalog(restore = true)
+        },
+        navCell(active == "cari", "Cari", R.drawable.ic_nav_search, rail) {
+            if (screenKind != "search") showSearch(lastSearchQuery)
+        },
         navCell(active == "chat", "Chat", R.drawable.ic_nav_chat, rail) { toggleChat() },
-        navCell(active == "riwayat", "Riwayat", R.drawable.ic_nav_history, rail) { showHistory() },
-        navCell(active == "anda", "Anda", R.drawable.ic_nav_user, rail) { showSettings() }
+        navCell(active == "riwayat", "Riwayat", R.drawable.ic_nav_history, rail) {
+            if (screenKind != "history") showHistory()
+        },
+        navCell(active == "anda", "Anda", R.drawable.ic_nav_user, rail) {
+            if (screenKind != "settings") showSettings()
+        }
     )
 
     /**
@@ -1956,7 +1985,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         applyOrientation("catalog")
         val rootCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(12))
+            setPadding(dp(8), dp(16), dp(8), dp(12))
         }
         rootCol.addView(text("Riwayat", 24f, bold = true))
         // Status persiapan putar tampil di layar ini juga:
@@ -2151,6 +2180,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val volLabel = row("Volume tambahan", "$volumePercent%")
         val volBar = android.widget.SeekBar(this).apply {
             max = 100
+            keyProgressIncrement = 5
             progress = volumePercent - 100
             isFocusable = true
             setOnSeekBarChangeListener(
@@ -2245,7 +2275,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         when (focusTarget) {
             "nav" -> navBtn.requestFocus()
             "adult" -> adultRow.requestFocus()
-            else -> copyBtn.requestFocus()
+            else -> if (isTv) copyBtn.requestFocus()
         }
     }
 
@@ -2672,6 +2702,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
         var loadMoreRef: (() -> Unit)? = null
         var rawItems: List<CatalogItem> = emptyList()
+        var rerenderFeedChips: (() -> Unit)? = null
+        var lastGenreSections: List<Pair<String, String>> = emptyList()
         fun loadFirst() {
             catalogPage = 1
             catalogEnded = false
@@ -2762,6 +2794,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             ) loadMoreRef?.invoke()
                         }
                     }
+                    // Chip modul feed terisi fetch katalog ini:
+                    // render ulang supaya etalase hari ini
+                    // muncul di cold start, bukan sesudah pindah layar.
+                    if (!adult) rerenderFeedChips?.invoke()
                     if (isTv && currentFocus == null) {
                         grid.post { grid.getChildAt(0)?.requestFocus() }
                     }
@@ -2885,9 +2921,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         fun renderChips(chips: List<Pair<String, String>>) {
             // Chip async mengganti baris: fokus D-pad yang ada
             // di chip tidak hilang ke null.
-            val hadFocus = (0 until chipsRow.childCount).any {
-                chipsRow.getChildAt(it).hasFocus()
-            }
+            val focusedIndex = (0 until chipsRow.childCount)
+                .firstOrNull { chipsRow.getChildAt(it).hasFocus() }
             chipsRow.removeAllViews()
             val buttons = ArrayList<Button>()
             for ((key, name) in chips) {
@@ -2902,9 +2937,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             val selectedChip = buttons.firstOrNull { it.isSelected }
             // Kategori tersimpan jauh di kanan tidak boleh
             // terpilih tapi tak terlihat saat layar dibuka.
-            scrollChipIntoView(chipsScroll, selectedChip)
-            if (hadFocus) {
-                (selectedChip ?: buttons.firstOrNull())?.requestFocus()
+            if (focusedIndex == null) {
+                scrollChipIntoView(chipsScroll, selectedChip)
+            } else {
+                // Chip async tiba: fokus tetap di chip yang
+                // sedang dinavigasi, tidak loncat ke terpilih.
+                buttons.getOrNull(
+                    focusedIndex.coerceAtMost(buttons.lastIndex)
+                )?.requestFocus()
             }
         }
         if (adultMode) {
@@ -2937,16 +2977,28 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 listOf("" to "Semua") + mobile.feedSections +
                     Logic.FRANCHISE_CHIPS
             )
+            rerenderFeedChips = {
+                if (screenKind == "catalog" && !adultMode &&
+                    instance == screenInstance &&
+                    mobile.feedSections.isNotEmpty()
+                ) {
+                    renderChips(
+                        listOf("" to "Semua") + mobile.feedSections +
+                            Logic.FRANCHISE_CHIPS + lastGenreSections
+                    )
+                }
+            }
             runIo {
                 val sections = runCatching { api.sections("moviebox") }
                     .getOrDefault(emptyList())
+                lastGenreSections = sections.take(20)
                 postUi {
                     if (screenKind == "catalog" && !adultMode &&
                         instance == screenInstance
                     ) {
                         renderChips(
                             listOf("" to "Semua") + mobile.feedSections +
-                                Logic.FRANCHISE_CHIPS + sections.take(20)
+                                Logic.FRANCHISE_CHIPS + lastGenreSections
                         )
                     }
                 }
@@ -3452,7 +3504,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             setPadding(dp(16), dp(12), dp(16), dp(24))
         }
         val back = button("‹ Kembali")
-        back.setOnClickListener { showCatalog(restore = true) }
+        back.setOnClickListener { backFromDetail() }
         col.addView(back)
         val titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -3538,12 +3590,31 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 1f
             )
         )
-        show(navShell("beranda", rootCol))
+        show(navShell(detailNavActive(), rootCol))
         attachChatPanel()
         back.requestFocus()
     }
 
+    private fun detailNavActive(): String = when (detailOrigin) {
+        "search" -> "cari"
+        "history" -> "riwayat"
+        "settings" -> "anda"
+        else -> "beranda"
+    }
+
+    private fun backFromDetail() {
+        when (detailOrigin) {
+            "search" -> showSearch(lastSearchQuery)
+            "history" -> showHistory()
+            "settings" -> showSettings()
+            else -> showCatalog(restore = true)
+        }
+    }
+
     private fun openDetail(item: CatalogItem) {
+        if (screenKind in setOf("catalog", "search", "history", "settings")) {
+            detailOrigin = screenKind
+        }
         // Alternatif/riwayat dewasa tidak dibuka di mode biasa.
         if (Logic.isAdultItem(item) && !adultMode) {
             toast("Judul ini hanya tampil di Mode Dewasa.")
@@ -3966,7 +4037,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             setPadding(dp(16), dp(12), dp(16), dp(24))
         }
         val back = button("‹ Kembali")
-        back.setOnClickListener { showCatalog(restore = true) }
+        back.setOnClickListener { backFromDetail() }
         col.addView(back)
         val titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -4045,7 +4116,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             scroll,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
         )
-        show(navShell("beranda", rootCol))
+        show(navShell(detailNavActive(), rootCol))
         attachChatPanel()
         loadSources(detail, selected, sourcesBox)
         back.requestFocus()
@@ -4759,7 +4830,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             return if (shown.isEmpty()) {
                 "Mencari sumber ${Logic.episodeLabel(ep)}…"
             } else {
-                "${displayedSources.size} sumber$subtitle$loading"
+                if (displayedSources.size > Logic.MAX_SOURCES_SHOWN) {
+                    "${Logic.MAX_SOURCES_SHOWN} dari " +
+                        "${displayedSources.size} sumber$subtitle$loading"
+                } else {
+                    "${displayedSources.size} sumber$subtitle$loading"
+                }
             }
         }
 
@@ -5593,7 +5669,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         showPlayerControls()
         refreshPlayerChrome()
         scheduleControlsHide()
-        val detail = nowDetail ?: episodePanelDetail
+        // Detail panel penonton hanya dipakai bila masih
+        // judul host kini; host pindah judul = muat ulang,
+        // bukan daftar episode judul lama.
+        val hostPath = remoteMeta?.optString("detailPath").orEmpty()
+        val panelDetail = episodePanelDetail?.takeIf {
+            hostPath.isEmpty() || it.item.detailPath == hostPath
+        }
+        if (panelDetail == null) episodePanelDetail = null
+        val detail = nowDetail ?: panelDetail
         if (detail != null) {
             renderEpisodePanel(detail, focusCurrent = true)
         } else {
@@ -5771,6 +5855,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         controlsHideRunnable = null
         playerControlsBox?.visibility = View.GONE
         playerMenuBox?.visibility = View.GONE
+        playerGearBtn?.isSelected = false
         // Fokus D-pad tidak tertinggal di tombol tak terlihat:
         // tekanan berikut membangunkan kontrol (dispatchKeyEvent).
         if (screenKind == "player") playerView?.requestFocus()
@@ -5923,6 +6008,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             return
         }
         controllerSuppressed = false
+        // Panel chat katalog tertutup sebelum player tampil:
+        // Back pertama keluar player, bukan menutup panel
+        // yang tak terlihat di bawah frame.
+        chatPanel?.visibility = View.GONE
         ++screenInstance
         screenKind = "player"
         // Film langsung landscape (HP sensorLandscape, TV landscape).
@@ -7185,6 +7274,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // playWhenReady: ganti CC saat buffering dulu mematikan film.
         val wasPlaying = exo.playWhenReady
         applyingRemote = true
+        // setMediaItem satu item membuang antrean episode
+        // berikut: kosongkan penanda supaya bisa diantre ulang.
+        queuedNext = null
         exo.setMediaItem(mediaItem(currentStreamUrl, ext), pos)
         exo.playWhenReady = wasPlaying
         exo.prepare()
@@ -7228,9 +7320,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             // Tamat beneran tanpa berikut (atau penonton):
             // kontrol tampil buat putar ulang/kembali, tidak
             // tertinggal frame akhir tanpa jalan keluar.
-            if (api.isHost && next == null) {
-                showPlayerControlsAfterError()
-            }
+            showPlayerControlsAfterError()
             return
         }
         val forKey = currentPreloadForKey()
@@ -8306,7 +8396,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     ?.optString("provider").orEmpty(),
                 state?.optString("title").orEmpty()
             ),
-            adultMode = adultMode
+            adultMode = adultMode,
+            playing = state?.optBoolean("playing", true) != false
         )
         if (label == null) {
             box.visibility = View.GONE
@@ -8730,7 +8821,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     return true
                 }
                 "catalog" -> {
-                    showCatalog(restore = true)
+                    if (screenKind == "detail") backFromDetail()
+                    else showCatalog(restore = true)
                     return true
                 }
             }

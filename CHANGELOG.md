@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [0.1.60] - 2027-01-01
+
+### Fixed
+
+- Audit tampilan lagi basis v0.1.59 (dua sudut: katalog/
+  detail dan player/chat/pengaturan): detail kembali ke
+  layar asal (Cari memulihkan kata+hasil, Riwayat/
+  Pengaturan kembali ke sana, nav aktif mengikuti asal),
+  nav layar aktif tidak memuat ulang dari nol, query
+  pencarian kosong membersihkan hasil + riwayat tampil
+  lagi, chip modul feed muncul di cold start, chip async
+  tidak merampas fokus D-pad, poster Cari/Riwayat sama
+  ukuran katalog.
+- Panel episode penonton tidak lagi menampilkan daftar
+  judul lama sesudah host pindah judul; banner gabung
+  jujur "Dijeda" saat host pause; Back pertama di player
+  keluar player (panel chat katalog ditutup sebelum
+  player tampil); film tamat penonton menampilkan
+  kontrol; ganti subtitle tidak mengunci antrean episode
+  berikut; ikon gear tidak basi sesudah kontrol sembunyi;
+  hitungan sumber jujur "60 dari N"; Pengaturan HP tidak
+  memfokuskan tombol Salin, volume D-pad 5%/tekan.
+
 ## [0.1.59] - 2027-01-01
 
 ### Fixed

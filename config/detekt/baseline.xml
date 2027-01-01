@@ -16,7 +16,7 @@
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun showDetail(detail: Api.Detail)</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun showHistory()</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun showJoin()</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun showSearch()</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun showSearch(initialQuery: String = "")</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun showSettings(focusTarget: String = "")</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun startPlayer( url: String, title: String, ext: String, positionSec: Double, playing: Boolean, )</ID>
     <ID>CyclomaticComplexMethod:MovieBoxMobile.kt$MovieBoxMobile$fun adultCatalog( page: Int, provider: String = "moviebox", ): List&lt;CatalogItem&gt;</ID>
@@ -40,7 +40,7 @@
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun showDetail(detail: Api.Detail)</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun showHistory()</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun showJoin()</ID>
-    <ID>LongMethod:MainActivity.kt$MainActivity$private fun showSearch()</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$private fun showSearch(initialQuery: String = "")</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun showSettings(focusTarget: String = "")</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun startPlayer( url: String, title: String, ext: String, positionSec: Double, playing: Boolean, )</ID>
     <ID>LongMethod:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
