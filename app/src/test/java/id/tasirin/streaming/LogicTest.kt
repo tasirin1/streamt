@@ -2746,4 +2746,114 @@ class LogicTest {
         assertEquals("", Logic.feedSectionCode("genre:action"))
         assertEquals("", Logic.feedSectionCode(""))
     }
+
+    @Test
+    fun clientLogWhitelistKetat() {
+        // Jenis asing dibuang; nilai bebas (URL/token/
+        // signCookie/host/judul) tidak pernah lolos field
+        // mana pun, provider id dikenal jadi inisial saja.
+        assertEquals(
+            null,
+            Logic.clientLogEvent(1L, "https://contoh.invalid/x"),
+        )
+        val e = Logic.clientLogEvent(
+            t = 1000L,
+            jenis = "play",
+            status = "https://cdn.contoh.invalid/film.mp4",
+            provider = "moviebox",
+            jumlah = -5,
+            se = 2,
+            ep = 3,
+            kualitas = 99999,
+            ext = "mp4?signCookie=rahasia",
+            kode = 99999999,
+            sebab = "token=rahasia host sumber",
+        )!!
+        assertEquals("", e.status)
+        assertEquals("MVB", e.provider)
+        assertEquals(0, e.jumlah)
+        assertEquals(2, e.se)
+        assertEquals(3, e.ep)
+        assertEquals(Logic.MAX_RES, e.kualitas)
+        assertEquals("", e.ext)
+        assertEquals(999999, e.kode)
+        assertEquals("", e.sebab)
+        // Host/provider asing tidak terkirim apa adanya.
+        assertEquals(
+            "",
+            Logic.clientLogEvent(
+                1L, "sumber", provider = "cdn.contoh.invalid",
+            )!!.provider,
+        )
+        assertEquals(
+            "R34",
+            Logic.clientLogEvent(
+                1L, "sumber", provider = "rule34video",
+            )!!.provider,
+        )
+        // Sebab kelas exception sederhana lolos, pesan tidak.
+        assertEquals(
+            "IOException",
+            Logic.clientLogSebabKelas(
+                java.io.IOException("https://x.invalid/?t=1"),
+            ),
+        )
+        assertEquals(
+            "exception",
+            Logic.clientLogSebabKelas(Throwable("x")),
+        )
+        // Kategori dub tanpa label mentah upstream.
+        assertEquals("dub-id", Logic.clientLogDubSebab("Dub Indonesia"))
+        assertEquals("original", Logic.clientLogDubSebab(""))
+        assertEquals("lain", Logic.clientLogDubSebab("English"))
+        // Versi payload digit/titik saja.
+        assertEquals("0.1.52", Logic.sanitizeClientLogVersion("0.1.52"))
+        assertEquals("", Logic.sanitizeClientLogVersion("0.1.52-x"))
+        assertEquals("", Logic.sanitizeClientLogVersion(null))
+    }
+
+    @Test
+    fun clientLogAntreBatchDanGagal() {
+        val events = (1..250).map {
+            Logic.clientLogEvent(it.toLong(), "katalog", "ok")!!
+        }
+        val trimmed = Logic.trimClientLogQueue(events)
+        assertEquals(Logic.CLIENT_LOG_MAX_QUEUE, trimmed.size)
+        assertEquals(51L, trimmed.first().t)
+        // Batch penuh langsung kirim; sedikit menunggu jadwal.
+        assertTrue(Logic.shouldFlushClientLog(20, 1000L, 1000L))
+        assertFalse(Logic.shouldFlushClientLog(3, 1000L, 2000L))
+        assertTrue(Logic.shouldFlushClientLog(3, 1000L, 16000L))
+        assertFalse(Logic.shouldFlushClientLog(0, 0L, 999999L))
+        // 401/403 ditahan tunggu token baru; gagal lain
+        // diulang terbatas lalu batch dibuang.
+        assertEquals("tahan", Logic.clientLogFailureAction(401, 9))
+        assertEquals("tahan", Logic.clientLogFailureAction(403, 9))
+        assertEquals("ulang", Logic.clientLogFailureAction(500, 1))
+        assertEquals("ulang", Logic.clientLogFailureAction(0, 2))
+        assertEquals("buang", Logic.clientLogFailureAction(500, 3))
+        assertEquals("buang", Logic.clientLogFailureAction(404, 3))
+        // Buffering tidak membanjiri antre.
+        assertFalse(Logic.clientLogBufferingAllowed(1000L, 2000L))
+        assertTrue(Logic.clientLogBufferingAllowed(1000L, 31000L))
+    }
+
+    @Test
+    fun clientLogCrashTersimpanRingkas() {
+        val raw = Logic.encodeCrashLog("IOException", 123, 4567L)
+        val e = Logic.decodeCrashLog(raw)!!
+        assertEquals("crash", e.jenis)
+        assertEquals("gagal", e.status)
+        assertEquals("IOException", e.sebab)
+        assertEquals(123, e.kode)
+        assertEquals(4567L, e.t)
+        // Isi prefs rusak/asing tidak jadi kejadian.
+        assertEquals(null, Logic.decodeCrashLog(null))
+        assertEquals(null, Logic.decodeCrashLog("rusak"))
+        assertEquals(null, Logic.decodeCrashLog("a|b|c"))
+        val asing = Logic.decodeCrashLog(
+            "https://x.invalid|1|2",
+        )!!
+        assertEquals("", asing.sebab)
+    }
 }

@@ -74,6 +74,19 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   Chat maks 500 + jeda kirim; data sync tidak menimpa kunci
   inti. Endpoint/header tersamar seed acak per string;
   hash commit tidak tertanam di APK rilis.
+- Log aplikasi (0.1.52): kejadian start/join/katalog/
+  search/detail/sumber/play/error/crash diantre maks
+  200, dikirim batch 20/15 detik ke POST /api/client-log
+  ber-token room, payload {app, versi, events:[{t, jenis,
+  status, provider, jumlah, se, ep, kualitas, ext, kode,
+  sebab}]}. Whitelist ketat: hanya enum/angka, tanpa
+  judul/kata cari/nama/kode room/pesan mentah/URL/token/
+  signCookie/kunci/host sumber, provider hanya inisial.
+  Gagal senyap (thread terpisah, 401/403 tahan tunggu
+  token, gagal lain maks 3 ulang lalu buang); crash
+  kelas/baris/waktu di prefs dikirim start berikut.
+  Server wajib whitelist field yang sama dan menolak
+  tanpa token room.
 - Preload episode berikut senyap tanpa indikator teks,
   transisi tanpa kontrol/layar hitam, auto-next hanya
   sisa <=2 detik. Klik Riwayat langsung putar.

@@ -11,6 +11,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.URLEncoder
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
 /**
@@ -256,6 +258,217 @@ class Api {
                     )
                     .build()
             ).execute().use { }
+        }
+    }
+
+    // ---- Log aplikasi batch ke server (whitelist) ----
+    // Semua kejadian aplikasi diantre di memori lalu dikirim
+    // batch berkala ber-token room. Isi hanya enum/angka
+    // whitelist Logic.clientLogEvent: tanpa judul, kata
+    // cari, nama, kode room, URL, token, signCookie,
+    // kunci, dan host sumber. Gagal kirim senyap total:
+    // tidak pernah melempar, tidak menahan putar/UI, antre
+    // dibatasi dan batch ditolak dibuang sesudah jatah.
+
+    /** Versi aplikasi untuk payload log; diisi MainActivity. */
+    @Volatile var appVersion: String = ""
+
+    // Klien log timeout pendek: server lambat tidak menahan
+    // thread log lama, apalagi jalur putar (thread terpisah).
+    private val logHttp: OkHttpClient = http.newBuilder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(10, TimeUnit.SECONDS)
+        .build()
+
+    private val clientLogLock = Any()
+    private val clientLogQueue = ArrayDeque<ClientLogEvent>()
+    private var clientLogFailures = 0
+    private var clientLogLastFlushMs = 0L
+    private var clientLogScheduler: ScheduledExecutorService? = null
+
+    /**
+     * Catat satu kejadian aplikasi. Jenis asing dibuang,
+     * nilai bebas tidak punya jalan masuk. Aman dipanggil
+     * dari thread mana pun, termasuk sebelum gabung room
+     * (antre menunggu token) dan sesudah keluar room.
+     */
+    fun clientLog(
+        jenis: String,
+        status: String = "",
+        provider: String = "",
+        jumlah: Int = 0,
+        se: Int = 0,
+        ep: Int = 0,
+        kualitas: Int = 0,
+        ext: String = "",
+        kode: Int = 0,
+        sebab: String = "",
+    ) {
+        runCatching {
+            val event = Logic.clientLogEvent(
+                t = System.currentTimeMillis(),
+                jenis = jenis,
+                status = status,
+                provider = provider,
+                jumlah = jumlah,
+                se = se,
+                ep = ep,
+                kualitas = kualitas,
+                ext = ext,
+                kode = kode,
+                sebab = sebab,
+            ) ?: return
+            val penuh = synchronized(clientLogLock) {
+                clientLogQueue.addLast(event)
+                while (clientLogQueue.size >
+                    Logic.CLIENT_LOG_MAX_QUEUE
+                ) {
+                    clientLogQueue.removeFirst()
+                }
+                ensureClientLogSchedulerLocked()
+                clientLogQueue.size >= Logic.CLIENT_LOG_BATCH
+            }
+            if (penuh) flushClientLogSoon()
+        }
+    }
+
+    /** Kejadian siap (mis. crash tersimpan) ikut antre. */
+    fun clientLogEvent(event: ClientLogEvent) {
+        runCatching {
+            val bersih = Logic.clientLogEvent(
+                t = event.t,
+                jenis = event.jenis,
+                status = event.status,
+                provider = event.provider,
+                jumlah = event.jumlah,
+                se = event.se,
+                ep = event.ep,
+                kualitas = event.kualitas,
+                ext = event.ext,
+                kode = event.kode,
+                sebab = event.sebab,
+            ) ?: return
+            synchronized(clientLogLock) {
+                clientLogQueue.addLast(bersih)
+                while (clientLogQueue.size >
+                    Logic.CLIENT_LOG_MAX_QUEUE
+                ) {
+                    clientLogQueue.removeFirst()
+                }
+                ensureClientLogSchedulerLocked()
+            }
+        }
+    }
+
+    private fun ensureClientLogSchedulerLocked() {
+        if (clientLogScheduler != null) return
+        val scheduler = Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "client-log").apply { isDaemon = true }
+        }
+        clientLogScheduler = scheduler
+        scheduler.scheduleWithFixedDelay(
+            { runCatching { flushClientLog() } },
+            Logic.CLIENT_LOG_FLUSH_MS,
+            Logic.CLIENT_LOG_FLUSH_MS,
+            TimeUnit.MILLISECONDS,
+        )
+    }
+
+    /** Kirim antre sekarang di thread log (mis. sesudah joined). */
+    fun flushClientLogSoon() {
+        runCatching {
+            val scheduler = synchronized(clientLogLock) {
+                ensureClientLogSchedulerLocked()
+                clientLogScheduler
+            }
+            scheduler?.execute { runCatching { flushClientLog() } }
+        }
+    }
+
+    private fun clientLogBody(batch: List<ClientLogEvent>): String {
+        val events = JSONArray()
+        for (e in batch) {
+            val o = JSONObject().put("t", e.t).put("jenis", e.jenis)
+            if (e.status.isNotEmpty()) o.put("status", e.status)
+            if (e.provider.isNotEmpty()) o.put("provider", e.provider)
+            if (e.jumlah != 0) o.put("jumlah", e.jumlah)
+            if (e.se != 0) o.put("se", e.se)
+            if (e.ep != 0) o.put("ep", e.ep)
+            if (e.kualitas != 0) o.put("kualitas", e.kualitas)
+            if (e.ext.isNotEmpty()) o.put("ext", e.ext)
+            if (e.kode != 0) o.put("kode", e.kode)
+            if (e.sebab.isNotEmpty()) o.put("sebab", e.sebab)
+            events.put(o)
+        }
+        return JSONObject()
+            .put("app", "streamt")
+            .put("versi", Logic.sanitizeClientLogVersion(appVersion))
+            .put("events", events)
+            .toString()
+    }
+
+    private fun flushClientLog() {
+        // Maks beberapa batch sekali jalan: antre panjang
+        // sesudah lama offline tidak memonopoli thread log.
+        repeat(5) {
+            val token = roomToken
+            if (token.isEmpty()) return
+            val batch = synchronized(clientLogLock) {
+                val now = System.currentTimeMillis()
+                if (!Logic.shouldFlushClientLog(
+                        clientLogQueue.size,
+                        clientLogLastFlushMs,
+                        now,
+                    ) && clientLogLastFlushMs != 0L
+                ) {
+                    return
+                }
+                val ambil = minOf(
+                    Logic.CLIENT_LOG_BATCH, clientLogQueue.size,
+                )
+                if (ambil == 0) return
+                List(ambil) { clientLogQueue.removeFirst() }
+            }
+            val status = runCatching {
+                val body = clientLogBody(batch)
+                    .toRequestBody("application/json".toMediaType())
+                logHttp.newCall(
+                    request(S.E_CLIENT_LOG, token).post(body).build()
+                ).execute().use { it.code }
+            }.getOrDefault(0)
+            if (status in 200..299) {
+                synchronized(clientLogLock) {
+                    clientLogFailures = 0
+                    clientLogLastFlushMs = System.currentTimeMillis()
+                }
+            } else {
+                synchronized(clientLogLock) {
+                    clientLogLastFlushMs = System.currentTimeMillis()
+                    val action = Logic.clientLogFailureAction(
+                        status, clientLogFailures + 1,
+                    )
+                    if (action != "tahan") clientLogFailures++
+                    if (action == "buang") {
+                        clientLogFailures = 0
+                    } else {
+                        // Kembalikan ke depan antre, urutan
+                        // kejadian tetap, batas antre berlaku.
+                        for (e in batch.asReversed()) {
+                            clientLogQueue.addFirst(e)
+                        }
+                        while (clientLogQueue.size >
+                            Logic.CLIENT_LOG_MAX_QUEUE
+                        ) {
+                            clientLogQueue.removeLast()
+                        }
+                    }
+                }
+                // Gagal: berhenti, coba lagi jadwal berikut.
+                // Batch dibuang pun berhenti supaya server
+                // yang menolak tidak dihujani kiriman.
+                return
+            }
         }
     }
 
@@ -580,6 +793,9 @@ class Api {
                             ?.let { roomToken = it }
                         myId = m.optString("id")
                         hostId = m.optString("hostId")
+                        // Token terbukti berlaku: antre log
+                        // (start/crash/join) dikirim sekarang.
+                        flushClientLogSoon()
                         listener.onJoined(m)
                     }
                     "chat" -> {

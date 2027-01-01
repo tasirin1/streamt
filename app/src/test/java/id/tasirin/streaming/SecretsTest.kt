@@ -23,6 +23,7 @@ class SecretsTest {
         assertEquals(api + "/room/token", S.E_ROOM_TOKEN)
         assertEquals(api + "/provider/", S.E_PROVIDER)
         assertEquals(api + "/movie/register" + "-source", S.E_REGISTER)
+        assertEquals(api + "/client" + "-log", S.E_CLIENT_LOG)
         assertEquals("/" + "ws", S.E_WS)
         assertEquals("x-room" + "-token", S.H_ROOM)
         assertEquals("x-adult" + "-mode", S.H_ADULT)

@@ -57,6 +57,26 @@ data class Caption(
     val lang: String, val url: String, val ext: String = "",
 )
 
+/**
+ * Satu kejadian log aplikasi ke server. Hanya field
+ * whitelist enum/angka: tidak ada judul, kata cari, nama,
+ * kode room, URL, token, signCookie, kunci, atau host
+ * sumber yang bisa ikut terkirim.
+ */
+data class ClientLogEvent(
+    val t: Long,
+    val jenis: String,
+    val status: String = "",
+    val provider: String = "",
+    val jumlah: Int = 0,
+    val se: Int = 0,
+    val ep: Int = 0,
+    val kualitas: Int = 0,
+    val ext: String = "",
+    val kode: Int = 0,
+    val sebab: String = "",
+)
+
 object Logic {
     private const val EP_CODE_BASE = 100
 
@@ -3522,6 +3542,184 @@ object Logic {
     /** Posisi sync host di-clamp: negatif/raksasa tidak di-seek. */
     fun clampSyncPositionSec(positionSec: Double): Double =
         if (positionSec.isNaN()) 0.0 else positionSec.coerceIn(0.0, MAX_SYNC_POSITION_SEC)
+
+    // ---- Log aplikasi ke server (whitelist ketat) ----
+    // Semua log (start/join/katalog/search/detail/sumber/
+    // play/error/crash) diantre dan dikirim batch ke server
+    // ber-token room. Nilai bebas tidak pernah lolos: jenis/
+    // status/sebab/ext/provider hanya enum dikenal, sisanya
+    // angka ter-clamp. Judul, kata cari, nama, kode room,
+    // pesan error mentah, URL, token, signCookie, kunci,
+    // dan host sumber tidak punya field untuk ikut.
+    const val CLIENT_LOG_MAX_QUEUE = 200
+    const val CLIENT_LOG_BATCH = 20
+    const val CLIENT_LOG_FLUSH_MS = 15_000L
+    const val CLIENT_LOG_MAX_FAILURES = 3
+    const val CLIENT_LOG_BUFFERING_THROTTLE_MS = 30_000L
+    private const val CLIENT_LOG_MAX_JUMLAH = 100_000
+    private const val CLIENT_LOG_MAX_EPISODE = 10_000
+    private const val CLIENT_LOG_MAX_KODE = 999_999
+    private const val CLIENT_LOG_VERSION_MAX = 12
+    private const val CLIENT_LOG_SEBAB_MAX = 40
+
+    private val clientLogJenis = setOf(
+        "start", "join", "katalog", "search", "detail",
+        "sumber", "play", "error", "crash",
+    )
+    private val clientLogStatus = setOf(
+        "", "mulai", "ok", "kosong", "gagal", "sebagian",
+        "siap", "buffering", "selesai", "putus", "keluar",
+    )
+    private val clientLogSebab = setOf(
+        "", "jaringan", "roomgate", "gateway", "player",
+        "decoder", "format", "cache", "host", "penonton",
+        "tv", "hp", "dub-id", "sub-id", "original", "lain",
+        "join", "katalog", "search", "detail", "sumber",
+        "play", "exception",
+    )
+    private val clientLogExt = setOf(
+        "", "mpd", "m3u8", "mp4", "mkv", "webm", "ts",
+    )
+    private val clientLogProvider = setOf(
+        "", "MVB", "MVW", "XVD", "NX", "PNH", "R34", "CSM",
+    )
+    private val clientLogKelasRegex =
+        Regex("[A-Za-z][A-Za-z0-9]{0,39}(Exception|Error)")
+
+    /**
+     * Kejadian log bersih dari input mentah; jenis asing
+     * dibuang (null), nilai enum asing dikosongkan, angka
+     * di-clamp. Provider id dikenal diubah jadi inisial,
+     * id/host asing tidak pernah terkirim apa adanya.
+     */
+    fun clientLogEvent(
+        t: Long,
+        jenis: String,
+        status: String = "",
+        provider: String = "",
+        jumlah: Int = 0,
+        se: Int = 0,
+        ep: Int = 0,
+        kualitas: Int = 0,
+        ext: String = "",
+        kode: Int = 0,
+        sebab: String = "",
+    ): ClientLogEvent? {
+        if (jenis !in clientLogJenis) return null
+        val providerBersih = when {
+            provider in clientLogProvider -> provider
+            isKnownProvider(provider) -> providerInitial(provider.trim())
+            else -> ""
+        }
+        val sebabBersih = when {
+            sebab in clientLogSebab -> sebab
+            clientLogKelasRegex.matches(sebab) -> sebab
+            else -> ""
+        }
+        return ClientLogEvent(
+            t = t.coerceAtLeast(0L),
+            jenis = jenis,
+            status = if (status in clientLogStatus) status else "",
+            provider = providerBersih,
+            jumlah = jumlah.coerceIn(0, CLIENT_LOG_MAX_JUMLAH),
+            se = se.coerceIn(0, CLIENT_LOG_MAX_EPISODE),
+            ep = ep.coerceIn(0, CLIENT_LOG_MAX_EPISODE),
+            kualitas = kualitas.coerceIn(0, MAX_RES),
+            ext = ext.lowercase().takeIf { it in clientLogExt } ?: "",
+            kode = kode.coerceIn(
+                -CLIENT_LOG_MAX_KODE, CLIENT_LOG_MAX_KODE,
+            ),
+            sebab = sebabBersih.take(CLIENT_LOG_SEBAB_MAX),
+        )
+    }
+
+    /** Sebab dari exception: nama kelas sederhana saja. */
+    fun clientLogSebabKelas(t: Throwable?): String {
+        val nama = t?.javaClass?.simpleName.orEmpty()
+        return if (clientLogKelasRegex.matches(nama)) {
+            nama
+        } else {
+            "exception"
+        }
+    }
+
+    /** Kategori dub sumber tanpa label mentah upstream. */
+    fun clientLogDubSebab(label: String): String =
+        when (dubRank(label)) {
+            0 -> "dub-id"
+            1 -> "sub-id"
+            2 -> "original"
+            else -> "lain"
+        }
+
+    /** Antre log dibatasi; kejadian tertua dibuang dulu. */
+    fun trimClientLogQueue(
+        events: List<ClientLogEvent>,
+    ): List<ClientLogEvent> =
+        events.takeLast(CLIENT_LOG_MAX_QUEUE)
+
+    /** Batch dikirim bila penuh atau sudah menunggu cukup. */
+    fun shouldFlushClientLog(
+        count: Int,
+        lastFlushMs: Long,
+        nowMs: Long,
+    ): Boolean = count >= CLIENT_LOG_BATCH ||
+        (count > 0 && nowMs - lastFlushMs >= CLIENT_LOG_FLUSH_MS)
+
+    /**
+     * Nasib batch yang gagal kirim: 401/403 ditahan (token
+     * basi, tunggu joined/token baru, jatah gagal tidak
+     * habis), gagal lain diulang terbatas lalu dibuang
+     * supaya payload ditolak server tidak menyumbat antre.
+     */
+    fun clientLogFailureAction(status: Int, failures: Int): String =
+        when {
+            status == 401 || status == 403 -> "tahan"
+            failures >= CLIENT_LOG_MAX_FAILURES -> "buang"
+            else -> "ulang"
+        }
+
+    /** Versi aplikasi untuk payload: digit dan titik saja. */
+    fun sanitizeClientLogVersion(raw: String?): String {
+        val v = raw?.trim().orEmpty()
+        val ok = v.length in 1..CLIENT_LOG_VERSION_MAX &&
+            v.all { it.isDigit() || it == '.' }
+        return if (ok) v else ""
+    }
+
+    /** Buffering player tidak membanjiri antre log. */
+    fun clientLogBufferingAllowed(lastMs: Long, nowMs: Long): Boolean =
+        nowMs - lastMs >= CLIENT_LOG_BUFFERING_THROTTLE_MS
+
+    /**
+     * Crash disimpan ringkas di prefs (kelas|baris|waktu,
+     * tanpa pesan/stack mentah) lalu dikirim start berikut
+     * sesudah gabung room; proses yang mau mati tidak
+     * diandalkan mengirim jaringan.
+     */
+    fun encodeCrashLog(kelas: String, baris: Int, t: Long): String {
+        val bersih = if (clientLogKelasRegex.matches(kelas)) {
+            kelas
+        } else {
+            "exception"
+        }
+        return "$bersih|${baris.coerceIn(0, CLIENT_LOG_MAX_KODE)}|" +
+            t.coerceAtLeast(0L)
+    }
+
+    fun decodeCrashLog(raw: String?): ClientLogEvent? {
+        val parts = raw?.split("|") ?: return null
+        if (parts.size != 3) return null
+        val baris = parts[1].toIntOrNull() ?: return null
+        val t = parts[2].toLongOrNull() ?: return null
+        return clientLogEvent(
+            t = t,
+            jenis = "crash",
+            status = "gagal",
+            kode = baris,
+            sebab = parts[0],
+        )
+    }
 
     fun backAction(screenKind: String, sheetOpen: Boolean): String = when {
         // Panel chat terbuka di layar mana pun: Back menutup

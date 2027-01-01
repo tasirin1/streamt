@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [0.1.52] - 2027-01-01
+
+### Added
+
+- Log aplikasi batch ke server (pemilik 2027-01-01):
+  semua kejadian start/join/katalog/search/detail/
+  sumber/play/error/crash diantre di memori (maks 200)
+  dan dikirim batch (20 kejadian / 15 detik) ke
+  `POST /api/client-log` ber-token room, payload
+  `{app, versi, events:[{t, jenis, status, provider,
+  jumlah, se, ep, kualitas, ext, kode, sebab}]}`.
+  Whitelist ketat anti-bocor: hanya enum/angka, tanpa
+  judul, kata cari, nama, kode room, pesan mentah,
+  URL, token, signCookie, kunci, dan host sumber
+  (provider hanya inisial MVB/MVW/XVD/NX/PNH/R34/CSM).
+  Gagal kirim senyap: thread terpisah timeout pendek,
+  401/403 ditahan tunggu token baru, gagal lain diulang
+  maks 3 kali lalu batch dibuang, tidak mengganggu
+  putar. Crash disimpan kelas/baris/waktu di prefs dan
+  dikirim start berikut sesudah gabung room.
+
 ## [0.1.51] - 2027-01-01
 
 ### Added
