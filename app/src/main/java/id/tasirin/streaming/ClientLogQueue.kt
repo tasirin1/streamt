@@ -41,11 +41,11 @@ class ClientLogQueue(
         .callTimeout(Api.LOG_CALL_TIMEOUT_SEC, TimeUnit.SECONDS)
         .build()
 
-    private val clientLogLock = Any()
-    private val clientLogQueue = ArrayDeque<ClientLogEvent>()
-    private var clientLogFailures = 0
-    private var clientLogLastFlushMs = 0L
-    private var clientLogScheduler: ScheduledExecutorService? = null
+    private val lock = Any()
+    private val queue = ArrayDeque<ClientLogEvent>()
+    private var failures = 0
+    private var lastFlushMs = 0L
+    private var scheduler: ScheduledExecutorService? = null
 
     /**
      * Catat satu kejadian aplikasi; t kosong diisi sekarang.
@@ -62,30 +62,30 @@ class ClientLogQueue(
             }
             val event = Logic.clientLogEvent(stamped)
             if (event != null) {
-                val penuh = synchronized(clientLogLock) {
-                    clientLogQueue.addLast(event)
-                    while (clientLogQueue.size >
+                val penuh = synchronized(lock) {
+                    queue.addLast(event)
+                    while (queue.size >
                         Logic.CLIENT_LOG_MAX_QUEUE
                     ) {
-                        clientLogQueue.removeFirst()
+                        queue.removeFirst()
                     }
-                    ensureClientLogSchedulerLocked()
-                    clientLogQueue.size >= Logic.CLIENT_LOG_BATCH
+                    ensureSchedulerLocked()
+                    queue.size >= Logic.CLIENT_LOG_BATCH
                 }
                 if (penuh) flushSoon()
             }
         }
     }
 
-    private fun ensureClientLogSchedulerLocked() {
-        if (clientLogScheduler == null) {
+    private fun ensureSchedulerLocked() {
+        if (scheduler == null) {
             val scheduler =
                 Executors.newSingleThreadScheduledExecutor { r ->
                     Thread(r, "client-log").apply { isDaemon = true }
                 }
-            clientLogScheduler = scheduler
+            scheduler = scheduler
             scheduler.scheduleWithFixedDelay(
-                { runCatching { flushClientLog() } },
+                { runCatching { flush() } },
                 Logic.CLIENT_LOG_FLUSH_MS,
                 Logic.CLIENT_LOG_FLUSH_MS,
                 TimeUnit.MILLISECONDS
@@ -96,15 +96,15 @@ class ClientLogQueue(
     /** Kirim antre sekarang di thread log (mis. sesudah joined). */
     fun flushSoon() {
         runCatching {
-            val scheduler = synchronized(clientLogLock) {
-                ensureClientLogSchedulerLocked()
-                clientLogScheduler
+            val scheduler = synchronized(lock) {
+                ensureSchedulerLocked()
+                scheduler
             }
-            scheduler?.execute { runCatching { flushClientLog() } }
+            scheduler?.execute { runCatching { flush() } }
         }
     }
 
-    private fun clientLogBody(batch: List<ClientLogEvent>): String {
+    private fun bodyOf(batch: List<ClientLogEvent>): String {
         val events = JSONArray()
         for (e in batch) {
             val o = JSONObject().put("t", e.t).put("jenis", e.jenis)
@@ -127,21 +127,19 @@ class ClientLogQueue(
     }
 
     /** Ambil batch berikut dari antre; kosong = belum waktunya. */
-    private fun nextClientLogBatch(): List<ClientLogEvent> {
-        return synchronized(clientLogLock) {
+    private fun nextBatch(): List<ClientLogEvent> = synchronized(lock) {
             val now = System.currentTimeMillis()
-            val due = Logic.shouldFlushClientLog(clientLogQueue.size, clientLogLastFlushMs, now) ||
-                clientLogLastFlushMs == 0L
+            val due = Logic.shouldFlushClientLog(queue.size, lastFlushMs, now) ||
+                lastFlushMs == 0L
             val ambil = if (due) {
-                minOf(Logic.CLIENT_LOG_BATCH, clientLogQueue.size)
+                minOf(Logic.CLIENT_LOG_BATCH, queue.size)
             } else {
                 0
             }
-            List(ambil) { clientLogQueue.removeFirst() }
+            List(ambil) { queue.removeFirst() }
         }
-    }
 
-    private fun flushClientLog() {
+    private fun flush() {
         // Maks beberapa batch sekali jalan: antre panjang
         // sesudah lama offline tidak memonopoli thread log.
         // Gagal berhenti, coba lagi jadwal berikut; batch
@@ -155,20 +153,20 @@ class ClientLogQueue(
             val batch = if (token.isEmpty()) {
                 emptyList()
             } else {
-                nextClientLogBatch()
+                nextBatch()
             }
             if (batch.isEmpty()) {
                 lanjut = false
             } else {
-                lanjut = sendClientLogBatch(token, batch)
+                lanjut = sendBatch(token, batch)
             }
         }
     }
 
     /** True hanya bila batch terkirim dan antre boleh lanjut. */
-    private fun sendClientLogBatch(token: String, batch: List<ClientLogEvent>): Boolean {
+    private fun sendBatch(token: String, batch: List<ClientLogEvent>): Boolean {
         val status = runCatching {
-            val body = clientLogBody(batch)
+            val body = bodyOf(batch)
                 .toRequestBody("application/json".toMediaType())
             logHttp.newCall(
                 requestFactory(token).post(body).build()
@@ -176,25 +174,25 @@ class ClientLogQueue(
         }.getOrDefault(0)
         val sukses = status in
             Logic.HTTP_SUCCESS_MIN..Logic.HTTP_SUCCESS_MAX
-        synchronized(clientLogLock) {
-            clientLogLastFlushMs = System.currentTimeMillis()
+        synchronized(lock) {
+            lastFlushMs = System.currentTimeMillis()
             if (sukses) {
-                clientLogFailures = 0
+                failures = 0
             } else {
-                val action = Logic.clientLogFailureAction(status, clientLogFailures + 1)
-                if (action != "tahan") clientLogFailures++
+                val action = Logic.clientLogFailureAction(status, failures + 1)
+                if (action != "tahan") failures++
                 if (action == "buang") {
-                    clientLogFailures = 0
+                    failures = 0
                 } else {
                     // Kembalikan ke depan antre, urutan
                     // kejadian tetap, batas antre berlaku.
                     for (e in batch.asReversed()) {
-                        clientLogQueue.addFirst(e)
+                        queue.addFirst(e)
                     }
-                    while (clientLogQueue.size >
+                    while (queue.size >
                         Logic.CLIENT_LOG_MAX_QUEUE
                     ) {
-                        clientLogQueue.removeLast()
+                        queue.removeLast()
                     }
                 }
             }
