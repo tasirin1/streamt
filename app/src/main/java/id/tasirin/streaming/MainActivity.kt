@@ -7060,7 +7060,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             resolutionChoice
         )
         if (target != null && exo.videoFormat?.height != target) {
-            lockAdaptiveTrack(target)
+            lockTrackHeight(target)
         }
     }
 
@@ -7109,43 +7109,81 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         runIo { api.artifactLog(body) }
     }
 
-    /** Tinggi track video adaptif yang benar-benar ada. */
-    private fun currentTrackHeights(): List<Int> {
+    /** Track video pendukung setinggi [height] piksel. */
+    private fun trackMatch(height: Int): Pair<Tracks.Group, Int>? {
         val groups = player?.currentTracks?.groups.orEmpty()
         return groups
             .filter { it.type == C.TRACK_TYPE_VIDEO }
             .flatMap { group ->
-                (0 until group.length).map { group.getTrackFormat(it).height }
+                (0 until group.length)
+                    .filter { i ->
+                        group.getTrackFormat(i).height == height &&
+                            group.isTrackSupported(i)
+                    }
+                    .map { group to it }
             }
-            .filter { it > 0 }
+            .maxByOrNull { (group, i) ->
+                group.getTrackFormat(i).width
+            }
     }
 
-    /**
-     * Kunci track adaptif ke resolusi pilihan bila track itu
-     * ada di manifest sekarang: ganti tanpa restart, posisi
-     * jalan terus. False = tidak ada track persis itu.
-     */
-    private fun lockAdaptiveTrack(choice: Int): Boolean {
-        val groups = player?.currentTracks?.groups.orEmpty()
-        val match = groups
-            .filter { it.type == C.TRACK_TYPE_VIDEO }
-            .firstNotNullOfOrNull { group ->
-                (0 until group.length).firstOrNull { i ->
-                    group.getTrackFormat(i).height == choice &&
-                        group.isTrackSupported(i)
-                }?.let { group to it }
-            }
+    /** Kunci track setinggi piksel persis (hasil autoLock). */
+    private fun lockTrackHeight(height: Int): Boolean {
+        val match = trackMatch(height)
         val selector = trackSelector
         if (match != null && selector != null) {
             selector.parameters = selector.parameters
                 .buildUpon()
                 .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
                 .addOverride(
-                    TrackSelectionOverride(match.first.mediaTrackGroup, match.second)
+                    TrackSelectionOverride(
+                        match.first.mediaTrackGroup,
+                        match.second
+                    )
                 )
                 .build()
         }
         return match != null && selector != null
+    }
+
+    /**
+     * Kunci track adaptif ke resolusi pilihan nominal bila
+     * ladder manifest sekarang bisa memenuhinya: ganti tanpa
+     * restart, posisi jalan terus. Nominal, bukan tinggi
+     * piksel persis: track 720p film layar lebar tingginya
+     * 536, mencari height == 720 tidak pernah ketemu dan
+     * resolusi diam tidak terganti (pemilik 2027-01-02).
+     * Cap ukuran ikut diperbarui ke nominal track terkunci:
+     * cap pilihan sebelumnya yang lebih kecil tidak boleh
+     * menahan track pilihan baru. False = ladder tidak bisa
+     * (track tunggal beda nominal), pemanggil pindah sumber.
+     */
+    private fun lockAdaptiveTrack(choice: Int): Boolean {
+        val target = Logic.trackHeightForChoice(
+            currentVideoTrackSizes(),
+            choice
+        ) ?: return false
+        val match = trackMatch(target) ?: return false
+        val selector = trackSelector ?: return false
+        val format = match.first.getTrackFormat(match.second)
+        val metrics = resources.displayMetrics
+        val size = Logic.maxVideoSizeForChoice(
+            metrics.widthPixels,
+            metrics.heightPixels,
+            Logic.nominalQuality(format.width, format.height)
+        )
+        selector.parameters = selector.parameters
+            .buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+            .setMaxVideoSize(size.first, size.second)
+            .addOverride(
+                TrackSelectionOverride(
+                    match.first.mediaTrackGroup,
+                    match.second
+                )
+            )
+            .build()
+        return true
     }
 
     /** Batas ABR mengikuti pilihan; Otomatis = batas layar. */
@@ -7193,14 +7231,32 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
             else -> {
                 applyResolutionCap()
-                switchSourceForResolution(exo)
-                toast("Resolusi " + Logic.resolutionLabel(resolutionChoice))
+                // Jujur bila tidak ada yang bisa diganti:
+                // toast sukses padahal diam saja membuat
+                // pilihan terasa "kadang tidak terganti".
+                if (switchSourceForResolution(exo)) {
+                    toast(
+                        "Resolusi " +
+                            Logic.resolutionLabel(resolutionChoice)
+                    )
+                } else {
+                    toast(
+                        "Resolusi " +
+                            Logic.resolutionLabel(resolutionChoice) +
+                            " tidak tersedia untuk judul ini."
+                    )
+                }
             }
         }
     }
 
-    /** Pindah sumber dub sama pada resolusi pilihan. */
-    private fun switchSourceForResolution(exo: ExoPlayer) {
+    /**
+     * Pindah sumber dub sama pada resolusi pilihan.
+     * True = pindah jalan, atau sumber sekarang memang
+     * sudah resolusi itu. False = tidak ada sumber dub
+     * sama pada resolusi itu, tidak ada yang berubah.
+     */
+    private fun switchSourceForResolution(exo: ExoPlayer): Boolean {
         val detail = nowDetail
         val ep = nowEpisode
         val target = Logic.pickSourceForResolution(
@@ -7210,21 +7266,24 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             hevcSupported
         )
         val current = nowSources.getOrNull(nowSourceIndex)
-        if (detail != null && ep != null) {
-            if (target != null && target !== current) {
-                pendingSeamlessTransition = true
-                suppressSyncBroadcast = true
-                playSource(
-                    detail,
-                    ep,
-                    target,
-                    currentCaptions,
-                    nowSources,
-                    exo.currentPosition / 1000.0,
-                    exo.playWhenReady
-                )
-            }
+        if (detail == null || ep == null || target == null) {
+            return false
         }
+        if (target === current) {
+            return current.quality == resolutionChoice
+        }
+        pendingSeamlessTransition = true
+        suppressSyncBroadcast = true
+        playSource(
+            detail,
+            ep,
+            target,
+            currentCaptions,
+            nowSources,
+            exo.currentPosition / 1000.0,
+            exo.playWhenReady
+        )
+        return true
     }
 
     /** Menu resolusi: Otomatis + yang tersedia, fokus D-pad. */
@@ -7232,7 +7291,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val choices = Logic.resolutionChoices(
             nowSources,
             nowSourceIndex,
-            currentTrackHeights()
+            currentVideoTrackSizes()
         )
         if (choices.isEmpty()) {
             toast("Resolusi lain tidak tersedia untuk judul ini.")

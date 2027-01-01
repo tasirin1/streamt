@@ -2272,11 +2272,15 @@ class LogicTest {
         // ganti resolusi tidak pernah mengganti dub.
         assertEquals(
             listOf(1080, 720, 480),
-            Logic.resolutionChoices(sources, 0, listOf(720, 480))
+            Logic.resolutionChoices(
+                sources,
+                0,
+                listOf(1280 to 720, 854 to 480)
+            )
         )
         assertEquals(
             listOf(1080, 720, 480, 240),
-            Logic.resolutionChoices(sources, 0, listOf(240))
+            Logic.resolutionChoices(sources, 0, listOf(426 to 240))
         )
         val picked = Logic.pickSourceForResolution(sources, 0, 720)
         assertEquals("mpd", picked?.ext)
@@ -2305,9 +2309,71 @@ class LogicTest {
         assertEquals(1080, Logic.autoLockHeight(kotak, 1920, 1080, 0))
         assertEquals(720, Logic.autoLockHeight(kotak, 1280, 720, 0))
         assertEquals(480, Logic.autoLockHeight(kotak, 1280, 720, 480))
-        assertEquals(null, Logic.autoLockHeight(kotak, 1280, 720, 540))
+        // Pilihan di antara dua nominal ladder dikunci ke
+        // nominal terdekat di bawahnya, bukan dibiarkan ABR.
+        assertEquals(480, Logic.autoLockHeight(kotak, 1280, 720, 540))
         assertEquals(360, Logic.autoLockHeight(kotak, 320, 240, 0))
         assertEquals(null, Logic.autoLockHeight(emptyList(), 1920, 1080, 0))
+    }
+
+    @Test fun resolusiFilmLayarLebarNominal() {
+        // Pemilik 2027-01-02: Hobbit mpd Original 720p,
+        // pilihan 480p kadang tidak terganti. Track film
+        // 2.39:1 tingginya bukan nominalnya: 720p = 1280x536,
+        // 480p = 854x356. Mencocokkan height == pilihan tidak
+        // pernah ketemu, kunci gagal, pindah sumber diam.
+        val lebar = listOf(
+            1920 to 800,
+            1280 to 536,
+            854 to 356,
+            640 to 268
+        )
+        assertEquals(1080, Logic.nominalQuality(1920, 800))
+        assertEquals(720, Logic.nominalQuality(1280, 536))
+        assertEquals(480, Logic.nominalQuality(854, 356))
+        assertEquals(360, Logic.nominalQuality(640, 268))
+        assertEquals(720, Logic.nominalQuality(1278, 536))
+        assertEquals(480, Logic.nominalQuality(640, 480))
+        assertEquals(0, Logic.nominalQuality(0, 720))
+        // Pilihan nominal mengunci tinggi piksel sebenarnya.
+        assertEquals(356, Logic.trackHeightForChoice(lebar, 480))
+        assertEquals(536, Logic.trackHeightForChoice(lebar, 720))
+        assertEquals(800, Logic.trackHeightForChoice(lebar, 1080))
+        // Di antara nominal: terdekat di bawah; di bawah
+        // semua: terkecil yang ada, tetap terganti.
+        assertEquals(356, Logic.trackHeightForChoice(lebar, 540))
+        assertEquals(268, Logic.trackHeightForChoice(lebar, 240))
+        // Track tunggal beda nominal: null supaya pemanggil
+        // pindah sumber, bukan mengunci track yang sama.
+        assertEquals(
+            null,
+            Logic.trackHeightForChoice(listOf(1280 to 536), 480)
+        )
+        assertEquals(
+            536,
+            Logic.trackHeightForChoice(listOf(1280 to 536), 720)
+        )
+        assertEquals(null, Logic.trackHeightForChoice(lebar, 0))
+        assertEquals(
+            356,
+            Logic.autoLockHeight(lebar, 1920, 1080, 480)
+        )
+        // Menu menawarkan nominal, bukan 800/536/356/268.
+        fun src(label: String, q: Int): PlaySource =
+            PlaySource("https://x/$label$q", label, q, "", "mpd", "server")
+        assertEquals(
+            listOf(1080, 720, 480, 360),
+            Logic.resolutionChoices(
+                listOf(src("Original Audio", 720)),
+                0,
+                lebar
+            )
+        )
+        // Cap 480p harus memuat lebar 854 track-nya sendiri.
+        assertEquals(
+            854 to 480,
+            Logic.maxVideoSizeForChoice(1920, 1080, 480)
+        )
     }
 
     @Test fun volumeTambahanGainAman() {

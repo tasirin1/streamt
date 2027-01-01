@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [0.1.67] - 2027-01-02
+
+### Fixed
+
+- Resolusi kadang tidak terganti (pemilik 2027-01-02,
+  Hobbit mpd Original 720p pilihan 480p diam saja):
+  kunci track adaptif mencari tinggi piksel persis sama
+  dengan pilihan nominal, padahal track film layar lebar
+  2.39:1 tingginya bukan nominalnya (720p = 1280x536,
+  480p = 854x356), jadi kunci tidak pernah ketemu dan
+  jalur pindah sumber diam bila sumber nominal itu tidak
+  ada. Pilihan kini dicocokkan ke kualitas nominal track
+  (Logic.nominalQuality/trackHeightForChoice): nominal
+  persis, atau terdekat di bawahnya pada ladder adaptif;
+  track tunggal beda nominal tetap pindah sumber dub
+  sama. Menu menawarkan nominal (720p, bukan 536p), cap
+  ukuran ikut diperbarui saat kunci berhasil dan lebar
+  cap 480p dibulatkan ke 854 supaya track-nya sendiri
+  tidak terbuang, toast jujur bila resolusi memang tidak
+  tersedia. Tes regresi resolusiFilmLayarLebarNominal.
+
 ## [0.1.66] - 2027-01-02
 
 ### Changed

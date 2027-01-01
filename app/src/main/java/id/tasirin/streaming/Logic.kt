@@ -3842,14 +3842,74 @@ object Logic {
      * melebihi layar. Otomatis = batas layar apa adanya.
      */
     /**
-     * Track adaptif yang dikunci: pilihan pengguna persis,
-     * atau Otomatis = tertinggi yang muat layar. ABR bebas
-     * naik-turun membuat decoder STB konfigurasi ulang dan
-     * surface scaling berubah tiap switch (glitch artifact
-     * video lama 4:3, pemilik 2026-12-31); website sudah
-     * mengunci satu level dengan alasan yang sama. Semua
-     * track di atas layar: kunci terkecil supaya tetap satu
-     * track, bukan bebas berganti.
+     * Kualitas nominal track: film layar lebar 2.39:1 track
+     * "720p" berukuran 1280x536, bukan tinggi 720. Pilihan
+     * menu adalah nominal sumber, jadi mencocokkannya ke
+     * tinggi track persis membuat kunci tidak pernah ketemu
+     * di film seperti itu dan resolusi tidak terganti
+     * (pemilik 2027-01-02: Hobbit mpd Original 720p,
+     * pilihan 480p diam saja). Nominal dihitung dari sisi
+     * yang menentukan relatif 16:9, di-snap ke tangga
+     * standar bila dekat (1278x536 tetap 720p).
+     */
+    fun nominalQuality(width: Int, height: Int): Int {
+        if (width <= 0 || height <= 0) return 0
+        val raw = maxOf(height, (width * 9 + 8) / 16)
+        val standard = listOf(
+            144, 240, 360, 480, 540, 720, 1080, 1440, 2160, 4320
+        )
+        val nearest = standard.minByOrNull {
+            kotlin.math.abs(it - raw)
+        }
+        return if (
+            nearest != null &&
+            kotlin.math.abs(nearest - raw) <= maxOf(8, raw / 50)
+        ) {
+            nearest
+        } else {
+            raw
+        }
+    }
+
+    /**
+     * Tinggi track sebenarnya untuk pilihan nominal:
+     * nominal persis dulu; ladder adaptif tanpa nominal itu
+     * dikunci ke nominal terdekat di bawah pilihan (atau
+     * terkecil di atasnya) supaya pilihan tetap diterapkan,
+     * bukan ABR bebas/tetap di track tinggi. Track tunggal
+     * yang nominalnya beda = null: pemanggil pindah sumber
+     * dub sama, mengunci satu-satunya track tidak
+     * mengganti apa pun.
+     */
+    fun trackHeightForChoice(
+        tracks: List<Pair<Int, Int>>,
+        choice: Int
+    ): Int? {
+        val valid = tracks.filter { it.first > 0 && it.second > 0 }
+        val picked = sanitizeResolutionChoice(choice)
+        if (valid.isEmpty() || picked <= 0) return null
+        val byNominal = valid.groupBy {
+            nominalQuality(it.first, it.second)
+        }
+        val exact = byNominal[picked]?.maxByOrNull { it.first }
+        if (exact != null) return exact.second
+        if (byNominal.size < 2) return null
+        val nominal = byNominal.keys.filter { it < picked }
+            .maxOrNull() ?: byNominal.keys.minOrNull()
+        return nominal?.let {
+            byNominal[it]?.maxByOrNull { size -> size.first }?.second
+        }
+    }
+
+    /**
+     * Track adaptif yang dikunci: pilihan pengguna (nominal,
+     * lihat trackHeightForChoice), atau Otomatis = tertinggi
+     * yang muat layar. ABR bebas naik-turun membuat decoder
+     * STB konfigurasi ulang dan surface scaling berubah tiap
+     * switch (glitch artifact video lama 4:3, pemilik
+     * 2026-12-31); website sudah mengunci satu level dengan
+     * alasan yang sama. Semua track di atas layar: kunci
+     * terkecil supaya tetap satu track, bukan bebas berganti.
      */
     fun autoLockHeight(
         tracks: List<Pair<Int, Int>>,
@@ -3863,7 +3923,7 @@ object Logic {
         return if (valid.isEmpty()) {
             null
         } else if (picked > 0) {
-            picked.takeIf { h -> valid.any { it.second == h } }
+            trackHeightForChoice(valid, picked)
         } else if (fit.isNotEmpty()) {
             fit.maxWithOrNull(
                 compareBy({ it.second }, { it.first })
@@ -3881,28 +3941,35 @@ object Logic {
         return if (h <= 0 || h >= screenH) {
             screenW to screenH
         } else {
-            (h * 16 / 9).coerceAtMost(screenW) to h
+            // Dibulatkan ke atas: 480p lebarnya 854, cap 853
+            // hasil truncasi membuang track 480p itu sendiri
+            // dari pilihan selector.
+            ((h * 16 + 8) / 9).coerceAtMost(screenW) to h
         }
     }
 
     /**
-     * Resolusi yang ditawarkan menu: tinggi track adaptif
-     * yang benar-benar ada plus kualitas sumber dub yang
-     * sama dengan sumber sekarang (pindah resolusi tidak
-     * boleh diam-diam mengganti dub, syarat pemilik 17:16).
-     * Urut besar ke kecil.
+     * Resolusi yang ditawarkan menu: kualitas nominal track
+     * adaptif yang benar-benar ada (bukan tinggi pikselnya:
+     * 1280x536 ditawarkan sebagai 720p, bukan 536p) plus
+     * kualitas sumber dub yang sama dengan sumber sekarang
+     * (pindah resolusi tidak boleh diam-diam mengganti dub,
+     * syarat pemilik 17:16). Urut besar ke kecil.
      */
     fun resolutionChoices(
         sources: List<PlaySource>,
         currentIndex: Int,
-        trackHeights: List<Int>
+        trackSizes: List<Pair<Int, Int>>
     ): List<Int> {
         val current = sources.getOrNull(currentIndex)
         val dub = current?.let { normalizeDubLabel(it.label) }
         val fromSources = sources
             .filter { dub == null || normalizeDubLabel(it.label) == dub }
             .map { it.quality }
-        return (fromSources + trackHeights)
+        val fromTracks = trackSizes.map {
+            nominalQuality(it.first, it.second)
+        }
+        return (fromSources + fromTracks)
             .filter { it in MIN_RES..MAX_RES }
             .distinct()
             .sortedDescending()
