@@ -2983,8 +2983,10 @@ object Logic {
     // tunggal itu. 0 = bukan subject begitu.
     private fun singleChunkSe(marker: IntRange?, eps: List<Episode>, target: Episode): Int {
         val single = eps.map { it.se }.distinct()
-        val owner = marker != null && marker.first == marker.last &&
-            marker.first == target.se && single.size == 1
+        val owner = marker != null &&
+            marker.first == marker.last &&
+            marker.first == target.se &&
+            single.size == 1
         return if (owner) single.first() else 0
     }
 
@@ -3933,9 +3935,9 @@ object Logic {
             jumlahDub.coerceIn(0, CLIENT_LOG_MAX_DUB_DIAG),
             jumlahVarian
         ) + "-pi${diag.playInfo.coerceIn(0, 9)}" +
-        "-rs${diag.resource.coerceIn(0, 9)}" +
-        "-dt${diag.detector.coerceIn(0, 9)}" +
-        "-h5${diag.h5.coerceIn(0, 9)}"
+            "-rs${diag.resource.coerceIn(0, 9)}" +
+            "-dt${diag.detector.coerceIn(0, 9)}" +
+            "-h5${diag.h5.coerceIn(0, 9)}"
 
     /** Kategori dub sumber tanpa label mentah upstream. */
     fun clientLogDubSebab(label: String): String =
