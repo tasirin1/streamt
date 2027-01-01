@@ -400,6 +400,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var pendingPreloadedPlay: PreloadedNext? = null
     private var pendingEndedNext = false
 
+    // Episode berikut yang sudah diantrekan ke playlist
+    // ExoPlayer host (pre-buffer + transisi otomatis tanpa
+    // prepare ulang). Posisi/durasi terakhir episode kini
+    // dijaga tick: transisi otomatis yang bukan tamat asli
+    // (ended palsu) dibatalkan, tidak loncat episode.
+    private var queuedNext: PreloadedNext? = null
+    private var lastPosSec = 0.0
+    private var lastDurSec = 0.0
+
     // Keadaan putar
     private var player: ExoPlayer? = null
     private var playerView: PlayerView? = null
@@ -5313,14 +5322,21 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
     }
 
-    private fun mediaItem(url: String, ext: String): MediaItem {
+    private fun mediaItem(url: String, ext: String): MediaItem =
+        mediaItem(url, ext, currentCaptions.getOrNull(captionIndex))
+
+    private fun mediaItem(
+        url: String,
+        ext: String,
+        chosenCaption: Caption?
+    ): MediaItem {
         val builder = MediaItem.Builder().setUri(Uri.parse(url))
         when (Logic.normalizeStreamExt(ext)) {
             "mpd" -> builder.setMimeType(MimeTypes.APPLICATION_MPD)
             "m3u8" -> builder.setMimeType(MimeTypes.APPLICATION_M3U8)
             "mkv" -> builder.setMimeType(MimeTypes.VIDEO_MATROSKA)
         }
-        val caption = currentCaptions.getOrNull(captionIndex)
+        val caption = chosenCaption
             ?.takeIf { Logic.isAllowedServerMediaUrl(it.url) }
         if (caption != null) {
             val sub = MediaItem.SubtitleConfiguration.Builder(
@@ -5822,6 +5838,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val tick = object : Runnable {
             override fun run() {
                 if (screenKind != "player" || player == null) return
+                player?.let {
+                    lastPosSec = it.currentPosition / 1000.0
+                    lastDurSec = it.duration / 1000.0
+                }
                 if (controllerVisible) updatePlayerControls()
                 main.postDelayed(this, PLAYER_TICK_MS)
             }
@@ -6566,6 +6586,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 reason: Int,
             ) {
                 if (exo !== player) return
+                lastPosSec = newPosition.positionMs / 1000.0
+                lastDurSec = exo.duration / 1000.0
                 Log.i(
                     "TasirinPlayer",
                     "event=discontinuity reason=" +
@@ -6674,8 +6696,31 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
             }
 
+            override fun onMediaItemTransition(
+                mediaItem: MediaItem?,
+                reason: Int
+            ) {
+                if (exo !== player) return
+                // Transisi otomatis ke antrean episode berikut:
+                // keadaan/sync menyusul di sini, putarnya sudah
+                // jalan tanpa prepare ulang (jeda hilang).
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                    queuedNext != null
+                ) {
+                    applyQueuedTransition(exo)
+                }
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 if (exo !== player) return
+                // Error item antrean sesudah transisi: keadaan
+                // episode berikut diterapkan dulu supaya
+                // fallback sumber tidak memakai episode lama.
+                if (queuedNext != null &&
+                    exo.currentMediaItemIndex > 0
+                ) {
+                    applyQueuedTransition(exo)
+                }
                 Log.i("TasirinPlayer",
                     "event=player-error code=${error.errorCode}")
                 clogError("player", error.errorCode)
@@ -7244,6 +7289,162 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         playSource(detail, next, ready.source, ready.captions, ready.sources)
     }
 
+    /**
+     * Antrekan episode berikut siap ke playlist host:
+     * ExoPlayer pre-buffer item berikut selagi episode kini
+     * jalan, tamat transisi otomatis tanpa setMediaItem +
+     * prepare ulang yang selama ini jadi jeda dikit
+     * (pemilik 2027-01-01). Gagal antre = jalur lama
+     * playReadyNextEpisode tetap jalan.
+     */
+    private fun queueNextEpisode(ready: PreloadedNext) {
+        val exo = player ?: return
+        val resumeKey = Logic.resumeKey(
+            ready.detail.item.provider,
+            ready.detail.item.detailPath,
+            ready.episode.se,
+            ready.episode.ep
+        )
+        val savedPos = getSharedPreferences("tasirin", MODE_PRIVATE)
+            .getFloat(resumeKey, 0f).toDouble()
+        val queue = Logic.shouldQueueNextEpisode(
+            api.isHost,
+            true,
+            exo.mediaItemCount,
+            exo.currentMediaItemIndex,
+            screenKind,
+            manualLeave,
+            Logic.shouldResume(savedPos)
+        )
+        if (!queue || queuedNext != null) return
+        val captionIndexReady = Logic.pickCaptionIndex(
+            ready.captions, captionPrefLang, captionOff
+        )
+        val caption = ready.captions.getOrNull(captionIndexReady)
+        val direct = Logic.directMp4Url(ready.source, ready.sources)
+        runCatching {
+            exo.addMediaItem(
+                mediaItem(
+                    direct.ifEmpty { api.absolute(ready.streamPath) },
+                    ready.source.ext,
+                    caption
+                )
+            )
+            queuedNext = ready
+            Log.i("TasirinPlayer", "event=antre-episode-berikut")
+        }
+    }
+
+    /**
+     * Transisi playlist ke episode berikut terjadi: terapkan
+     * keadaan episode baru + siarkan sync host, sama seperti
+     * playSource, tanpa menyentuh media yang sudah jalan.
+     * Ended palsu (posisi terakhir belum mepet durasi)
+     * dibatalkan: balik episode kini, antrean dibuang.
+     */
+    private fun applyQueuedTransition(exo: ExoPlayer) {
+        val ready = queuedNext ?: return
+        queuedNext = null
+        if (!Logic.isReallyEnded(lastPosSec, lastDurSec)) {
+            Log.i(
+                "TasirinPlayer",
+                "event=ended-rejected posSec=${lastPosSec.toInt()} " +
+                    "durSec=${lastDurSec.toInt()}"
+            )
+            preloadedNext = null
+            preloadFailedKey = ready.forKey
+            exo.seekTo(0, (lastPosSec * 1000).toLong())
+            if (exo.mediaItemCount > 1) exo.removeMediaItem(1)
+            exo.playWhenReady = false
+            showPlayerControlsAfterError()
+            return
+        }
+        val detail = ready.detail
+        val ep = ready.episode
+        val source = ready.source
+        preloadedNext = null
+        pendingEndedNext = false
+        playerErrorFallbacks = 0
+        nowDetail = detail
+        nowEpisode = ep
+        nowSources = ready.sources
+        nowSourceIndex = ready.sources.indexOf(source).coerceAtLeast(0)
+        nowAdult = Logic.isAdultItem(detail.item)
+        nowDetailText = listOf(
+            Logic.cardTitle(detail.item),
+            listOf(detail.item.year, detail.country, detail.item.genre)
+                .filter { it.isNotEmpty() }.joinToString(" · "),
+            detail.description
+        ).filter { it.isNotEmpty() }.joinToString("\n\n")
+        currentCaptions = ready.captions
+        captionIndex = Logic.pickCaptionIndex(
+            ready.captions, captionPrefLang, captionOff
+        )
+        nowQualityLabel = Logic.sourceLabel(source)
+        val playTitle = Logic.playerTitle(detail.item, ep)
+        nowTitle = playTitle
+        currentExt = source.ext
+        val direct = Logic.directMp4Url(source, ready.sources)
+        currentStreamUrl = direct.ifEmpty { api.absolute(ready.streamPath) }
+        currentSyncUrl = api.absolute(ready.streamPath)
+        // Resume episode lama dibersihkan seperti jalur
+        // STATE_ENDED: putar ulang mulai dari awal.
+        if (nowResumeKey.isNotEmpty()) {
+            getSharedPreferences("tasirin", MODE_PRIVATE)
+                .edit().remove(nowResumeKey).apply()
+        }
+        nowResumeKey = Logic.resumeKey(
+            detail.item.provider, detail.item.detailPath, ep.se, ep.ep
+        )
+        lastResumeSavedPos = -1.0
+        lastPosSec = 0.0
+        lastDurSec = 0.0
+        recordHistory(detail.item, ep)
+        clogPlay("mulai", source, ep)
+        playerView?.let { suppressControllerForTransition(it) }
+        playerTitleView?.text = playTitle
+        playerQualityView?.text = nowQualityLabel
+        playerQualityView?.visibility =
+            if (nowQualityLabel.isEmpty()) View.GONE else View.VISIBLE
+        if (playerEpisodeBox?.visibility == View.VISIBLE) {
+            renderEpisodePanel(detail, focusCurrent = false)
+        }
+        // Item episode lama dibuang: playlist kembali satu
+        // item, antrean berikut bisa ditambah lagi.
+        if (exo.currentMediaItemIndex > 0) exo.removeMediaItem(0)
+        val caption = ready.captions.getOrNull(captionIndex)
+            ?: ready.captions.firstOrNull()
+        if (api.isHost) {
+            api.sendSync(
+                "url",
+                JSONObject()
+                    .put("url", ready.streamPath)
+                    .put("title", playTitle)
+                    .put("position", 0.0)
+                    .put("playing", true)
+                    .put(
+                        "meta",
+                        JSONObject()
+                            .put("id", detail.item.id)
+                            .put("detailPath", detail.item.detailPath)
+                            .put("se", ep.se).put("ep", ep.ep)
+                            .put(
+                                "label",
+                                Logic.normalizeDubLabel(source.label)
+                            )
+                            .put("quality", source.quality)
+                            .put("ext", source.ext)
+                            .put("captionUrl", caption?.url ?: "")
+                            .put("captionLang", caption?.lang ?: "")
+                            .put("captionExt", caption?.ext ?: "")
+                            .put("adult", Logic.isAdultItem(detail.item))
+                            .put("provider", source.provider)
+                    )
+            )
+        }
+        maybePreloadNext()
+    }
+
     /** Batalkan preload berjalan; hasil siap tetap disimpan. */
     private fun cancelPreloadInFlight() {
         preloadGeneration++
@@ -7259,6 +7460,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      */
     private fun cancelPreloadAll() {
         cancelPreloadInFlight()
+        // Antrean playlist ikut dibuang: pindah judul/
+        // episode manual tidak boleh ditimpa transisi
+        // otomatis episode berikut yang lama.
+        if (queuedNext != null) {
+            queuedNext = null
+            player?.let {
+                if (it.mediaItemCount > it.currentMediaItemIndex + 1) {
+                    it.removeMediaItem(it.currentMediaItemIndex + 1)
+                }
+            }
+        }
         preloadedNext = null
         pendingPreloadedPlay = null
         preloadFailedKey = ""
@@ -7508,6 +7720,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         if (valid && ready != null) {
             preloadedNext = ready
             preloadFailedKey = ""
+            // Host: antrekan ke playlist sekarang juga supaya
+            // ExoPlayer pre-buffer dan transisi tamat tanpa
+            // jeda prepare ulang.
+            queueNextEpisode(ready)
             val exo = player
             val endedHost = api.isHost &&
                 exo?.playbackState == Player.STATE_ENDED &&

@@ -2496,6 +2496,33 @@ object Logic {
     /** Episode tujuan sama (fallback sumber transisi). */
     fun sameEpisode(a: Episode?, b: Episode): Boolean = a != null && a.se == b.se && a.ep == b.ep
 
+    /**
+     * Episode berikut hasil preload diantrekan ke playlist
+     * ExoPlayer host: ExoPlayer pre-buffer item berikut dan
+     * transisi otomatis tanpa prepare ulang (jeda ganti
+     * episode pemilik 2027-01-01). Hanya host (penonton
+     * tidak mendahului sync), playlist belum punya antrean,
+     * dan episode berikut tidak punya resume tersimpan
+     * (antrean mulai dari 0; resume jatuh jalur lama).
+     */
+    fun shouldQueueNextEpisode(
+        isHost: Boolean,
+        hasPlayer: Boolean,
+        mediaItemCount: Int,
+        currentIndex: Int,
+        screen: String,
+        manualLeave: Boolean,
+        hasResume: Boolean
+    ): Boolean = listOf(
+        isHost,
+        hasPlayer,
+        mediaItemCount >= 1,
+        currentIndex == mediaItemCount - 1,
+        screen == "player",
+        !manualLeave,
+        !hasResume
+    ).all { it }
+
     /** Transisi mulus hanya bila player+view lama masih ada. */
     fun shouldSeamlessTransition(
         pending: Boolean,

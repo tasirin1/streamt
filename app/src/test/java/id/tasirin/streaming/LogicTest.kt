@@ -1852,6 +1852,51 @@ class LogicTest {
         assertTrue(Logic.controllerAutoShow(suppressed = false))
     }
 
+    @Test fun antrePlaylistEpisodeBerikutHanyaHostTanpaResume() {
+        // isHost, hasPlayer, count, index, screen,
+        // manualLeave, hasResume: antrean playlist host
+        // membuat transisi tanpa prepare ulang (jeda
+        // ganti episode pemilik 2027-01-01).
+        assertTrue(
+            Logic.shouldQueueNextEpisode(
+                true, true, 1, 0, "player", false, false
+            )
+        )
+        // Penonton tidak mendahului sync host.
+        assertFalse(
+            Logic.shouldQueueNextEpisode(
+                false, true, 1, 0, "player", false, false
+            )
+        )
+        // Sudah ada antrean di playlist: jangan dobel.
+        assertFalse(
+            Logic.shouldQueueNextEpisode(
+                true, true, 2, 0, "player", false, false
+            )
+        )
+        // Resume tersimpan episode berikut: jalur lama.
+        assertFalse(
+            Logic.shouldQueueNextEpisode(
+                true, true, 1, 0, "player", false, true
+            )
+        )
+        assertFalse(
+            Logic.shouldQueueNextEpisode(
+                true, false, 0, -1, "player", false, false
+            )
+        )
+        assertFalse(
+            Logic.shouldQueueNextEpisode(
+                true, true, 1, 0, "detail", false, false
+            )
+        )
+        assertFalse(
+            Logic.shouldQueueNextEpisode(
+                true, true, 1, 0, "player", true, false
+            )
+        )
+    }
+
     @Test fun preloadSatuSajaDedupeGagalDanHematData() {
         val key = Logic.preloadKey("moviebox", "/detail/x", 1, 1)
         // due, hasNext, saveData, key, blockedKeys.

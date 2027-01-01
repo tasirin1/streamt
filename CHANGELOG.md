@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.1.59] - 2027-01-01
+
+### Fixed
+
+- Jeda dikit saat berganti episode (pemilik
+  2027-01-01): episode berikut hasil preload kini
+  diantrekan ke playlist ExoPlayer host begitu siap,
+  ExoPlayer pre-buffer item berikut selagi episode
+  kini jalan dan transisi tamat otomatis tanpa
+  setMediaItem + prepare ulang. Keadaan episode,
+  subtitle, riwayat, dan sync room menyusul di
+  transisi; gerbang tamat asli tetap dijaga (ended
+  palsu dibatalkan, tidak loncat episode). Penonton
+  tetap mengikuti sync host, resume episode berikut
+  tetap jalur lama.
+
 ## [0.1.58] - 2027-01-01
 
 ### Changed
