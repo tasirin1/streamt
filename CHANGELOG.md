@@ -4,6 +4,22 @@
 
 ### Fixed
 
+- Muat sumber series chunk banyak episode dipercepat
+  (0.1.75, pemilik 2027-01-02): ep absolut turunan
+  penanda chunk judul (Dunia Terbalik S16 E1 = 1501)
+  sudah diketahui di awal, tetapi jalur TV server baru
+  jalan sesudah jalur perangkat+server dan retry sumber
+  kosong selesai. Kini jalur TV server (absEp turunan)
+  jalan paralel sejak awal bersama perangkat+server dan
+  emit parsial begitu tiba; fallback TV akhir dilewati
+  bila jalur awal sudah jalan (tidak dobel), petunjuk
+  label resource belakangan tetap memicu fallback akhir
+  bila turunan 0. Judul non-chunk perilaku lama persis;
+  urutan Dub Indonesia -> Sub -> Original, dedupe
+  sortSources, dan 401 RoomGate tidak berubah. Tes
+  jalurTvChunkJalanAwalTanpaDobelAkhir. Belum terbukti
+  perangkat pemilik.
+
 - Tiga teknik MovieBox-Tui website 0.20.289
   diterapkan APK (0.1.74, pemilik 2027-01-02):
   resource placeholder dipulihkan lewat

@@ -128,6 +128,12 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   diturunkan penanda chunk judul/tag dub mulai >S1
   (Logic.chunkAbsoluteEpisodeOf, S16 E1 = 1501), label
   terbukti tetap menang; rentang mulai S1 tidak ditebak.
+  Turunan >0 (0.1.75): jalur TV server jalan paralel
+  sejak awal bersama perangkat+server (emit parsial
+  begitu tiba, dedupe sortSources), fallback akhir
+  dilewati supaya tidak dobel; turunan 0 + petunjuk
+  label belakangan tetap fallback akhir, non-chunk
+  perilaku lama persis. Belum terbukti perangkat.
 - Identitas minimal play-info (0.1.71, website
   0.20.286): pemilik membuktikan akun sama penuh di
   aplikasi resmi tetapi pratinjau 15:02 di sini walau

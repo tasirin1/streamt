@@ -3754,6 +3754,43 @@ class LogicTest {
     }
 
     @Test
+    fun jalurTvChunkJalanAwalTanpaDobelAkhir() {
+        // Chunk banyak episode (Dunia Terbalik S16 E1):
+        // ep absolut turunan penanda judul sudah diketahui
+        // di awal, jalur TV server jalan paralel sejak
+        // awal, bukan antre sesudah retry sumber kosong.
+        assertEquals(1501, Logic.earlyTvAbsEp(1501, 1))
+        // Judul non-chunk / ep tidak sah: perilaku lama,
+        // tidak ada jalur TV awal.
+        assertEquals(0, Logic.earlyTvAbsEp(0, 1))
+        assertEquals(0, Logic.earlyTvAbsEp(1, 1))
+        assertEquals(0, Logic.earlyTvAbsEp(1501, 0))
+        val mp4 = PlaySource(
+            "https://x.invalid/a.mp4", "Dub Indonesia", 720,
+            "h264", "mp4", "browser"
+        )
+        // Jalur awal sudah jalan: fallback akhir tidak
+        // mengulang TV walau baru mp4 perangkat / kosong.
+        assertFalse(
+            Logic.needsTvServerFallback(
+                listOf(mp4), 1, 1501, earlyTvRan = true
+            )
+        )
+        assertFalse(
+            Logic.needsTvServerFallback(
+                emptyList(), 1, 1501, earlyTvRan = true
+            )
+        )
+        // Turunan 0 tapi label resource belakangan memberi
+        // petunjuk: fallback akhir tetap jalan (lama).
+        assertTrue(
+            Logic.needsTvServerFallback(
+                listOf(mp4), 1, 1501, earlyTvRan = false
+            )
+        )
+    }
+
+    @Test
     fun epAbsolutChunkDariPenandaJudul() {
         // Dunia Terbalik 2027-01-02: resource kosong
         // (isVip) -> label tidak ada -> petunjuk absolut

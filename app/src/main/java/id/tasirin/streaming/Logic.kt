@@ -4634,13 +4634,28 @@ object Logic {
      * resources TV terputar proksi server).
      */
     fun needsTvServerFallback(
-        sources: List<PlaySource>, ep: Int, absEp: Int
+        sources: List<PlaySource>, ep: Int, absEp: Int,
+        earlyTvRan: Boolean = false
     ): Boolean =
-        absEp > ep && ep > 0 && sources.none {
+        !earlyTvRan && absEp > ep && ep > 0 && sources.none {
             it.origin == "server" ||
                 it.ext.lowercase() == "mpd" ||
                 it.ext.lowercase() == "m3u8"
         }
+
+    /**
+     * Ep absolut buat jalur TV server yang jalan paralel
+     * sejak awal (0.1.75): turunan penanda chunk judul
+     * ([chunkAbsoluteEpisodeOf]) sudah diketahui sebelum
+     * jalur perangkat/server mulai, jadi tahap TV-BFF
+     * tidak perlu antre sesudah retry sumber kosong
+     * (series chunk banyak episode terasa lama). Hanya
+     * turunan sah > ep UI; 0 = judul non-chunk, perilaku
+     * lama persis (petunjuk label resource belakangan
+     * tetap memicu [needsTvServerFallback] di akhir).
+     */
+    fun earlyTvAbsEp(derivedAbsEp: Int, ep: Int): Int =
+        if (ep > 0 && derivedAbsEp > ep) derivedAbsEp else 0
 
     /**
      * Ep absolut chunk diturunkan dari penanda season

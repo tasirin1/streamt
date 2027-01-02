@@ -4391,6 +4391,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         )
         fun effectiveAbsEp(): Int =
             absEpHint.get().takeIf { it > 0 } ?: derivedAbsEp
+        // Chunk banyak episode (0.1.75): ep absolut turunan
+        // penanda judul sudah diketahui di awal, jalur TV
+        // server jalan paralel sejak awal bersama perangkat
+        // + server dan emit parsial begitu tiba, bukan
+        // antre sesudah retry kosong. Non-chunk = 0, lama.
+        val earlyTvAbsEp = Logic.earlyTvAbsEp(derivedAbsEp, ep.ep)
         // Perangkat + server selalu digabung paralel: server
         // dilewati bila ada DASH dulu membuang dub/caption yang
         // hanya ada di server.
@@ -4414,7 +4420,23 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 emit(sources, captions)
             }
         }
-        waitSourceLanes(deviceFuture, serverFuture)
+        // Jalur TV awal chunk: sumber server dobel dengan
+        // jalur server polos disaring dedupe sortSources /
+        // mergePartialSources, urutan akhir tidak berubah.
+        val tvFuture = if (earlyTvAbsEp > 0) {
+            submitIo {
+                serverLaneSources(detail, ep, earlyTvAbsEp) {
+                    sources, captions ->
+                    emit(sources, captions)
+                }
+            }
+        } else {
+            null
+        }
+        waitSourceLanes(
+            deviceFuture,
+            listOfNotNull(serverFuture, tvFuture)
+        )
         if (synchronized(emitLock) { rawSources.isEmpty() }) {
             retryEmptySources(detail, ep, sourceTitle, absEpHint) {
                 sources, captions ->
@@ -4424,9 +4446,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val current = synchronized(emitLock) {
             ArrayList(rawSources)
         }
-        maybeTvServerFallback(detail, ep, effectiveAbsEp(), current) {
-            sources, captions -> emit(sources, captions)
-        }
+        // Jalur TV awal sudah jalan = tidak diulang di
+        // akhir; turunan 0 + petunjuk label belakangan
+        // tetap memicu fallback akhir seperti lama.
+        maybeTvServerFallback(
+            detail, ep, effectiveAbsEp(), current,
+            earlyTvRan = earlyTvAbsEp > 0
+        ) { sources, captions -> emit(sources, captions) }
         synchronized(emitLock) {
             return Logic.sortSources(rawSources, hevcSupported) to
                 Logic.sortCaptions(rawCaptions)
@@ -4474,9 +4500,13 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun maybeTvServerFallback(
         detail: Api.Detail, ep: Episode, absEp: Int,
         current: List<PlaySource>,
+        earlyTvRan: Boolean = false,
         emit: (List<PlaySource>, List<Caption>) -> Unit
     ) {
-        if (Logic.needsTvServerFallback(current, ep.ep, absEp)) {
+        if (Logic.needsTvServerFallback(
+                current, ep.ep, absEp, earlyTvRan
+            )
+        ) {
             serverLaneSources(detail, ep, absEp, emit)
         }
     }
@@ -4534,7 +4564,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 emit(sources, captions)
             }
         }
-        waitSourceLanes(retryDevice, retryServer)
+        waitSourceLanes(retryDevice, listOf(retryServer))
     }
 
     /**
@@ -4589,19 +4619,26 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     }
 
     /**
-     * Tunggu jalur perangkat+server; 401 server langsung
-     * dilempar tanpa menunggu perangkat (delta perangkat yang
-     * tiba belakangan disaring generasi pemanggil di UI).
+     * Tunggu jalur perangkat+server (server polos dan,
+     * chunk, jalur TV awal); 401 server mana pun langsung
+     * dilempar tanpa menunggu perangkat (delta yang tiba
+     * belakangan disaring generasi pemanggil di UI).
      * Gagal server non-401 = jalur kosong.
      */
-    private fun waitSourceLanes(deviceFuture: Future<*>, serverFuture: Future<*>) {
-        while (!deviceFuture.isDone || !serverFuture.isDone) {
-            if (serverFuture.isDone) {
-                val cause = runCatching { serverFuture.get() }
+    private fun waitSourceLanes(
+        deviceFuture: Future<*>,
+        serverFutures: List<Future<*>>
+    ) {
+        fun serverRunning(): Boolean =
+            serverFutures.any { !it.isDone }
+        while (!deviceFuture.isDone || serverRunning()) {
+            for (future in serverFutures) {
+                if (!future.isDone) continue
+                val cause = runCatching { future.get() }
                     .exceptionOrNull()?.cause
                 if (cause is Api.RoomGateException) throw cause
             }
-            if (!deviceFuture.isDone || !serverFuture.isDone) {
+            if (!deviceFuture.isDone || serverRunning()) {
                 runCatching { Thread.sleep(50) }
             }
         }
