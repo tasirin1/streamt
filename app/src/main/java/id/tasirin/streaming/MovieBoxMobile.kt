@@ -976,6 +976,16 @@ class MovieBoxMobile(
     }
 
     private fun addStream(req: Req, sink: Sink, stream: JSONObject) {
+        // Stream vipLocked = pratinjau 15 menit (referensi
+        // AllForU membaca field ini; pemilik 2027-01-02
+        // akun sama penuh di resmi, 15:02 di sini). Jangan
+        // tampilkan sebagai film penuh: resource isVip/H5
+        // yang membawa versi penuh.
+        if (stream.optBoolean("vipLocked") ||
+            stream.optString("vipLocked") == "true"
+        ) {
+            return
+        }
         rememberId(sink.streamIds, stream)
         val qualities = stream.optString("resolutions").split(",")
             .mapNotNull { it.trim().toIntOrNull() }
@@ -1098,8 +1108,15 @@ class MovieBoxMobile(
 
     /** resource/v2 mp4 + extCaptions episode ini. */
     private fun resourceSources(req: Req, sink: Sink) {
+        // Parameter isVip/pagerMode referensi AllForU:
+        // tanpa ini resource judul terkunci kosong/
+        // pratinjau, dengan ini file penuh (akun gratis
+        // resmi terbukti penuh di aplikasi resmi).
         val path = S.P_RES +
-            "?subjectId=${enc(req.dub.id)}&se=${req.se}&ep=${req.ep}"
+            "?subjectId=${enc(req.dub.id)}&se=${req.se}&ep=${req.ep}" +
+            "&page=1&perPage=8&all=0&startPosition=1" +
+            "&endPosition=1&pagerMode=2&resolution=" +
+            "&epFrom=&epTo=&isVip=true"
         val res = request(path, adult = req.adult)
         val list = res?.optJSONArray("list")
         if (list != null) {

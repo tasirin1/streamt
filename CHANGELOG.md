@@ -18,6 +18,10 @@
   gaid/build tidak diacak. Tes
   identitasMinimalPlayInfo. Belum terbukti perangkat
   pemilik sampai judul yang sama diuji ulang.
+- Stream vipLocked (pratinjau) kini disaring dan
+  resource/v2 diminta dengan parameter isVip/pagerMode
+  referensi AllForU supaya file penuh yang tampil,
+  bukan pratinjau 15 menit.
 
 ## [0.1.70] - 2027-01-02
 
