@@ -4073,4 +4073,97 @@ class LogicTest {
                 .isAssignableFrom(PosterGlideModule::class.java)
         )
     }
+
+    @Test fun ketahananResolverTui077() {
+        // 1) Bearer H5 basi: 401/403 dengan bearer lama
+        // diulang sekali tanpa bearer; tanpa bearer atau
+        // sudah diulang tidak berputar, kode lain tidak.
+        assertTrue(Logic.h5StaleBearerRetry(401, true, false))
+        assertTrue(Logic.h5StaleBearerRetry(403, true, false))
+        assertFalse(Logic.h5StaleBearerRetry(401, false, false))
+        assertFalse(Logic.h5StaleBearerRetry(403, true, true))
+        assertFalse(Logic.h5StaleBearerRetry(200, true, false))
+        assertFalse(Logic.h5StaleBearerRetry(500, true, false))
+        // 2) Failover host: sticky sukses tetap pertama,
+        // semua 5 host dicoba (bukan take 3), host
+        // cooldown turun ke belakang urut masa tunggu,
+        // tidak ada host dibuang walau semua cooldown.
+        assertEquals(
+            listOf(2, 0, 1, 3, 4),
+            Logic.hostFailoverOrder(2, 5, List(5) { 0L }, 1000L)
+        )
+        assertEquals(
+            listOf(1, 3, 4, 0, 2),
+            Logic.hostFailoverOrder(
+                2, 5,
+                listOf(9000L, 0L, 20000L, 0L, 0L), 1000L
+            )
+        )
+        assertEquals(
+            listOf(1, 0, 2, 3, 4),
+            Logic.hostFailoverOrder(
+                0, 5,
+                listOf(5000L, 2000L, 9000L, 7000L, 8000L),
+                1000L
+            )
+        )
+        // Cooldown hanya gagal jaringan/5xx/429; 429
+        // menghormati Retry-After detik dengan cap kecil,
+        // header rusak/absen jatuh ke jeda bawaan kecil.
+        assertEquals(
+            Logic.HOST_COOLDOWN_MS,
+            Logic.hostCooldownMs(null, null)
+        )
+        assertEquals(
+            Logic.HOST_COOLDOWN_MS,
+            Logic.hostCooldownMs(503, null)
+        )
+        assertEquals(0L, Logic.hostCooldownMs(401, null))
+        assertEquals(0L, Logic.hostCooldownMs(404, null))
+        assertEquals(3000L, Logic.hostCooldownMs(429, "3"))
+        assertEquals(
+            Logic.HOST_RETRY_AFTER_CAP_MS,
+            Logic.hostCooldownMs(429, "3600")
+        )
+        assertTrue(Logic.hostCooldownMs(429, null) > 0L)
+        assertTrue(
+            Logic.hostCooldownMs(429, "rusak") <=
+                Logic.HOST_RETRY_AFTER_CAP_MS
+        )
+        // Deadline per request tidak dilonggarkan: host
+        // pertama selalu dicoba, host berikut hanya
+        // selama anggaran lama (3 x call timeout) sisa.
+        assertTrue(Logic.hostAttemptAllowed(0L, 999999L, 0))
+        assertTrue(Logic.hostAttemptAllowed(0L, 89999L, 4))
+        assertFalse(Logic.hostAttemptAllowed(0L, 90000L, 1))
+        // 3) Single-flight token: refresh hanya bila
+        // bearer masih yang basi/kosong; bearer segar
+        // hasil thread lain tidak di-refresh ulang.
+        assertTrue(Logic.tokenRefreshNeeded("lama", "lama"))
+        assertTrue(Logic.tokenRefreshNeeded("", "lama"))
+        assertFalse(Logic.tokenRefreshNeeded("segar", "lama"))
+        // 4) Deadline resolver: pass utama 2 x call
+        // timeout, retry chunk tetap dapat jatah sampai
+        // total 4 x call timeout, sisa tidak negatif.
+        assertEquals(
+            60000L,
+            Logic.resolverPassDeadlineMs(0L, 0L, true)
+        )
+        assertEquals(
+            120000L,
+            Logic.resolverPassDeadlineMs(0L, 60000L, false)
+        )
+        assertEquals(
+            70000L,
+            Logic.resolverPassDeadlineMs(0L, 10000L, false)
+        )
+        assertEquals(
+            0L,
+            Logic.resolverRemainingMs(0L, 999999L, 60000L)
+        )
+        assertEquals(
+            30000L,
+            Logic.resolverRemainingMs(0L, 30000L, 60000L)
+        )
+    }
 }

@@ -1310,6 +1310,145 @@ object Logic {
         budgetMs: Long = CAPTION_HUNT_BUDGET_MS
     ): Long = (budgetMs - (nowMs - startMs)).coerceAtLeast(0)
 
+    // Ketahanan resolver ala MovieBox-Tui (0.1.77,
+    // implementasi ulang): bearer H5 basi pulih sekali,
+    // failover host lebih dalam terbatas, token
+    // single-flight, deadline resolver parsial aman.
+    // Identitas terbukti (termasuk X-Client-Build) tidak
+    // diubah batch ini.
+    private const val HTTP_TOO_MANY = 429
+    private const val HTTP_SERVER_ERROR = 500
+
+    /**
+     * Bearer H5 basi (401/403 padahal bearer terkirim):
+     * kosongkan dan ulangi sekali tanpa bearer, client-
+     * token lokal pola ada. Tanpa bearer atau sudah
+     * diulang tidak berputar lagi (budget sekali).
+     * Ejaan header X-No-High-* jalur search dan stream
+     * berbeda di kode lama; tidak diseragamkan tanpa
+     * bukti live perangkat (catatan 0.1.77).
+     */
+    fun h5StaleBearerRetry(
+        code: Int,
+        hadBearer: Boolean,
+        alreadyRetried: Boolean
+    ): Boolean = hadBearer && !alreadyRetried &&
+        (code == HTTP_UNAUTHORIZED || code == HTTP_FORBIDDEN)
+
+    // Cooldown singkat host gagal jaringan/5xx dan cap
+    // Retry-After 429: host sakit tidak dihajar tiap
+    // request, tapi pulih sendiri tanpa restart.
+    const val HOST_COOLDOWN_MS = 15_000L
+    const val HOST_RETRY_AFTER_CAP_MS = 10_000L
+    private const val HOST_RETRY_AFTER_DEFAULT_MS = 5_000L
+    private const val MILLIS_PER_SECOND = 1000L
+
+    // Anggaran total satu request mobile: sama batas
+    // lama 3 host x call timeout 30 detik. Host ke-4/5
+    // kini dicoba bila gagalnya cepat, deadline total
+    // tidak dilonggarkan liar dan tanpa racing.
+    const val HOST_FAILOVER_BUDGET_MS = 90_000L
+
+    /**
+     * Urutan coba host: sticky host sukses terakhir
+     * pertama selama tidak cooldown, lalu host sehat
+     * lain, host cooldown paling belakang urut masa
+     * tunggu habis. Semua host tetap ada di urutan
+     * (semua cooldown = tetap dicoba, bukan menyerah).
+     */
+    fun hostFailoverOrder(
+        sticky: Int,
+        hostCount: Int,
+        cooldownUntilMs: List<Long>,
+        nowMs: Long
+    ): List<Int> {
+        val all = (0 until hostCount).toList()
+        val base = listOf(sticky.coerceIn(0, hostCount - 1)) +
+            all.filter { it != sticky }
+        val healthy = base.filter {
+            (cooldownUntilMs.getOrNull(it) ?: 0L) <= nowMs
+        }
+        val cooling = base.filter {
+            (cooldownUntilMs.getOrNull(it) ?: 0L) > nowMs
+        }.sortedBy { cooldownUntilMs.getOrNull(it) ?: 0L }
+        return healthy + cooling
+    }
+
+    /**
+     * Lama cooldown host sesudah satu percobaan gagal:
+     * jaringan (code null) dan 5xx jeda singkat, 429
+     * menghormati Retry-After detik dengan cap kecil,
+     * kode lain (401/403/404) host sehat tidak dihukum.
+     */
+    fun hostCooldownMs(code: Int?, retryAfter: String?): Long =
+        when {
+            code == null || code >= HTTP_SERVER_ERROR ->
+                HOST_COOLDOWN_MS
+            code == HTTP_TOO_MANY -> {
+                val seconds = retryAfter?.trim()?.toLongOrNull()
+                if (seconds == null) {
+                    HOST_RETRY_AFTER_DEFAULT_MS
+                } else {
+                    (seconds * MILLIS_PER_SECOND).coerceIn(
+                        MILLIS_PER_SECOND,
+                        HOST_RETRY_AFTER_CAP_MS
+                    )
+                }
+            }
+            else -> 0L
+        }
+
+    /**
+     * Host berikut hanya dicoba selama anggaran total
+     * request tersisa; percobaan pertama selalu jalan
+     * supaya request tidak mati sebelum mencoba.
+     */
+    fun hostAttemptAllowed(
+        startMs: Long,
+        nowMs: Long,
+        attemptIndex: Int,
+        budgetMs: Long = HOST_FAILOVER_BUDGET_MS
+    ): Boolean = attemptIndex <= 0 ||
+        nowMs - startMs < budgetMs
+
+    /**
+     * Single-flight refresh token: hanya thread yang
+     * melihat bearer masih basi/kosong yang refresh;
+     * bearer segar hasil thread lain tidak di-refresh
+     * ulang (anti stampede pool dub/caption/preload).
+     */
+    fun tokenRefreshNeeded(current: String, used: String): Boolean =
+        current.isEmpty() || current == used
+
+    // Deadline resolver parsial: satu pass dub maks
+    // 2 x call timeout, total utama+retry chunk maks
+    // 4 x call timeout. Hasil parsial yang sudah emit
+    // dipertahankan pemanggil; pass yang lewat deadline
+    // dibatalkan, bukan ditunggu tanpa batas.
+    const val RESOLVER_PASS_BUDGET_MS = 60_000L
+    const val RESOLVER_TOTAL_BUDGET_MS = 120_000L
+
+    /** Deadline absolut satu pass resolver. */
+    fun resolverPassDeadlineMs(
+        startMs: Long,
+        passStartMs: Long,
+        firstPass: Boolean
+    ): Long = if (firstPass) {
+        startMs + RESOLVER_PASS_BUDGET_MS
+    } else {
+        minOf(
+            passStartMs + RESOLVER_PASS_BUDGET_MS,
+            startMs + RESOLVER_TOTAL_BUDGET_MS
+        )
+    }
+
+    /** Sisa anggaran resolver, tidak pernah negatif. */
+    fun resolverRemainingMs(
+        startMs: Long,
+        nowMs: Long,
+        budgetMs: Long
+    ): Long = captionHuntRemainingMs(startMs, nowMs, budgetMs)
+
     /**
      * Fallback error melompat ke URL berbeda: manifest DASH yang
      * sama dipecah per resolusi, mencoba resolusi berikut URL

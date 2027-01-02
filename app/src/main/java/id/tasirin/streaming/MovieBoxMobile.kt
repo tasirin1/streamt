@@ -1,6 +1,7 @@
 package id.tasirin.streaming
 
 import android.util.Base64
+import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -10,7 +11,10 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLongArray
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -146,6 +150,60 @@ class MovieBoxMobile(
 
     @Volatile private var hostIndex: Int = 0
 
+    // Cooldown per host (0.1.77): host gagal jaringan/5xx
+    // atau 429 diturunkan urutannya sebentar, sticky host
+    // sukses tetap pertama selama sehat. Hanya indeks +
+    // waktu, tanpa nama host di log mana pun.
+    private val hostCooldownUntil = AtomicLongArray(HOST_COUNT)
+
+    // Single-flight token per mode (0.1.77): pool dub/
+    // caption/preload yang bersamaan tidak stampede
+    // visitor-login/refresh akun; yang menunggu membaca
+    // ulang bearer sesudah kunci lepas (double-check).
+    // Token tetap hanya memori, generasi anti-basi tetap.
+    private val tokenLock = Any()
+    private val tokenAdultLock = Any()
+
+    private fun tokenLockOf(adult: Boolean): Any =
+        if (adult) tokenAdultLock else tokenLock
+
+    // Registry Call OkHttp per generasi pass resolver
+    // (0.1.77): deadline pass membatalkan Call generasi
+    // itu saja, resolve/preload lain yang jalan bersamaan
+    // tidak ikut dibatalkan. Deadline di ThreadLocal pool
+    // dub supaya tahap berikut tidak memulai request baru
+    // sesudah anggaran habis.
+    private val activeCalls = ConcurrentHashMap<Call, Int>()
+    private val resolverGenerationSeq = AtomicInteger(0)
+    private val resolverGeneration = ThreadLocal<Int>()
+    private val resolverDeadlineMs = ThreadLocal<Long>()
+
+    private fun resolverCancelled(): Boolean {
+        val deadline = resolverDeadlineMs.get() ?: 0L
+        return deadline > 0L &&
+            System.currentTimeMillis() >= deadline
+    }
+
+    private fun <T> withTrackedCall(
+        call: Call,
+        block: (okhttp3.Response) -> T
+    ): T {
+        activeCalls[call] = resolverGeneration.get() ?: 0
+        try {
+            return call.execute().use(block)
+        } finally {
+            activeCalls.remove(call)
+        }
+    }
+
+    private fun cancelResolverGeneration(generation: Int) {
+        for ((call, owner) in activeCalls) {
+            if (owner == generation) {
+                runCatching { call.cancel() }
+            }
+        }
+    }
+
     // Generasi token: request yang masih jalan saat
     // clearTokens (keluar room/ganti mode/retry sumber
     // kosong) tidak boleh menghidupkan token lama lagi
@@ -154,6 +212,11 @@ class MovieBoxMobile(
 
     /** Buang semua token visitor (normal, dewasa, H5). */
     fun clearTokens() {
+        // Tanpa kunci: dipanggil main thread (keluar room/
+        // ganti mode/onDestroy), tidak boleh menunggu
+        // ensureToken jaringan. Generasi naik membuat
+        // kerja token lama tidak menghidupkan token lagi
+        // (expectedGeneration di request/ensureToken).
         tokenGeneration++
         bearer = ""
         bearerAdult = ""
@@ -271,11 +334,42 @@ class MovieBoxMobile(
         path: String, method: String = "GET", body: String? = null,
         authRetry: Boolean = true, adult: Boolean = false,
         minimalIdentity: Boolean = false,
+        expectedGeneration: Int = -1,
     ): JSONObject? {
-        val generation = tokenGeneration
-        val order = listOf(hostIndex) +
-            (0 until HOST_COUNT).filter { it != hostIndex }
-        for (index in order.take(3)) {
+        // Kerja token generasi lama (clearTokens di
+        // tengah ensureToken) berhenti, tidak menghidupkan
+        // token sesudah dibuang.
+        if (expectedGeneration >= 0 &&
+            expectedGeneration != tokenGeneration
+        ) {
+            return null
+        }
+        val generation = if (expectedGeneration >= 0) {
+            expectedGeneration
+        } else {
+            tokenGeneration
+        }
+        // Failover lebih dalam terbatas (0.1.77): semua
+        // 5 host dicoba urut sticky sehat dulu, host
+        // cooldown di belakang, selama anggaran total
+        // lama (Logic.HOST_FAILOVER_BUDGET_MS) tersisa.
+        // Tanpa racing: satu host selesai/gagal dulu.
+        val requestStartMs = System.currentTimeMillis()
+        val order = Logic.hostFailoverOrder(
+            hostIndex,
+            HOST_COUNT,
+            (0 until HOST_COUNT).map { hostCooldownUntil.get(it) },
+            requestStartMs
+        )
+        for ((attempt, index) in order.withIndex()) {
+            if (!Logic.hostAttemptAllowed(
+                    requestStartMs,
+                    System.currentTimeMillis(),
+                    attempt
+                ) || resolverCancelled()
+            ) {
+                break
+            }
             val url = hostAt(index) + path
             val ts = System.currentTimeMillis()
             val contentType =
@@ -336,7 +430,7 @@ class MovieBoxMobile(
                 builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
             }
             try {
-                client.newCall(builder.build()).execute().use { resp ->
+                withTrackedCall(client.newCall(builder.build())) { resp ->
                     resp.header("x-user")?.let { xUser ->
                         try {
                             val token = JSONObject(xUser).optString("token")
@@ -357,6 +451,7 @@ class MovieBoxMobile(
                     }
                     if (resp.isSuccessful && data != null) {
                         hostIndex = index
+                        hostCooldownUntil.set(index, 0L)
                         return data
                     }
                     val message = root.optString("message")
@@ -370,62 +465,122 @@ class MovieBoxMobile(
                             message.contains("token", true) ||
                             message.contains("unauthorized", true))
                     ) {
-                        val wasAccount = isAccountBearer(adult) &&
-                            bearerOf(adult) == usedBearer
-                        if (bearerOf(adult) == usedBearer) {
-                            setBearer(adult, "")
-                            setAccountBearer(adult, "")
-                        }
-                        if (wasAccount) {
-                            val segar = runCatching {
-                                accountTokenProvider(adult, true)
-                            }.getOrDefault("")
-                            if (segar.isNotEmpty() &&
-                                segar != usedBearer &&
-                                generation == tokenGeneration
-                            ) {
-                                setAccountBearer(adult, segar)
-                            } else {
-                                if (adult) {
-                                    accountAdultEmptyUntil =
-                                        System.currentTimeMillis() +
-                        ACCOUNT_EMPTY_COOLDOWN_MS
-                                } else {
-                                    accountEmptyUntil =
-                                        System.currentTimeMillis() +
-                        ACCOUNT_EMPTY_COOLDOWN_MS
-                                }
-                                ensureToken(adult)
-                            }
-                        } else {
-                            ensureToken(adult)
-                        }
+                        refreshAfterAuthFailure(
+                            adult,
+                            usedBearer,
+                            generation
+                        )
                         return request(
                             path,
                             method,
                             body,
                             authRetry = false,
                             adult = adult,
-                            minimalIdentity = minimalIdentity
+                            minimalIdentity = minimalIdentity,
+                            expectedGeneration = expectedGeneration
+                        )
+                    }
+                    // 429/5xx: host masuk cooldown singkat
+                    // (429 menghormati Retry-After cap
+                    // kecil), lalu failover host berikut.
+                    val cooldown = Logic.hostCooldownMs(
+                        resp.code,
+                        resp.header("Retry-After")
+                    )
+                    if (cooldown > 0L) {
+                        hostCooldownUntil.set(
+                            index,
+                            System.currentTimeMillis() + cooldown
                         )
                     }
                     null
                 }
             } catch (_: Exception) {
-                // coba host berikut
+                // Gagal jaringan: cooldown singkat host ini,
+                // coba host berikut. Call yang dibatalkan
+                // deadline resolver bukan salah host.
+                if (!resolverCancelled()) {
+                    hostCooldownUntil.set(
+                        index,
+                        System.currentTimeMillis() +
+                            Logic.hostCooldownMs(null, null)
+                    )
+                }
             }
         }
         return null
     }
 
+    /**
+     * Refresh sesudah 401/403, single-flight per mode:
+     * thread pool yang bersamaan kena token basi yang
+     * sama hanya satu yang refresh akun/visitor, sisanya
+     * memakai bearer segar hasil thread pertama.
+     */
+    private fun refreshAfterAuthFailure(
+        adult: Boolean,
+        usedBearer: String,
+        generation: Int
+    ) {
+        synchronized(tokenLockOf(adult)) {
+            if (!Logic.tokenRefreshNeeded(
+                    bearerOf(adult),
+                    usedBearer
+                )
+            ) {
+                return
+            }
+            val wasAccount = isAccountBearer(adult) &&
+                bearerOf(adult) == usedBearer
+            if (bearerOf(adult) == usedBearer) {
+                setBearer(adult, "")
+                setAccountBearer(adult, "")
+            }
+            if (wasAccount) {
+                val segar = runCatching {
+                    accountTokenProvider(adult, true)
+                }.getOrDefault("")
+                if (segar.isNotEmpty() &&
+                    segar != usedBearer &&
+                    generation == tokenGeneration
+                ) {
+                    setAccountBearer(adult, segar)
+                } else {
+                    if (adult) {
+                        accountAdultEmptyUntil =
+                            System.currentTimeMillis() +
+                                ACCOUNT_EMPTY_COOLDOWN_MS
+                    } else {
+                        accountEmptyUntil =
+                            System.currentTimeMillis() +
+                                ACCOUNT_EMPTY_COOLDOWN_MS
+                    }
+                    ensureToken(adult)
+                }
+            } else {
+                ensureToken(adult)
+            }
+        }
+    }
+
     private fun ensureToken(adult: Boolean = false) {
         if (bearerOf(adult).isNotEmpty()) return
+        // Single-flight: penunggu membaca ulang bearer
+        // di dalam kunci, visitor-login/akun hanya sekali.
+        synchronized(tokenLockOf(adult)) {
+            if (bearerOf(adult).isNotEmpty()) return
+            ensureTokenLocked(adult)
+        }
+    }
+
+    /** Badan ensureToken; pemanggil memegang kunci mode. */
+    private fun ensureTokenLocked(adult: Boolean) {
+        val generation = tokenGeneration
         // Token akun server dulu (login env Koyeb pemilik);
         // kosong/gagal = visitor persis perilaku lama.
         val emptyUntil =
             if (adult) accountAdultEmptyUntil else accountEmptyUntil
         if (System.currentTimeMillis() >= emptyUntil) {
-            val generation = tokenGeneration
             val akun = runCatching {
                 accountTokenProvider(adult, false)
             }.getOrDefault("")
@@ -443,11 +598,18 @@ class MovieBoxMobile(
                         ACCOUNT_EMPTY_COOLDOWN_MS
             }
         }
-        request(S.P_VISITOR, "POST", "{}", adult = adult)
+        request(
+            S.P_VISITOR,
+            "POST",
+            "{}",
+            adult = adult,
+            expectedGeneration = generation
+        )
         if (bearerOf(adult).isEmpty()) {
             request(
                 S.P_TAB,
                 adult = adult,
+                expectedGeneration = generation
             )
         }
     }
@@ -692,30 +854,53 @@ class MovieBoxMobile(
         throw IllegalStateException(Logic.GENERIC_ERROR)
     }
 
-    private fun h5SearchAttempt(host: String, body: String): List<CatalogItem>? {
+    private fun h5SearchAttempt(
+        host: String,
+        body: String,
+        withoutBearer: Boolean = false
+    ): List<CatalogItem>? {
         val generation = tokenGeneration
+        val usedBearer = if (withoutBearer) "" else h5Bearer
         val builder = Request.Builder().url(host + S.P_H5_SEARCH)
             .header("Accept", "application/json")
             .header("Content-Type", "application/json")
             .header("X-Request-Lang", "id")
             .header("X-Client-Info", "{\"timezone\":\"Asia/Kolkata\"}")
+            // Ejaan X-No-High-* search vs stream berbeda
+            // sejak lama; tidak diseragamkan tanpa bukti
+            // live perangkat (catatan 0.1.77).
             .header("X-No-High-Restrict", "1")
-        if (h5Bearer.isNotEmpty()) {
-            builder.header("Authorization", "Bearer $h5Bearer")
+        if (usedBearer.isNotEmpty()) {
+            builder.header("Authorization", "Bearer $usedBearer")
         } else {
             builder.header("X-Client-Token", h5ClientToken())
         }
         builder.post(body.toRequestBody("application/json".toMediaType()))
-        return try {
-            client.newCall(builder.build()).execute().use { resp ->
+        val (items, code) = try {
+            withTrackedCall(client.newCall(builder.build())) { resp ->
                 h5SearchParse(resp, generation)
             }
         } catch (_: Exception) {
-            null
+            return null
         }
+        // Bearer H5 basi: kosongkan, ulangi sekali tanpa
+        // bearer (client-token lokal), budget sekali.
+        if (items == null && Logic.h5StaleBearerRetry(
+                code,
+                usedBearer.isNotEmpty(),
+                withoutBearer
+            )
+        ) {
+            if (h5Bearer == usedBearer) h5Bearer = ""
+            return h5SearchAttempt(host, body, withoutBearer = true)
+        }
+        return items
     }
 
-    private fun h5SearchParse(resp: okhttp3.Response, generation: Int): List<CatalogItem>? {
+    private fun h5SearchParse(
+        resp: okhttp3.Response,
+        generation: Int
+    ): Pair<List<CatalogItem>?, Int> {
         resp.header("x-user")?.let { xUser ->
             val token = runCatching {
                 JSONObject(xUser).optString("token")
@@ -728,11 +913,14 @@ class MovieBoxMobile(
             JSONObject(HttpGuard.readBodyCapped(resp, Api.MAX_BODY_BYTES) ?: "")
         }.getOrNull()
         val data = root?.optJSONObject("data")
-        return if (resp.isSuccessful && root?.optInt("code") == 0 && data != null) {
+        val items = if (resp.isSuccessful &&
+            root?.optInt("code") == 0 && data != null
+        ) {
             subjectItems(deepSubjects(data), "moviebox", adult = false)
         } else {
             null
         }
+        return items to resp.code
     }
 
     // Modul feed beranda provider terakhir (chip dinamis
@@ -926,7 +1114,10 @@ class MovieBoxMobile(
         val absEp: Int = 0
     )
 
-    private fun h5Parse(resp: okhttp3.Response, generation: Int): List<JSONObject> {
+    private fun h5Parse(
+        resp: okhttp3.Response,
+        generation: Int
+    ): Pair<List<JSONObject>, Int> {
         resp.header("x-user")?.let { xUser ->
             try {
                 val token = JSONObject(xUser).optString("token")
@@ -945,15 +1136,20 @@ class MovieBoxMobile(
             null
         }
         val streams = root?.optJSONObject("data")?.optJSONArray("streams")
-        return if (streams == null) {
+        val found = if (streams == null) {
             emptyList()
         } else {
             (0 until streams.length()).mapNotNull { streams.optJSONObject(it) }
         }
+        return found to resp.code
     }
 
-    private fun h5Attempt(url: String): List<JSONObject> {
+    private fun h5Attempt(
+        url: String,
+        withoutBearer: Boolean = false
+    ): List<JSONObject> {
         val generation = tokenGeneration
+        val usedBearer = if (withoutBearer) "" else h5Bearer
         val h5Client = http.newBuilder()
             .connectTimeout(H5_TIMEOUT_SEC, TimeUnit.SECONDS)
             .readTimeout(H5_TIMEOUT_SEC, TimeUnit.SECONDS)
@@ -965,18 +1161,32 @@ class MovieBoxMobile(
             .header("X-Request-Lang", "id")
             .header("X-Client-Info", "{\"timezone\":\"Asia/Kolkata\"}")
             .header("X-No-High-Risk-Restrict", "1")
-        if (h5Bearer.isNotEmpty()) {
-            builder.header("Authorization", "Bearer $h5Bearer")
+        if (usedBearer.isNotEmpty()) {
+            builder.header("Authorization", "Bearer $usedBearer")
         } else {
             builder.header("X-Client-Token", h5ClientToken())
         }
         var found = emptyList<JSONObject>()
+        var code = 0
         try {
-            h5Client.newCall(builder.build()).execute().use { resp ->
-                found = h5Parse(resp, generation)
+            withTrackedCall(h5Client.newCall(builder.build())) { resp ->
+                val parsed = h5Parse(resp, generation)
+                found = parsed.first
+                code = parsed.second
             }
         } catch (_: Exception) {
             // coba host/endpoint berikut
+        }
+        // Bearer H5 basi: kosongkan, ulangi sekali tanpa
+        // bearer (client-token lokal), budget sekali.
+        if (found.isEmpty() && Logic.h5StaleBearerRetry(
+                code,
+                usedBearer.isNotEmpty(),
+                withoutBearer
+            )
+        ) {
+            if (h5Bearer == usedBearer) h5Bearer = ""
+            return h5Attempt(url, withoutBearer = true)
         }
         return found
     }
@@ -998,6 +1208,7 @@ class MovieBoxMobile(
         var found = emptyList<JSONObject>()
         if (slug.isNotEmpty()) {
             for (url in urls) {
+                if (resolverCancelled()) break
                 found = h5Attempt(url)
                 if (found.isNotEmpty()) break
             }
@@ -1680,13 +1891,29 @@ class MovieBoxMobile(
             Dub(request.detailId, "Original Audio", request.detailPath)
         )
         val wanted = Logic.selectDubs(request.dubs.ifEmpty { fallback })
+        // Deadline resolver parsial aman (0.1.77): pass
+        // utama maks Logic.RESOLVER_PASS_BUDGET_MS, total
+        // utama+retry chunk maks RESOLVER_TOTAL_BUDGET_MS
+        // (berbasis call timeout 30 detik yang ada).
+        // Hasil dub yang selesai + delta parsial yang
+        // sudah emit dipertahankan; futures/Call OkHttp
+        // generasi pass itu dibatalkan, urutan/dedupe
+        // sortSources tidak berubah.
+        val resolverStartMs = System.currentTimeMillis()
         fun runPass(
-            targets: List<Triple<Dub, Int, Int>>
+            targets: List<Triple<Dub, Int, Int>>,
+            deadlineMs: Long
         ): List<DubResult> {
+            if (targets.isEmpty()) return emptyList()
+            val generation = resolverGenerationSeq.incrementAndGet()
             val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
-            try {
-                val futures = targets.map { (dub, seUse, altSe) ->
-                    pool.submit<DubResult> {
+            val done = java.util.concurrent
+                .ExecutorCompletionService<DubResult>(pool)
+            val futures = targets.map { (dub, seUse, altSe) ->
+                done.submit {
+                    resolverGeneration.set(generation)
+                    resolverDeadlineMs.set(deadlineMs)
+                    try {
                         val req = Req(
                             dub,
                             Logic.clampSeEp(seUse),
@@ -1697,14 +1924,33 @@ class MovieBoxMobile(
                             altSe
                         )
                         dubSources(req, onPartial)
+                    } finally {
+                        resolverGeneration.remove()
+                        resolverDeadlineMs.remove()
                     }
                 }
-                return futures.mapNotNull {
-                    runCatching { it.get() }.getOrNull()
-                }
-            } finally {
-                pool.shutdown()
             }
+            val results = ArrayList<DubResult>()
+            var remaining = futures.size
+            while (remaining > 0) {
+                val waitMs = deadlineMs - System.currentTimeMillis()
+                if (waitMs <= 0L) break
+                val future = runCatching {
+                    done.poll(
+                        waitMs,
+                        java.util.concurrent.TimeUnit.MILLISECONDS
+                    )
+                }.getOrNull() ?: break
+                remaining--
+                runCatching { future.get() }.getOrNull()
+                    ?.let { results.add(it) }
+            }
+            if (remaining > 0) {
+                cancelResolverGeneration(generation)
+                futures.forEach { it.cancel(true) }
+            }
+            pool.shutdownNow()
+            return results
         }
         // Jalur utama minta nomor absolut, tapi label
         // episode chunk relatif (S16 -> S1E1) diterima
@@ -1723,7 +1969,12 @@ class MovieBoxMobile(
                         request.se
                     )
                 )
-            }
+            },
+            Logic.resolverPassDeadlineMs(
+                resolverStartMs,
+                resolverStartMs,
+                firstPass = true
+            )
         )
         // Jalur nomor tujuan kosong semua: coba subject
         // wakil sendiri (belum tentu ada di daftar dub;
@@ -1736,7 +1987,14 @@ class MovieBoxMobile(
         if (results.all { it.sources.isEmpty() } && request.se > 0) {
             val targets = retryTargets(request, wanted)
             if (targets.isNotEmpty()) {
-                results = results + runPass(targets)
+                results = results + runPass(
+                    targets,
+                    Logic.resolverPassDeadlineMs(
+                        resolverStartMs,
+                        System.currentTimeMillis(),
+                        firstPass = false
+                    )
+                )
             }
         }
         onDiag(
@@ -1754,7 +2012,10 @@ class MovieBoxMobile(
         // Caption Indonesia belum ada padahal sumber jalan
         // (kasus Original Audio pemilik): buru menyusul
         // lintas dub sebelum hasil akhir dinyatakan.
-        if (Logic.needsCaptionHunt(captions, sources.isNotEmpty())) {
+        if (Logic.needsCaptionHunt(captions, sources.isNotEmpty()) &&
+            System.currentTimeMillis() <
+            resolverStartMs + Logic.RESOLVER_TOTAL_BUDGET_MS
+        ) {
             val hunted = runCatching {
                 huntCaptions(request, results, captions)
             }.getOrDefault(emptyList())

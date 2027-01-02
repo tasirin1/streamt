@@ -165,6 +165,21 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   Endpoint tersamar S.P_RES_POS. Belum terbukti
   perangkat pemilik.
 
+- Ketahanan resolver ala Tui (0.1.77): bearer H5
+  401/403 dikosongkan + ulang sekali tanpa bearer
+  (client-token lokal); ejaan X-No-High-* search vs
+  stream berbeda, jangan seragamkan tanpa bukti
+  live. Failover host semua 5 urut sticky sehat,
+  cooldown jaringan/5xx 15 dtk, 429 Retry-After cap
+  10 dtk, anggaran request tetap 90 dtk, tanpa
+  racing. Token single-flight per mode (kunci +
+  double-check, hanya memori, generasi anti-basi).
+  Deadline resolver: pass utama 60 dtk, total
+  +retry chunk 120 dtk, hasil parsial dipertahankan,
+  Call generasi pass dibatalkan. Identitas terbukti
+  termasuk X-Client-Build tidak diubah batch ini.
+  Belum terbukti perangkat pemilik.
+
 - MovieBox Web dihapus (0.1.76): provider `moviebox-web`
   tidak dikenal lagi (path null), katalog/search/detail/
   varian hanya `moviebox` + provider dewasa/custom; jalur

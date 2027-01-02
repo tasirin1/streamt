@@ -2,6 +2,40 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Ketahanan resolver ala MovieBox-Tui lebih dalam
+  (0.1.77, pemilik 2027-01-02, implementasi ulang):
+  bearer H5 basi (401/403 di jalur stream/search)
+  dikosongkan lalu diulang sekali tanpa bearer
+  (client-token lokal pola ada, budget sekali);
+  ejaan header X-No-High-* search vs stream yang
+  berbeda tidak diseragamkan tanpa bukti live,
+  dicatat saja. Failover host mobile kini mencoba
+  semua 5 host (dulu take 3) urut sticky host sukses
+  sehat dulu, host gagal jaringan/5xx cooldown 15
+  detik, 429 menghormati Retry-After cap 10 detik,
+  anggaran total per request tetap 90 detik (3 x
+  call timeout lama), tanpa racing. Token
+  single-flight per mode: ensureToken + refresh akun
+  sesudah 401/403 tidak stampede dari pool dub/
+  caption/preload (kunci + double-check), token
+  tetap hanya memori dan generasi anti-basi
+  diperkuat expectedGeneration. Deadline resolver
+  parsial aman: pass dub utama maks 60 detik, total
+  utama+retry chunk maks 120 detik (berbasis call
+  timeout 30 detik), hasil dub selesai + delta
+  parsial yang sudah tampil dipertahankan, futures
+  dan Call OkHttp generasi pass itu dibatalkan
+  (registry per generasi, resolve lain tidak ikut),
+  buruan caption dilewati bila total habis; urutan
+  Dub Indonesia > Sub Indonesia > Original, dedupe
+  sortSources, non-chunk dan jalur TV paralel chunk
+  Dunia Terbalik tidak berubah. Identitas terbukti
+  termasuk X-Client-Build tidak diubah/diacak.
+  Tes ketahananResolverTui077. Belum terbukti
+  perangkat pemilik.
+
 ### Removed
 
 - MovieBox Web (MVW) dihapus tuntas + inisial MVB/MVW
