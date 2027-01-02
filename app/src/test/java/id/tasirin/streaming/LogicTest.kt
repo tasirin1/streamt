@@ -526,8 +526,8 @@ class LogicTest {
         val merged = Logic.mergeCatalog(
             listOf(
                 listOf(item("Squid Game", "moviebox")),
-                listOf(item("Squid Game", "moviebox"), item("Lain", "moviebox")),
-            ),
+                listOf(item("Squid Game", "moviebox"), item("Lain", "moviebox"))
+            )
         )
         assertEquals(listOf("Squid Game", "Lain"), merged.map { it.title })
     }
@@ -3711,19 +3711,29 @@ class LogicTest {
                 )
             )!!.provider
         )
+    }
+
+    @Test
+    fun clientLogMovieBoxWebDibuang() {
         // MVW dibuang dari whitelist log; provider lama
         // moviebox-web dinormalisasi jadi MVB internal saja.
         assertEquals(
             "",
             Logic.clientLogEvent(
-                ClientLogEvent(1L, "sumber", provider = "MVW")
+                ClientLogEvent(
+                    t = 1L,
+                    jenis = "sumber",
+                    provider = "MVW"
+                )
             )!!.provider
         )
         assertEquals(
             "MVB",
             Logic.clientLogEvent(
                 ClientLogEvent(
-                    1L, "sumber", provider = "moviebox-web"
+                    t = 1L,
+                    jenis = "sumber",
+                    provider = "moviebox-web"
                 )
             )!!.provider
         )

@@ -3024,7 +3024,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                             Logic.adultSectionKey(provider, key) to
                                 listOf(
                                     Logic.providerInitial(provider),
-                                    name,
+                                    name
                                 ).filter { it.isNotEmpty() }
                                     .joinToString(" ")
                         }

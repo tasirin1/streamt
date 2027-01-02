@@ -722,12 +722,13 @@ object Logic {
      * host versi lama); id itu sendiri tidak lagi dikenal
      * sebagai provider/path (providerPathSegment null).
      */
-    fun normalizeProvider(provider: String): String =
-        if (provider.trim() == "moviebox-web") {
-            "moviebox"
-        } else {
-            provider.trim()
-        }
+    fun normalizeProvider(provider: String): String = if (
+        provider.trim() == "moviebox-web"
+    ) {
+        "moviebox"
+    } else {
+        provider.trim()
+    }
 
     /**
      * Segmen path provider: hanya id dikenal, di-encode sebagai
@@ -1638,30 +1639,32 @@ object Logic {
      * inisial (kosong, pemanggil menyaring pemisah), provider
      * lain tetap XVD/NX/PNH/R34/CSM.
      */
-    fun providerInitial(provider: String): String =
-        when (normalizeProvider(provider)) {
-            "moviebox" -> ""
-            "xvideos" -> "XVD"
-            "xnxx" -> "NX"
-            "pornhub" -> "PNH"
-            "rule34video" -> "R34"
-            else -> "CSM"
-        }
+    fun providerInitial(provider: String): String = when (
+        normalizeProvider(provider)
+    ) {
+        "moviebox" -> ""
+        "xvideos" -> "XVD"
+        "xnxx" -> "NX"
+        "pornhub" -> "PNH"
+        "rule34video" -> "R34"
+        else -> "CSM"
+    }
 
     /**
      * Inisial provider untuk log internal saja (whitelist
      * enum, tidak tampil): MovieBox tetap MVB supaya log
      * server bisa membedakan sumber; MVW sudah dibuang.
      */
-    fun providerLogInitial(provider: String): String =
-        when (normalizeProvider(provider)) {
-            "moviebox" -> "MVB"
-            "xvideos" -> "XVD"
-            "xnxx" -> "NX"
-            "pornhub" -> "PNH"
-            "rule34video" -> "R34"
-            else -> "CSM"
-        }
+    fun providerLogInitial(provider: String): String = when (
+        normalizeProvider(provider)
+    ) {
+        "moviebox" -> "MVB"
+        "xvideos" -> "XVD"
+        "xnxx" -> "NX"
+        "pornhub" -> "PNH"
+        "rule34video" -> "R34"
+        else -> "CSM"
+    }
 
     /** Auto muat halaman berikut saat scroll mendekati bawah. */
     fun shouldLoadMore(
@@ -2307,14 +2310,13 @@ object Logic {
     /** Judul yang baru diputar naik ke atas riwayat, tanpa duplikat. */
     fun pushHistory(
         existing: List<CatalogItem>, item: CatalogItem,
-    ): List<CatalogItem> =
-        (listOf(
-            item.copy(provider = normalizeProvider(item.provider))
-        ) + existing.filter {
-            it.detailPath != item.detailPath ||
-                normalizeProvider(it.provider) !=
-                normalizeProvider(item.provider)
-        }).take(30)
+    ): List<CatalogItem> = (listOf(
+        item.copy(provider = normalizeProvider(item.provider))
+    ) + existing.filter {
+        it.detailPath != item.detailPath ||
+            normalizeProvider(it.provider) !=
+            normalizeProvider(item.provider)
+    }).take(30)
 
     // Mode Dewasa: provider dewasa khusus thumbnail lebar
     // 1 kolom + direct-play, dikunci jenis provider (bukan flag
