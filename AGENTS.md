@@ -9,8 +9,14 @@ Aturan kerja repo ini (owner: tasirin1):
   streamt-server pemilik.
 - UI dan komentar kode Bahasa Indonesia. Label sumber hanya
   dub + resolusi; inisial sumber tampil XVD/NX/PNH/R34/CSM
-  saja — MovieBox tanpa inisial (MVB/MVW hilang dari
-  tampilan 0.1.76, MVB hanya enum log internal).
+  saja — provider film utama tanpa inisial (MVB/MVW
+  hilang dari tampilan 0.1.76, MVB hanya enum log
+  internal). Nama upstream film utama tidak ditulis
+  polos di repository ini (pemilik 2027-01-02): id
+  provider tersamar di S (`FILM_ID`/`FILM_ID_OLD`,
+  nilai kontrak server/data lama tidak berubah),
+  kelas resolver bernama MobileResolver, komentar/
+  dokumen menyebut upstream/provider film saja.
   Urutan sumber: Dub Indonesia, Sub Indonesia, Original,
   baru dub/sub bahasa lain.
 - Sumber tidak bocor: penonton hanya menerima alamat proksi
@@ -47,12 +53,12 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   operator pemilik; jangan kembalikan).
 - Berkas utama: `MainActivity.kt` UI/player, `Logic.kt`
   logika murni teruji, `Api.kt` HTTP server,
-  `MovieBoxMobile.kt` resolve sumber perangkat,
+  `MobileResolver.kt` resolve sumber perangkat,
   `S.kt` string sensitif tersamar berlapis.
 
 ## Kontrak terbukti (jangan dirusak)
 
-- API mobile MovieBox menolak IP datacenter (403 wilayah):
+- API mobile upstream menolak IP datacenter (403 wilayah):
   sumber di-resolve dari perangkat, didaftarkan proksi
   server (`register-source`), penonton memutar id opaque
   `/api/stream/<id>` terikat room.
@@ -60,8 +66,8 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   terikat IP peminta, ditolak CDN 428 dari IP server: mp4
   tanpa DASH/HLS diputar langsung perangkat yang
   me-resolve, URL tidak disiarkan; penonton resolve sendiri.
-- Layout kunci jenis provider, bukan flag mode: MovieBox/
-  Web poster tegak + detail; dewasa khusus thumbnail lebar
+- Layout kunci jenis provider, bukan flag mode: provider
+  film poster tegak + detail; dewasa khusus thumbnail lebar
   direct-play. Tanpa simbol 18+, Mode Dewasa samar.
 - Sync mengikuti host; keluar player bisa gabung lagi
   (Gabung nonton / Chat saja). Kode room normalisasi server.
@@ -155,7 +161,7 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   mengosongkan resource chunk Dunia Terbalik (label
   ep absolut/mp4/caption hilang), judul terkunci yang
   terisi isVip tidak berubah.
-- Teknik MovieBox-Tui (0.1.74, website 0.20.289):
+- Teknik klien terminal upstream (0.1.74, website 0.20.289):
   resource placeholder dipulihkan resource-position/v2
   maks 2/dub (id + se/ep persis, label chunk
   relatif/absolut dua arah, https, bukan placeholder
@@ -180,13 +186,13 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   termasuk X-Client-Build tidak diubah batch ini.
   Belum terbukti perangkat pemilik.
 
-- MovieBox Web dihapus (0.1.76): provider `moviebox-web`
-  tidak dikenal lagi (path null), katalog/search/detail/
-  varian hanya `moviebox` + provider dewasa/custom; jalur
-  H5 internal MovieBoxMobile tetap dipakai provider
-  moviebox. Data lama ber-provider moviebox-web (riwayat,
+- Provider web lama dihapus (0.1.76): id lamanya tidak
+  dikenal lagi (path null), katalog/search/detail/varian
+  hanya provider film utama + provider dewasa/custom;
+  jalur H5 internal MobileResolver tetap dipakai provider
+  film utama. Data lama ber-provider web lama (riwayat,
   sesi detail, meta host versi lama) dinormalisasi ke
-  moviebox di batas baca, bukan kartu mati. Label status
+  provider film utama di batas baca, bukan kartu mati. Label status
   katalog normal "N judul", dewasa tetap
   XVD/NX/PNH/R34 + Mode Dewasa; log internal provider
   hanya inisial whitelist tanpa MVW (MVB internal tetap).
@@ -218,8 +224,8 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   server sendiri wajib token room (`Api.requireRoomToken`):
   token kosong menunggu lalu RoomGate, tidak pernah kirim
   tanpa token. Server menjawab 401 tanpa token. Jalur
-  MovieBox langsung perangkat tetap, wajib IP pengguna.
-- Token visitor MovieBox hanya memori proses: tidak
+  upstream langsung perangkat tetap, wajib IP pengguna.
+- Token visitor upstream hanya memori proses: tidak
   persisten disk, tidak masuk log, dibersihkan
   `clearTokens()` saat keluar room/ganti mode/tutup
   aplikasi. Enkripsi memori sengaja tidak ditambah: tidak
@@ -278,7 +284,7 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   tabId=0 normal dan tabId=9 dewasa sama-sama jadi
   chip dinamis sinkron harian, tersimpan terpisah per
   mode; modul dewasa diambil per tabCode murni
-  MovieBox, pelengkap pencarian kata hanya etalase
+  upstream, pelengkap pencarian kata hanya etalase
   tipis (<24), bukan menimpa etalase penuh.
 
 - Challenge v0.1.63 (0.1.64, website 0.20.279):
@@ -293,9 +299,8 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   8 karakter. Body respons cap terbukti, page/se/ep
   negatif dilipat, double-encode path media ditolak.
 
-- Login akun MovieBox env server (0.1.70, website
-  0.20.280): MOVIEBOX_ACCOUNT/MOVIEBOX_PASSWORD hanya
-  env Koyeb server, APK/browser mengambil token akun
+- Login akun upstream env server (0.1.70, website
+  0.20.280): akun/password hanya di env Koyeb server, APK/browser mengambil token akun
   lewat account-token ber-token room, Bearer mengganti
   visitor, token hanya memori dibuang clearTokens,
   env kosong/gagal = visitor fallback. Token akun

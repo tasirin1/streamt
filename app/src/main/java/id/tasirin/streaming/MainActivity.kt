@@ -76,7 +76,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private val api = Api()
 
-    private val mobile = MovieBoxMobile(
+    private val mobile = MobileResolver(
         api.http,
         accountTokenProvider = { adult, refresh ->
             api.accountToken(adult, refresh)
@@ -616,8 +616,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     year = prefs.getString("detailYear", "") ?: "",
                     genre = "", rating = "", detailPath = detailPath,
                     provider = Logic.normalizeProvider(
-                        prefs.getString("detailProvider", "moviebox")
-                            ?: "moviebox"
+                        prefs.getString("detailProvider", Logic.FILM_PROVIDER)
+                            ?: Logic.FILM_PROVIDER
                     ),
                     adult = prefs.getBoolean("detailAdult", false),
                 )
@@ -1447,9 +1447,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // baru di tengah fetch tidak mengubah fetch berjalan.
         fun fetch(pg: Int, adult: Boolean, q: String): FetchResult {
             val jobs = ArrayList<() -> List<CatalogItem>>()
-            // Pencarian film hanya provider moviebox
-            // (MovieBox Web dihapus 0.1.76).
-            val filmProviders = listOf("moviebox")
+            // Pencarian film hanya provider film utama
+            // (provider web lama dihapus 0.1.76).
+            val filmProviders = listOf(Logic.FILM_PROVIDER)
             for (provider in filmProviders) {
                 jobs.add {
                     if (adult) mobile.adultSearch(q, pg, provider)
@@ -1459,7 +1459,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             if (!adult) {
                 // Pelengkap dari perangkat: subject utama
                 // rentang season ("Attack on Titan S1-S6"
-                // rating 9.1, bukti aplikasi MovieBox
+                // rating 9.1, bukti aplikasi upstream
                 // pemilik 2026-12-31) hanya ada di pencarian
                 // mobile, server H5 tidak memuatnya; varian
                 // "... [Indonesian]" rating 6.6 subject S4
@@ -1479,7 +1479,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 if (pg == 1 && indoQuery.isNotEmpty()) {
                     jobs.add {
                         runCatching {
-                            api.search("moviebox", indoQuery, 1)
+                            api.search(Logic.FILM_PROVIDER, indoQuery, 1)
                         }.getOrElse { emptyList() }
                     }
                     jobs.add { deviceSearchLogged(indoQuery, 1) }
@@ -1742,7 +1742,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         adultSaved = false
         adultSessionConfirmed = false
         api.adultMode = false
-        // Keluar room: token visitor MovieBox dibuang, tidak
+        // Keluar room: token visitor upstream dibuang, tidak
         // diwariskan pengguna/room berikut di TV bersama.
         mobile.clearTokens()
         val leaveEditor = getSharedPreferences("tasirin", MODE_PRIVATE)
@@ -2397,7 +2397,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     /**
      * Pekerjaan kategori waralaba: judul dicari satu-satu
      * menurut urutan cerita, dikelompokkan 6 judul per
-     * pekerjaan supaya tidak membanjiri server. Server moviebox
+     * pekerjaan supaya tidak membanjiri server. Server provider film
      * + perangkat (varian [Indonesian] menyatu bertanda
      * Dub Indonesia); judul tak ditemukan dilewati, bukan
      * kartu mati.
@@ -2408,7 +2408,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 val cards = ArrayList<CatalogItem>()
                 for ((title, year) in chunk) {
                     val server = runCatching {
-                        api.search("moviebox", title, 1)
+                        api.search(Logic.FILM_PROVIDER, title, 1)
                     }
                     val device = runCatching {
                         mobile.deviceSearch(title, 1)
@@ -2657,7 +2657,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             // R34) tidak mengosongkan provider lain.
             val jobs = ArrayList<() -> List<CatalogItem>>()
             if (adult) {
-                // Mode Dewasa persis website: MovieBox masuk
+                // Mode Dewasa persis website: upstream masuk
                 // katalog dewasa dari perangkat (Midnight
                 // tabId=9 / pencarian dewasa), BUKAN film normal
                 // server; thumbnail provider dewasa dari server.
@@ -2665,9 +2665,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 val keyword = Logic.adultKeyword(section)
                 val adultFeedCode = Logic.feedSectionCode(section)
                 // Sekali saja dari perangkat: katalog dewasa
-                // moviebox (MovieBox Web dihapus 0.1.76).
+                // provider film (provider web lama dihapus 0.1.76).
                 for (provider in if (parsedSection == null) {
-                    listOf("moviebox")
+                    listOf(Logic.FILM_PROVIDER)
                 } else emptyList()) {
                     jobs.add {
                         if (keyword == null) {
@@ -2710,22 +2710,22 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 jobs.addAll(franchiseJobs(section))
             } else {
                 // Feed beranda langsung provider dari perangkat
-                // (etalase MovieBox hari ini, sinkron harian):
+                // (etalase upstream hari ini, sinkron harian):
                 // Semua/modul feed:* dulu, kosong/gagal jatuh
                 // server; section genre/negara tetap server.
                 val feedCode = Logic.feedSectionCode(section)
                 jobs.add {
                     if (section.isEmpty() || feedCode.isNotEmpty()) {
                         val feed = runCatching {
-                            mobile.normalCatalog(page, "moviebox", feedCode)
+                            mobile.normalCatalog(page, Logic.FILM_PROVIDER, feedCode)
                         }.getOrDefault(emptyList())
                         if (feed.isNotEmpty()) {
                             feed
                         } else {
-                            api.home("moviebox", section, page)
+                            api.home(Logic.FILM_PROVIDER, section, page)
                         }
                     } else {
-                        api.home("moviebox", section, page)
+                        api.home(Logic.FILM_PROVIDER, section, page)
                     }
                 }
             }
@@ -3059,7 +3059,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
             }
             runIo {
-                val sections = runCatching { api.sections("moviebox") }
+                val sections = runCatching { api.sections(Logic.FILM_PROVIDER) }
                     .getOrDefault(emptyList())
                 lastGenreSections = sections.take(20)
                 postUi {
@@ -3362,7 +3362,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /**
      * Kandidat varian judul sama dari semua jalur: provider
-     * moviebox, kata polos +
+     * provider film, kata polos +
      * "[indonesian]", server + pencarian perangkat. Bukti
      * 2026-12-31: pencarian polos server tidak memuat series
      * utama Attack on Titan dan varian provider sendiri
@@ -3389,7 +3389,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val queries = listOf(stripped, plain, indoQuery)
             .distinct()
         val jobs = ArrayList<() -> List<CatalogItem>>()
-        for (provider in listOf("moviebox")) {
+        for (provider in listOf(Logic.FILM_PROVIDER)) {
             for (query in queries) {
                 jobs.add { api.search(provider, query, 1) }
             }
@@ -4760,7 +4760,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         coveredIds: Set<String>,
         onPartial: (List<PlaySource>, List<Caption>) -> Unit
     ): List<() -> Pair<List<PlaySource>, List<Caption>>> {
-        val allProviders = listOf("moviebox") +
+        val allProviders = listOf(Logic.FILM_PROVIDER) +
             Logic.ADULT_PROVIDERS
         val providers = allProviders
             .filter { it != detail.item.provider }
@@ -4782,10 +4782,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
     }
 
-    // Pencarian varian judul dewasa satu provider; moviebox
+    // Pencarian varian judul dewasa satu provider; provider film
     // dari perangkat, provider dewasa dari server.
     private fun adultVariantSearch(provider: String, detail: Api.Detail): List<CatalogItem> =
-        if (adultMode && provider == "moviebox") {
+        if (adultMode && provider == Logic.FILM_PROVIDER) {
             mobile.adultSearch(
                 Logic.cardTitle(detail.item),
                 1,
@@ -4902,7 +4902,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /**
      * Resolve sumber satu episode jalur sama putar biasa:
-     * provider sendiri (perangkat MovieBox + server), kosong
+     * provider sendiri (perangkat upstream + server), kosong
      * baru provider lain; urutan Dub Indonesia -> Sub
      * Indonesia -> Original -> bahasa lain (sortSources).
      * Dipakai auto-next dan preload episode berikut.
@@ -5653,7 +5653,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     /** Resolve mp4 penonton sendiri; label/kualitas host didahulukan. */
     private fun resolveViewerDirectMp4(meta: JSONObject): Pair<PlaySource, String>? = runCatching {
         val provider = Logic.normalizeProvider(
-            meta.optString("provider", "moviebox")
+            meta.optString("provider", Logic.FILM_PROVIDER)
         )
         val detail = enrichDetail(
             api.detail(
@@ -5874,7 +5874,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             detailPath = detailPath,
             provider = Logic.normalizeProvider(
                 meta?.optString("provider")
-                    ?.ifEmpty { "moviebox" } ?: "moviebox"
+                    ?.ifEmpty { Logic.FILM_PROVIDER } ?: Logic.FILM_PROVIDER
             ),
             adult = nowAdult
         )
@@ -7881,7 +7881,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             )
             meta != null -> Logic.preloadKey(
                 Logic.normalizeProvider(
-                    meta.optString("provider", "moviebox")
+                    meta.optString("provider", Logic.FILM_PROVIDER)
                 ),
                 meta.optString("detailPath"),
                 meta.optInt("se"),
@@ -7996,7 +7996,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             targetDetail = enrichDetail(
                 api.detail(
                     Logic.normalizeProvider(
-                        meta.optString("provider", "moviebox")
+                        meta.optString("provider", Logic.FILM_PROVIDER)
                     ),
                     meta.optString("detailPath"),
                     knownAdult = meta.optBoolean("adult"),

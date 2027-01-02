@@ -60,7 +60,7 @@ class Api {
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         // S1: token tidak ikut redirect lintas host; semua
-        // klien turunan (API/log/player/MovieBox) mewarisi.
+        // klien turunan (API/log/player/upstream) mewarisi.
         .addNetworkInterceptor(HttpGuard.tokenStripInterceptor())
         // Ping protokol WebSocket 20 detik: koneksi half-open
         // (NAT/router membuang sesi diam, jaringan pindah)
@@ -110,7 +110,7 @@ class Api {
      * token kosong menunggu token terbit (join/reconnect
      * mengambil token baru dulu) sampai batas waktu, lalu
      * RoomGateException. Request tidak pernah terkirim tanpa
-     * header token. Jalur MovieBox langsung dari perangkat
+     * header token. Jalur upstream langsung dari perangkat
      * tidak lewat sini dan tetap jalan dengan IP pengguna.
      */
     private fun requireRoomToken(): String {
@@ -127,8 +127,8 @@ class Api {
 
     /**
      * Path provider: id wajib dikenal dan ter-encode satu
-     * segmen. Provider lama MovieBox Web dari data lama
-     * dinormalisasi ke moviebox di batas ini saja;
+     * segmen. Provider web lama dari data lama
+     * dinormalisasi ke provider film di batas ini saja;
      * providerPathSegment sendiri menolak id itu.
      */
     private fun providerPath(provider: String, suffix: String): String {
@@ -466,11 +466,11 @@ class Api {
         return sources to captions
     }
 
-    // T2: client-token H5 dibuat lokal MovieBoxMobile
+    // T2: client-token H5 dibuat lokal MobileResolver
     // (rumus publik), bukan dari server ke host pihak ketiga.
 
     /**
-     * Token akun MovieBox dari server (login env Koyeb
+     * Token akun upstream dari server (login env Koyeb
      * pemilik di server, password tidak pernah ke APK):
      * wajib token room, kosong bila env mati/login gagal.
      * Gagal apa pun = kosong senyap, jalur visitor fallback.
@@ -484,7 +484,7 @@ class Api {
                 if (refresh) "?refresh=1" else ""
             val token = requireRoomToken()
             val req = Request.Builder()
-                .url(BASE + providerPath("moviebox", suffix))
+                .url(BASE + providerPath(Logic.FILM_PROVIDER, suffix))
                 .header(S.H_ROOM, token)
                 .apply { if (adult) header(S.H_ADULT, "1") }
                 .build()

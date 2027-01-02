@@ -2,9 +2,23 @@
 
 ## [Unreleased]
 
+### Removed
+
+- Nama upstream film utama tidak lagi tertulis polos di
+  repository aplikasi (0.1.78, pemilik 2027-01-02):
+  kelas resolver diganti nama MobileResolver, id
+  provider utama + id lama provider web-nya tersamar
+  di S (FILM_ID/FILM_ID_OLD, nilai kontrak server dan
+  data lama riwayat/sesi tidak berubah), komentar,
+  dokumen, baseline, dan nama tes menyebut upstream/
+  provider film saja. Tampilan memang sudah tanpa
+  nama itu sejak inisial hilang 0.1.76. Tes
+  namaUpstreamTidakTertulisPolos078. Belum terbukti
+  perangkat pemilik.
+
 ### Fixed
 
-- Ketahanan resolver ala MovieBox-Tui lebih dalam
+- Ketahanan resolver ala klien terminal upstream lebih dalam
   (0.1.77, pemilik 2027-01-02, implementasi ulang):
   bearer H5 basi (401/403 di jalur stream/search)
   dikosongkan lalu diulang sekali tanpa bearer
@@ -39,21 +53,21 @@
 
 ### Removed
 
-- MovieBox Web (MVW) dihapus tuntas + inisial MVB/MVW
+- provider web lama (MVW) dihapus tuntas + inisial MVB/MVW
   hilang dari tampilan (0.1.76, pemilik 2027-01-02):
-  provider `moviebox-web` tidak dikenal lagi
+  id provider web lama tidak dikenal lagi
   (providerPathSegment null), katalog/pencarian/detail/
-  varian hanya moviebox (+ provider dewasa/custom),
-  jalur H5 internal MovieBoxMobile tetap untuk moviebox.
+  varian hanya provider film (+ provider dewasa/custom),
+  jalur H5 internal MobileResolver tetap untuk provider film.
   Kartu/detail/status katalog tidak menampilkan MVB/MVW
   dan tidak menyisakan pemisah kosong; status normal
   "N judul", Mode Dewasa tetap XVD/NX/PNH/R34 + Mode
   Dewasa; inisial XVD/NX/PNH/R34/CSM tetap, tombol
   sumber tetap dub + resolusi. Log internal: MVW dibuang
   dari whitelist, MVB hanya enum log (bukan tampilan).
-  Riwayat/sesi/meta lama ber-provider moviebox-web
-  dinormalisasi ke moviebox. Tes
-  movieBoxWebDihapusInisialTampilanHilang. Belum terbukti
+  Riwayat/sesi/meta lama ber-provider web lama
+  dinormalisasi ke provider film utama. Tes
+  providerWebLamaDihapusInisialTampilanHilang. Belum terbukti
   perangkat pemilik.
 
 ### Fixed
@@ -74,7 +88,7 @@
   jalurTvChunkJalanAwalTanpaDobelAkhir. Belum terbukti
   perangkat pemilik.
 
-- Tiga teknik MovieBox-Tui website 0.20.289
+- Tiga teknik klien terminal upstream website 0.20.289
   diterapkan APK (0.1.74, pemilik 2027-01-02):
   resource placeholder dipulihkan lewat
   resource-position/v2 (maks 2/dub, hanya id +
@@ -114,7 +128,7 @@
   tag build) + User-Agent kecil + header
   cloudfront-viewer-address 0.0.0.0:443 lebih dulu,
   fallback identitas normal bila kosong/gagal
-  (MovieBox-Tui PR #294 terbukti live judul lain).
+  (klien terminal upstream PR #294 terbukti live judul lain).
   Katalog/detail/search/resource tidak berubah,
   gaid/build tidak diacak. Tes
   identitasMinimalPlayInfo. Belum terbukti perangkat
@@ -128,9 +142,8 @@
 
 ### Added
 
-- Login akun MovieBox dari env Koyeb pemilik (website
-  0.20.280): server login dengan MOVIEBOX_ACCOUNT +
-  MOVIEBOX_PASSWORD di env, APK mengambil token akun
+- Login akun upstream dari env Koyeb pemilik (website
+  0.20.280): server login dengan akun/password di env, APK mengambil token akun
   saja lewat endpoint ber-token room dan memakainya
   sebagai Bearer API mobile menggantikan visitor-login;
   password tidak pernah ada di APK/prefs/log, token
@@ -255,7 +268,7 @@
 - Feed Mode Dewasa menyesuaikan etalase asli provider:
   modul tabId=9 hari ini jadi chip sesudah Semua
   (sinkron harian, terpisah dari feed normal), modul
-  diambil per tabCode murni MovieBox, pelengkap
+  diambil per tabCode murni upstream, pelengkap
   pencarian kata hanya bila etalase tipis sehingga
   katalog dewasa tidak itu-itu saja. Paritas website
   0.20.278.
@@ -462,7 +475,7 @@
 
 - Feed + search langsung provider, sinkron harian beranda
   (pemilik 2027-01-01): beranda Semua/modul feed diambil
-  langsung dari etalase MovieBox tabId=0 di perangkat
+  langsung dari etalase upstream tabId=0 di perangkat
   (server fallback), modul feed provider jadi chip
   dinamis, fetch dobel MVW dibuang, cache katalog hanya
   dipulihkan hari sama (Asia/Jakarta) dan umur <30 menit.
@@ -512,7 +525,7 @@
 
 ### Fixed
 
-- Anime hentai/ecchi upstream MovieBox lolos ke mode
+- Anime hentai/ecchi upstream upstream lolos ke mode
   biasa tanpa flag dewasa (laporan pemilik 2026-12-31,
   judul polos "Chuhai Lips" genre Ecchi): pencarian
   perangkat, pencarian H5, katalog, riwayat, dan detail
@@ -582,7 +595,7 @@
 - IDLIX tidak keputar/kadang sumber kosong: mp4 IDLIX
   diputar langsung lokal (proksi ditolak CDN 428, log
   Koyeb), gerbang sumber dicoba ulang maks 3x, resolver
-  MovieBox tidak lagi jalan untuk detail IDLIX.
+  upstream tidak lagi jalan untuk detail IDLIX.
 - Klik poster responsif: kerangka detail poster+judul
   tampil seketika, detail+sumber menyusul; cache detail
   5 menit untuk klik ulang.
@@ -657,7 +670,7 @@
   "Attack on Titan [Indonesian]" rating 6.6 hanya
   season 4 dan dub-nya "Indonesian sub", sumber semua
   season count 0; series benar menurut aplikasi
-  MovieBox pemilik adalah "Attack on Titan S1-S6"
+  upstream pemilik adalah "Attack on Titan S1-S6"
   2013 rating 9.1 dengan pemilih Indonesian dub dari
   pencarian perangkat/mobile, yang tidak pernah dicari
   karena detail hanya mengambil subject sendiri dan
@@ -724,7 +737,7 @@
   kartu judul sama (bukan kartu terpisah, keputusan
   pemilik 08:43): kartu bertanda jelas Dub Indonesia di
   pencarian/katalog/riwayat/detail dan diangkat
-  urutannya, pencarian perangkat MovieBox pelengkap
+  urutannya, pencarian perangkat upstream pelengkap
   menemukan varian itu, dan detail mengumpulkan semua
   varian judul sama termasuk subject [Indonesian]
   provider lain dengan sumber Dub Indonesia teratas.
@@ -776,7 +789,7 @@
   sama untuk semua instalasi. String profil perangkat
   tersamar lewat S; nilai profil yang terbukti diterima
   upstream tidak diubah.
-- Host/endpoint MovieBox dan kunci tanda tangan dipecah dua
+- Host/endpoint upstream dan kunci tanda tangan dipecah dua
   potong tersamar, didekode sesaat per request/tanda tangan
   dan array kunci dihapus sesudah pakai; tidak disimpan
   terdekode seumur proses. Batas jujur: kunci aplikasi
@@ -789,7 +802,7 @@
 - Katalog/detail/search/sumber/sections/client-token ke
   server sendiri wajib token room: token kosong menunggu
   token terbit lalu gagal sebagai gerbang room, request
-  tidak pernah terkirim tanpa token. Jalur MovieBox
+  tidak pernah terkirim tanpa token. Jalur upstream
   langsung dari perangkat tetap (wajib IP pengguna).
 - Token visitor hanya di memori: tidak persisten di disk,
   tidak masuk log, dibersihkan saat keluar room, ganti
@@ -1019,7 +1032,7 @@
 - Episode berikut dimuat di latar belakang selagi episode
   sekarang diputar (preload mulai sisa <=120 detik atau
   80% durasi, sama website): sumber di-resolve jalur sama
-  putar biasa (perangkat MovieBox + server, urutan Dub
+  putar biasa (perangkat upstream + server, urutan Dub
   Indonesia, Sub Indonesia, Original, bahasa lain),
   didaftarkan ke proksi token room, dan manifest/range
   awal dihangatkan terbatas. Tanpa player kedua supaya
@@ -1082,7 +1095,7 @@
 
 - mp4 tanpa varian terbukti (DASH/HLS/server) diputar
   langsung dari perangkat yang me-resolve: mp4 resource
-  MovieBox terikat IP peminta dan proksi server ditolak
+  upstream terikat IP peminta dan proksi server ditolak
   CDN 428 (log pemilik Tukang Ojek Pengkolan S1 E17,
   hanya 2 mp4). Register-source tetap jalan dan sync
   tetap id proksi + meta; URL langsung hanya lokal,
@@ -1187,7 +1200,7 @@
 - Kategori kata-cari dewasa diisi pencarian sinonim
   dua halaman upstream per halaman katalog lalu
   dedupe+saring, tidak lagi hanya segelintir judul.
-- Pencarian dewasa MovieBox dari perangkat yang gagal
+- Pencarian dewasa upstream dari perangkat yang gagal
   memakai cadangan katalog Midnight disaring ketat,
   bukan label "sebagian sumber gagal" permanen.
 
@@ -1241,7 +1254,7 @@
   (tidak menulis prefs tiap anchor 5 detik); ekstensi
   subtitle asal dipertahankan sesudah register opaque;
   decode poster Glide dibatasi ukuran kartu; API server +
-  MovieBox ber-callTimeout dan body maks 4 MB (player/
+  upstream ber-callTimeout dan body maks 4 MB (player/
   WebSocket dikecualikan); bytecode turun ke Java 1.8
   (target 17 belum terbukti di ART Android 6 STB).
 - Audit loop putaran 8 (verifikasi sudut berbeda + saudara):
@@ -1350,7 +1363,7 @@
   hilang.
 
 - Tools audit keamanan CI: CodeQL (java-kotlin), gitleaks
-  (allowlist hanya kunci publik MovieBox), dan OSV-Scanner
+  (allowlist hanya kunci publik upstream), dan OSV-Scanner
   atas gradle.lockfile yang dibuat di CI.
 
 - Audit loop putaran 7 (room/layar): layar Riwayat,
@@ -1380,7 +1393,7 @@
   lebar) dan fokus D-pad dipulihkan sesudah daftar
   diperbarui, tidak loncat ke atas tiap halaman berikut.
 
-- Katalog/pencarian dewasa MovieBox dari perangkat yang
+- Katalog/pencarian dewasa upstream dari perangkat yang
   gagal total (jaringan/wilayah/token) kini error + tombol
   Coba lagi, bukan "tidak ada hasil" yang menghentikan
   pagination diam-diam.
@@ -1484,10 +1497,10 @@
   website (Semua/Midnight/Hentai/Adult/Erotic/JAV/Ecchi/
   Porn/Uncensored/Sex/Anime Hentai + section provider
   dewasa), chip normal tidak tampil lagi di mode dewasa.
-  MovieBox masuk katalog dewasa dari perangkat (Midnight
+  upstream masuk katalog dewasa dari perangkat (Midnight
   tabId=9 + pencarian dewasa bertanda tangan header mode
   keluarga 0, bearer dewasa terpisah), bukan film normal
-  server; pencarian dewasa MovieBox juga dari perangkat,
+  server; pencarian dewasa upstream juga dari perangkat,
   sumber judul dewasa memakai bearer dewasa, poster mentah
   lewat proksi poster server.
 - Kartu dewasa dirapikan sama website (screenshot pemilik
@@ -1516,7 +1529,7 @@
   penonton mode biasa (tidak tertinggal film lama); penonton
   memilih sumber tidak merebut sync host; sumber gagal otomatis
   mencoba sumber berikutnya maks 2x; label sumber identik
-  bernomor; token tamu MovieBox kedaluwarsa login ulang sekali;
+  bernomor; token tamu upstream kedaluwarsa login ulang sekali;
   respons server non-JSON jadi pesan ramah; subtitle .ass
   dikenali; ekstensi stream berquery dibaca benar.
 - Audit lifecycle/race: loop anchor/ping player tidak lagi
@@ -1674,6 +1687,6 @@
   HP sentuh + STB/TV D-pad satu APK, tema gelap ala website.
 - Gabung/buat room, katalog gabungan MVB+MVW, kategori, pencarian.
 - Detail, episode, sumber semua dub (Indonesia teratas),
-  resolve MovieBox dari perangkat + register proksi server.
+  resolve upstream dari perangkat + register proksi server.
 - Player ExoPlayer DASH/HLS/mp4 + subtitle, chat room,
   sync host/penonton (url/play/pause/seek/anchor/stop).

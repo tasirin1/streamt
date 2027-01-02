@@ -73,7 +73,7 @@ data class PlaySource(
     val ext: String,
     val origin: String, // "browser" (resolve perangkat) atau "server" (sudah proksi)
     val signCookie: String = "",
-    val provider: String = "moviebox",
+    val provider: String = Logic.FILM_PROVIDER,
 )
 
 data class Caption(
@@ -140,6 +140,14 @@ object Logic {
     val SERVER_BASE: String
         get() = S.SERVER_BASE
 
+    // Id provider film utama (tersamar di S): nilai kontrak
+    // server/data lama tidak berubah, namanya tidak tertulis
+    // polos di repository (pemilik 2027-01-02).
+    val FILM_PROVIDER: String
+        get() = S.FILM_ID
+    val FILM_PROVIDER_OLD: String
+        get() = S.FILM_ID_OLD
+
     const val NETWORK_ERROR =
         "Tidak bisa terhubung ke server. Cek koneksi internet lalu coba lagi."
     const val GENERIC_ERROR = "Terjadi gangguan. Coba lagi sebentar lagi."
@@ -176,7 +184,7 @@ object Logic {
     /** 401 server = token room tidak dikenal lagi (mis. server redeploy). */
     fun isRoomGateError(status: Int): Boolean = status == 401
 
-    // Identitas klien MovieBox adalah kontrak terbukti:
+    // Identitas klien upstream adalah kontrak terbukti:
     // nilai acak per instalasi (0.1.31) membuat upstream
     // menolak jalur perangkat dan sumber kosong semua
     // judul (log pemilik 2026-12-31 07:01 WIB). Nilai
@@ -706,7 +714,7 @@ object Logic {
 
     /** Provider yang dikenal aplikasi; di luar ini ditolak. */
     val KNOWN_PROVIDERS = setOf(
-        "moviebox",
+        FILM_PROVIDER,
         "xvideos",
         "xnxx",
         "pornhub",
@@ -717,15 +725,15 @@ object Logic {
     fun isKnownProvider(provider: String): Boolean = provider.trim() in KNOWN_PROVIDERS
 
     /**
-     * Provider lama MovieBox Web (dihapus 0.1.76) dinormalisasi
-     * ke moviebox hanya untuk data lama (riwayat/sesi/meta
+     * Provider lama provider web lama (dihapus 0.1.76) dinormalisasi
+     * ke provider film hanya untuk data lama (riwayat/sesi/meta
      * host versi lama); id itu sendiri tidak lagi dikenal
      * sebagai provider/path (providerPathSegment null).
      */
     fun normalizeProvider(provider: String): String = if (
-        provider.trim() == "moviebox-web"
+        provider.trim() == FILM_PROVIDER_OLD
     ) {
-        "moviebox"
+        FILM_PROVIDER
     } else {
         provider.trim()
     }
@@ -772,7 +780,7 @@ object Logic {
     }
 
     /**
-     * Token akun MovieBox dari server (login env Koyeb pemilik):
+     * Token akun upstream dari server (login env Koyeb pemilik):
      * hanya bentuk token wajar yang diterima, kosong/aneh =
      * kosong supaya jalur visitor fallback. Token hanya memori
      * proses di pemanggil, tidak pernah prefs/log.
@@ -967,7 +975,7 @@ object Logic {
     }
 
     /**
-     * Data MovieBox perangkat null = semua host gagal
+     * Data upstream perangkat null = semua host gagal
      * (jaringan/wilayah/token), bukan katalog kosong: lempar
      * error supaya UI menampilkan Coba lagi, bukan "tidak ada
      * hasil" + pagination berhenti selamanya.
@@ -1107,7 +1115,7 @@ object Logic {
      * Identitas minimal khusus play-info (pemilik
      * 2027-01-02: akun sama penuh di aplikasi resmi,
      * pratinjau 15:02 di sini walau token akun terpakai).
-     * Referensi publik MovieBox-Tui PR #294 membuktikan
+     * Referensi publik klien terminal upstream PR #294 membuktikan
      * live: identitas penuh (version_name/model/region/
      * timezone/dll) dijawab stream pratinjau 900 detik
      * untuk sebagian judul; identitas kecil ini (package,
@@ -1310,7 +1318,7 @@ object Logic {
         budgetMs: Long = CAPTION_HUNT_BUDGET_MS
     ): Long = (budgetMs - (nowMs - startMs)).coerceAtLeast(0)
 
-    // Ketahanan resolver ala MovieBox-Tui (0.1.77,
+    // Ketahanan resolver ala klien terminal upstream (0.1.77,
     // implementasi ulang): bearer H5 basi pulih sekali,
     // failover host lebih dalam terbatas, token
     // single-flight, deadline resolver parsial aman.
@@ -1508,7 +1516,7 @@ object Logic {
      * bukan kartu terpisah): kartu wakilnya diberi tanda
      * Dub Indonesia, bukan hilang ter-dedupe. Subject
      * rentang season ("Attack on Titan S1-S6" rating 9.1,
-     * bukti aplikasi MovieBox pemilik 2026-12-31) juga
+     * bukti aplikasi upstream pemilik 2026-12-31) juga
      * judul yang sama dan jadi wakil kartu: varian
      * [Indonesian] rating 6.6 yang terbukti subject S4
      * Indonesian sub tidak boleh diangkat sebagai wakil.
@@ -1635,9 +1643,9 @@ object Logic {
 
     /**
      * Kandidat mp4 langsung dari perangkat yang me-resolve:
-     * mp4 resource MovieBox terikat IP peminta, proksi server
+     * mp4 resource upstream terikat IP peminta, proksi server
      * ditolak CDN 428, sedangkan perangkat ini diberi URL
-     * untuk IP-nya sendiri. Hanya mp4 browser MovieBox
+     * untuk IP-nya sendiri. Hanya mp4 browser upstream
      * https publik tanpa signCookie. URL hanya diputar lokal;
      * sync tetap id proksi + meta, tidak disiarkan ke penonton.
      */
@@ -1657,7 +1665,7 @@ object Logic {
         val host = authority.substringBefore(":").lowercase()
             .trimEnd('.')
         val providerOk = normalizeProvider(source.provider) ==
-            "moviebox"
+            FILM_PROVIDER
         val formatOk = source.ext.lowercase() == "mp4"
         val eligible = source.origin == "browser" &&
             providerOk &&
@@ -1774,14 +1782,14 @@ object Logic {
     }
 
     /**
-     * Inisial sumber untuk TAMPILAN (0.1.76): MovieBox tanpa
+     * Inisial sumber untuk TAMPILAN (0.1.76): upstream tanpa
      * inisial (kosong, pemanggil menyaring pemisah), provider
      * lain tetap XVD/NX/PNH/R34/CSM.
      */
     fun providerInitial(provider: String): String = when (
         normalizeProvider(provider)
     ) {
-        "moviebox" -> ""
+        FILM_PROVIDER -> ""
         "xvideos" -> "XVD"
         "xnxx" -> "NX"
         "pornhub" -> "PNH"
@@ -1791,13 +1799,13 @@ object Logic {
 
     /**
      * Inisial provider untuk log internal saja (whitelist
-     * enum, tidak tampil): MovieBox tetap MVB supaya log
+     * enum, tidak tampil): upstream tetap MVB supaya log
      * server bisa membedakan sumber; MVW sudah dibuang.
      */
     fun providerLogInitial(provider: String): String = when (
         normalizeProvider(provider)
     ) {
-        "moviebox" -> "MVB"
+        FILM_PROVIDER -> "MVB"
         "xvideos" -> "XVD"
         "xnxx" -> "NX"
         "pornhub" -> "PNH"
@@ -1847,7 +1855,7 @@ object Logic {
 
     /**
      * Label status katalog: normal cukup jumlah judul
-     * (inisial MovieBox tidak tampil, 0.1.76), dewasa tetap
+     * (inisial upstream tidak tampil, 0.1.76), dewasa tetap
      * menyebut inisial provider dewasa + Mode Dewasa.
      */
     fun catalogStatusLabel(
@@ -1868,7 +1876,7 @@ object Logic {
     /**
      * Chip kategori provider dewasa dikunci prefix provider
      * ("xvideos:trending") supaya tidak bertabrakan dengan
-     * section MovieBox; parse mengembalikan provider + key asli.
+     * section upstream; parse mengembalikan provider + key asli.
      */
     fun adultSectionKey(provider: String, key: String): String =
         "$provider:$key"
@@ -1882,7 +1890,7 @@ object Logic {
 
     /**
      * Kategori Mode Dewasa sama website: katalog utama
-     * MovieBox dewasa (adult:9/Midnight) + kata cari nyata,
+     * upstream dewasa (adult:9/Midnight) + kata cari nyata,
      * sesudahnya section nyata provider dewasa. Chip normal
      * (Trending/Hollywood/dst) TIDAK tampil di mode dewasa —
      * klarifikasi pemilik 2026-12-29 20:08 WIB.
@@ -2079,7 +2087,7 @@ object Logic {
     }
 
     /**
-     * Kata cari katalog dewasa MovieBox dari perangkat;
+     * Kata cari katalog dewasa upstream dari perangkat;
      * null = katalog utama adult:9 (tab-operating tabId=9).
      */
     fun adultKeyword(section: String): String? =
@@ -2119,7 +2127,7 @@ object Logic {
         .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toSet()
 
     /**
-     * Item relevan kategori kata-cari dewasa. MovieBox
+     * Item relevan kategori kata-cari dewasa. upstream
      * (pencarian kategori dari perangkat) dan kategori
      * non-kata-cari (Semua/Midnight/section provider)
      * tidak disaring; provider dewasa wajib cocok.
@@ -2142,7 +2150,7 @@ object Logic {
     fun filterAdultCategory(items: List<CatalogItem>, section: String): List<CatalogItem> =
         items.filter { matchesAdultCategory(it, section) }
 
-    /** Saring ketat termasuk MovieBox (cadangan katalog Midnight). */
+    /** Saring ketat termasuk upstream (cadangan katalog Midnight). */
     fun filterAdultCategoryStrict(items: List<CatalogItem>, section: String): List<CatalogItem> {
         val terms = adultCategoryTerms(section)
         if (terms.isEmpty()) return items
@@ -2180,7 +2188,7 @@ object Logic {
      * Relevansi pencarian dewasa: hasil provider dewasa
      * wajib mengandung minimal satu kata cari berarti di
      * judul/genre; hasil generik provider dibuang. Judul
-     * film (MovieBox) tidak disaring — pencarian upstream
+     * film (upstream) tidak disaring — pencarian upstream
      * sudah relevan dan judul terjemahan bisa beda kata.
      */
     fun filterAdultSearch(items: List<CatalogItem>, query: String): List<CatalogItem> {
@@ -2195,7 +2203,7 @@ object Logic {
         }
     }
 
-    // Varian Dub Indonesia MovieBox tampil sebagai kartu
+    // Varian Dub Indonesia upstream tampil sebagai kartu
     // tersendiri berjudul "... [Indonesian]" (bukti pemilik
     // 2026-12-31 dari aplikasi lain): bukan sekadar pilihan
     // dub tersembunyi di detail. Tag bahasa di ekor judul
@@ -2354,7 +2362,7 @@ object Logic {
                 feedSectionCode(section).isNotEmpty() -> section
                 parseAdultSection(section) != null -> section
                 // Section provider dewasa: key polos tanpa
-                // prefix section normal MovieBox.
+                // prefix section normal upstream.
                 section.isNotEmpty() && !section.contains(":") -> section
                 else -> "adult:9"
             }
@@ -2420,8 +2428,8 @@ object Logic {
     fun decodeHistory(raw: String): List<CatalogItem> =
         raw.lines().mapNotNull { line ->
             val c = line.split("\t")
-            // Riwayat lama MovieBox Web dinormalisasi ke
-            // moviebox (judul sama, detailPath sama); provider
+            // Riwayat lama provider web lama dinormalisasi ke
+            // provider film (judul sama, detailPath sama); provider
             // asing yang sudah dihapus disaring, bukan kartu
             // mati.
             val provider = normalizeProvider(c[0])
@@ -2463,13 +2471,13 @@ object Logic {
 
     // Mode Dewasa: provider dewasa khusus thumbnail lebar
     // 1 kolom + direct-play, dikunci jenis provider (bukan flag
-    // mode/item), sama website. MovieBox tetap poster tegak.
+    // mode/item), sama website. upstream tetap poster tegak.
     val ADULT_PROVIDERS = listOf("xvideos", "xnxx", "pornhub", "rule34video")
 
     fun isAdultProvider(provider: String): Boolean =
         provider in ADULT_PROVIDERS
 
-    // Upstream MovieBox mencampur anime hentai/ecchi ke
+    // Upstream upstream mencampur anime hentai/ecchi ke
     // katalog dan pencarian mode biasa tanpa flag dewasa
     // (laporan pemilik 2026-12-31, judul polos "Chuhai
     // Lips" genre Ecchi), jadi disaring di aplikasi dengan
@@ -3119,7 +3127,7 @@ object Logic {
     // Bug pemilik 2026-12-31 10:10: detail "Attack on Titan
     // [Indonesian]" hanya S4 (16 episode, dub terbukti
     // "Indonesian sub"), sumber semua count 0, "bukan ini
-    // loh". Subject MovieBox terpecah per season/bahasa:
+    // loh". Subject upstream terpecah per season/bahasa:
     // satu judul satu detail wajib menggabung episode+dub
     // semua varian judul sama (provider sendiri + lain),
     // wakilnya detail terlengkap mulai S1. Dulu fetchDetail
@@ -3239,7 +3247,7 @@ object Logic {
     /**
      * Rentang season di ekor judul ("S1-S6" = 6, "S1-S4"
      * = 4, tanpa rentang = 0): subject series utama
-     * lengkap di aplikasi MovieBox berjudul begitu
+     * lengkap di aplikasi upstream berjudul begitu
      * (bukti pemilik 2026-12-31: "Attack on Titan S1-S6"
      * 2013 rating 9.1, pemilih Indonesian dub, episode
      * 01 dst), sedangkan varian "[Indonesian]" rating
@@ -4906,7 +4914,7 @@ object Logic {
         vipLocked.isEmpty() || vipLocked.all { it }
 
     /**
-     * Caption dummy upstream (MovieBox-Tui, website
+     * Caption dummy upstream (klien terminal upstream, website
      * 0.20.289): berkas <=50 byte bukan subtitle
      * sungguhan dan tidak boleh menempati pilihan
      * Indonesia. Tanpa field ukuran = bukan dummy;
@@ -4920,7 +4928,7 @@ object Logic {
     /**
      * URL klip placeholder/iklan yang tidak boleh tampil
      * sebagai sumber. Klip notice dikenali sempit
-     * (MovieBox-Tui, website 0.20.289): path /notice.mp4
+     * (klien terminal upstream, website 0.20.289): path /notice.mp4
      * + hash klip dikenal, bukan substring "notice"
      * luas yang membuang judul sah seperti Red Notice.
      */
@@ -4945,7 +4953,7 @@ object Logic {
     }
 
     /**
-     * Pemulihan resource-position/v2 (MovieBox-Tui,
+     * Pemulihan resource-position/v2 (klien terminal upstream,
      * website 0.20.289): resource/v2 kadang memberi
      * klip placeholder, bukan file asli. Kandidat hanya
      * diterima bila https, bukan placeholder lagi, dan

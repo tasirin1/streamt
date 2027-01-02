@@ -4,7 +4,7 @@ import okhttp3.Interceptor
 import okhttp3.Response
 
 /**
- * Penjaga HTTP bersama API/player/poster/MovieBox:
+ * Penjaga HTTP bersama API/player/poster/upstream:
  * token tidak ikut redirect lintas host dan body respons
  * ber-cap terbukti (S1/R4 challenge v0.1.63).
  */

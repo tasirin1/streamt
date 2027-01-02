@@ -3,13 +3,13 @@ title = "tasirin-streaming-android"
 [extend]
 useDefault = true
 
-# Kunci tanda tangan aplikasi MovieBox tertanam di klien web
-# publik (bukan secret pemilik, lihat MovieBoxMobile.kt) dan
+# Kunci tanda tangan aplikasi upstream tertanam di klien web
+# publik (bukan secret pemilik, lihat MobileResolver.kt) dan
 # gaid contoh perangkat: bukan kredensial.
 [[allowlists]]
-description = "kunci publik MovieBox + gaid contoh"
+description = "kunci publik upstream + gaid contoh"
 regexes = [
   '''NzZpUmwwN3MweFNOOWpxbUVXQXQ3OUVCSlp1bElRSXNWNjRGWnIyTw==''',
   '''1b2212c1-dadf-43c3-a0c8-bd6ce48ae22d''',
 ]
-paths = ['''MovieBoxMobile\.kt$''']
+paths = ['''MobileResolver\.kt$''']

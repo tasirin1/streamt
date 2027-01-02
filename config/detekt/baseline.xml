@@ -5,8 +5,8 @@
     <ID>ComplexCondition:MainActivity.kt$MainActivity$restore &amp;&amp; cachedCatalogItems.isNotEmpty() &amp;&amp; cachedCatalogSection == currentSection &amp;&amp; cachedCatalogAdult == adultMode</ID>
     <ID>ComplexCondition:MainActivity.kt$MainActivity$screenKind == "player" &amp;&amp; followingRoom &amp;&amp; state != null &amp;&amp; state.optString("url").isNotEmpty() &amp;&amp; Logic.shouldApplyRejoinState(api.isHost, player != null)</ID>
     <ID>ComplexCondition:MainActivity.kt$MainActivity.&lt;no name provided&gt;$detail != null &amp;&amp; ep != null &amp;&amp; next != null &amp;&amp; playerErrorFallbacks &lt; 2</ID>
-    <ID>ComplexCondition:MovieBoxMobile.kt$MovieBoxMobile$!(se == 0 &amp;&amp; ep == 0) &amp;&amp; code !in codes &amp;&amp; code != 0</ID>
-    <ID>ComplexCondition:MovieBoxMobile.kt$MovieBoxMobile$authRetry &amp;&amp; usedBearer.isNotEmpty() &amp;&amp; (resp.code == 401 || resp.code == 403 || message.contains("token", true) || message.contains("unauthorized", true))</ID>
+    <ID>ComplexCondition:MobileResolver.kt$MobileResolver$!(se == 0 &amp;&amp; ep == 0) &amp;&amp; code !in codes &amp;&amp; code != 0</ID>
+    <ID>ComplexCondition:MobileResolver.kt$MobileResolver$authRetry &amp;&amp; usedBearer.isNotEmpty() &amp;&amp; (resp.code == 401 || resp.code == 403 || message.contains("token", true) || message.contains("unauthorized", true))</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun onJoined(json: JSONObject)</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun applyRemoteState(state: JSONObject)</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun loadSources(detail: Api.Detail, ep: Episode, box: LinearLayout)</ID>
@@ -19,12 +19,12 @@
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun showSearch(initialQuery: String = "")</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun showSettings(focusTarget: String = "")</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun startPlayer( url: String, title: String, ext: String, positionSec: Double, playing: Boolean, )</ID>
-    <ID>CyclomaticComplexMethod:MovieBoxMobile.kt$MovieBoxMobile$fun adultCatalog( page: Int, provider: String = "moviebox", ): List&lt;CatalogItem&gt;</ID>
-    <ID>CyclomaticComplexMethod:MovieBoxMobile.kt$MovieBoxMobile$fun sources( detailId: String, dubs: List&lt;Dub&gt;, se: Int, ep: Int, adult: Boolean = false, provider: String = "moviebox", ): Pair&lt;List&lt;PlaySource&gt;, List&lt;Caption&gt;&gt;</ID>
-    <ID>CyclomaticComplexMethod:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
+    <ID>CyclomaticComplexMethod:MobileResolver.kt$MobileResolver$fun adultCatalog( page: Int, provider: String = Logic.FILM_PROVIDER, ): List&lt;CatalogItem&gt;</ID>
+    <ID>CyclomaticComplexMethod:MobileResolver.kt$MobileResolver$fun sources( detailId: String, dubs: List&lt;Dub&gt;, se: Int, ep: Int, adult: Boolean = false, provider: String = Logic.FILM_PROVIDER, ): Pair&lt;List&lt;PlaySource&gt;, List&lt;Caption&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:MobileResolver.kt$MobileResolver$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
     <ID>LargeClass:Logic.kt$Logic</ID>
     <ID>LargeClass:S.kt$S</ID>
-    <ID>LargeClass:MovieBoxMobile.kt$MovieBoxMobile</ID>
+    <ID>LargeClass:MobileResolver.kt$MobileResolver</ID>
     <ID>LargeClass:LogicTest.kt$LogicTest</ID>
     <ID>LargeClass:MainActivity.kt$MainActivity : AppCompatActivityRoomListener</ID>
     <ID>LongMethod:Api.kt$Api.&lt;no name provided&gt;$override fun onMessage(webSocket: WebSocket, text: String)</ID>
@@ -43,11 +43,11 @@
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun showSearch(initialQuery: String = "")</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun showSettings(focusTarget: String = "")</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun startPlayer( url: String, title: String, ext: String, positionSec: Double, playing: Boolean, )</ID>
-    <ID>LongMethod:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
+    <ID>LongMethod:MobileResolver.kt$MobileResolver$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
     <ID>LongParameterList:MainActivity.kt$MainActivity$( detail: Api.Detail, ep: Episode, source: PlaySource, captions: List&lt;Caption&gt;, sources: List&lt;PlaySource&gt; = listOf(source), startPositionSec: Double? = null, startPlaying: Boolean = true, )</ID>
     <ID>LongParameterList:Logic.kt$Logic$( titleA: String, yearA: String, titleB: String, yearB: String, typeA: String = "", typeB: String = "", )</ID>
-    <ID>LongParameterList:MovieBoxMobile.kt$MovieBoxMobile$( detailId: String, dubs: List&lt;Dub&gt;, se: Int, ep: Int, adult: Boolean = false, provider: String = "moviebox", )</ID>
-    <ID>LoopWithTooManyJumpStatements:MovieBoxMobile.kt$MovieBoxMobile$for</ID>
+    <ID>LongParameterList:MobileResolver.kt$MobileResolver$( detailId: String, dubs: List&lt;Dub&gt;, se: Int, ep: Int, adult: Boolean = false, provider: String = Logic.FILM_PROVIDER, )</ID>
+    <ID>LoopWithTooManyJumpStatements:MobileResolver.kt$MobileResolver$for</ID>
     <ID>MagicNumber:Api.kt$Api$1000</ID>
     <ID>MagicNumber:Api.kt$Api$1001</ID>
     <ID>MagicNumber:Api.kt$Api$60</ID>
@@ -176,25 +176,25 @@
     <ID>MagicNumber:MainActivity.kt$MainActivity.CatalogAdapter$54</ID>
     <ID>MagicNumber:MainActivity.kt$MainActivity.CatalogAdapter$6</ID>
     <ID>MagicNumber:MainActivity.kt$MainActivity.CatalogAdapter$8</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$10</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$100</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$10000</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$102400</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$20</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$24</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$3</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$4</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$401</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$403</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$50</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$500</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$50020134</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$6</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$7</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$8</ID>
-    <ID>MagicNumber:MovieBoxMobile.kt$MovieBoxMobile$9</ID>
-    <ID>NestedBlockDepth:MovieBoxMobile.kt$MovieBoxMobile$fun adultCatalog( page: Int, provider: String = "moviebox", ): List&lt;CatalogItem&gt;</ID>
-    <ID>NestedBlockDepth:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$10</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$100</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$10000</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$102400</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$20</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$24</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$3</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$4</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$401</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$403</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$50</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$500</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$50020134</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$6</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$7</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$8</ID>
+    <ID>MagicNumber:MobileResolver.kt$MobileResolver$9</ID>
+    <ID>NestedBlockDepth:MobileResolver.kt$MobileResolver$fun adultCatalog( page: Int, provider: String = Logic.FILM_PROVIDER, ): List&lt;CatalogItem&gt;</ID>
+    <ID>NestedBlockDepth:MobileResolver.kt$MobileResolver$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
     <ID>ReturnCount:Api.kt$Api.&lt;no name provided&gt;$override fun onMessage(webSocket: WebSocket, text: String)</ID>
     <ID>ReturnCount:Logic.kt$Logic$fun canCrossMatch(detail: CatalogItem, match: CatalogItem): Boolean</ID>
     <ID>ReturnCount:Logic.kt$Logic$fun orderCatalog( items: List&lt;CatalogItem&gt;, adultMode: Boolean, ): List&lt;CatalogItem&gt;</ID>
@@ -203,15 +203,15 @@
     <ID>ReturnCount:MainActivity.kt$MainActivity$private fun flyDanmaku(msg: String)</ID>
     <ID>ReturnCount:MainActivity.kt$MainActivity$private fun maybeAutoNext()</ID>
     <ID>ReturnCount:MainActivity.kt$MainActivity$private fun playNextEpisodeNow()</ID>
-    <ID>ReturnCount:MovieBoxMobile.kt$MovieBoxMobile$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
+    <ID>ReturnCount:MobileResolver.kt$MobileResolver$private fun request( path: String, method: String = "GET", body: String? = null, authRetry: Boolean = true, adult: Boolean = false, ): JSONObject?</ID>
     <ID>SwallowedException:LogicTest.kt$LogicTest$e: java.io.IOException</ID>
     <ID>SwallowedException:MainActivity.kt$MainActivity$e: Api.RoomGateException</ID>
     <ID>ThrowsCount:Api.kt$Api$private fun readJson(response: Response): JSONObject</ID>
     <ID>TooGenericExceptionCaught:MainActivity.kt$MainActivity$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:MovieBoxMobile.kt$MovieBoxMobile$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MobileResolver.kt$MobileResolver$e: Exception</ID>
     <ID>TooManyFunctions:Api.kt$Api</ID>
     <ID>TooManyFunctions:Logic.kt$Logic</ID>
     <ID>TooManyFunctions:MainActivity.kt$MainActivity : AppCompatActivityRoomListener</ID>
-    <ID>TooManyFunctions:MovieBoxMobile.kt$MovieBoxMobile</ID>
+    <ID>TooManyFunctions:MobileResolver.kt$MobileResolver</ID>
   </CurrentIssues>
 </SmellBaseline>

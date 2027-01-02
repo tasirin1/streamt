@@ -19,7 +19,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Resolve sumber MovieBox dari perangkat pengguna (IP Indonesia),
+ * Resolve sumber upstream dari perangkat pengguna (IP Indonesia),
  * sama seperti browser di website: IP server ditolak wilayah,
  * perangkat tidak. Hasilnya didaftarkan ke proksi server room
  * supaya penonton lain memutar alamat opaque yang sama.
@@ -41,14 +41,14 @@ data class SourceRequest(
     val detailLabel: String = ""
 )
 
-class MovieBoxMobile(
+class MobileResolver(
     private val http: OkHttpClient,
     // Identitas terbukti diterima upstream, tersamar di S:
     // acak per instalasi (0.1.31) ditolak upstream dan
     // sumber kosong semua judul di perangkat pemilik.
     private val gaid: String = S.GAID,
     private val clientBuild: String = S.CLIENT_BUILD,
-    // Token akun MovieBox dari server (login env Koyeb
+    // Token akun upstream dari server (login env Koyeb
     // pemilik): (adult, refresh) -> token/kosong. Password
     // tidak pernah ada di APK; kosong = visitor fallback.
     private val accountTokenProvider: (Boolean, Boolean) -> String =
@@ -110,7 +110,7 @@ class MovieBoxMobile(
     // walau bearer akun valid (pemilik 2027-01-02, akun
     // sama penuh di aplikasi resmi); bentuk kecil ini +
     // cloudfront-viewer-address ditahan terbukti live
-    // dijawab penuh (MovieBox-Tui PR #294). Device/gaid/
+    // dijawab penuh (klien terminal upstream PR #294). Device/gaid/
     // build sama persis identitas normal, tidak diacak.
     private val clientInfoMinimal = JSONObject().apply {
         for ((key, value) in Logic.minimalPlayClientInfo(
@@ -645,7 +645,7 @@ class MovieBoxMobile(
         for (i in 0 until arr.length()) {
             if (out.size >= MAX_CAPTIONS) return
             val c = arr.optJSONObject(i) ?: continue
-            // Caption dummy <=50 byte (MovieBox-Tui,
+            // Caption dummy <=50 byte (klien terminal upstream,
             // website 0.20.289) tidak menempati pilihan
             // subtitle Indonesia.
             val dummy = Logic.captionDummy(
@@ -787,11 +787,11 @@ class MovieBoxMobile(
     }
 
     /**
-     * Pencarian dewasa MovieBox dari perangkat (IP Indonesia),
+     * Pencarian dewasa upstream dari perangkat (IP Indonesia),
      * sama jalur mobileSearch server web dengan header mode 0.
      */
     fun adultSearch(
-        query: String, page: Int, provider: String = "moviebox",
+        query: String, page: Int, provider: String = Logic.FILM_PROVIDER,
     ): List<CatalogItem> {
         ensureToken(adult = true)
         val body = JSONObject()
@@ -807,15 +807,15 @@ class MovieBoxMobile(
     }
 
     /**
-     * Pencarian MovieBox dari perangkat (IP pengguna, jalur
+     * Pencarian upstream dari perangkat (IP pengguna, jalur
      * mobile yang ditolak IP datacenter server): pelengkap
      * pencarian server supaya varian "... [Indonesian]"
-     * yang tampil tersendiri di aplikasi MovieBox ikut
+     * yang tampil tersendiri di aplikasi upstream ikut
      * ditemukan, lalu menyatu satu kartu bertanda Dub
      * Indonesia. Kegagalan jalur pelengkap ini tidak
      * mengosongkan hasil server (ditangkap pemanggil).
      */
-    fun deviceSearch(query: String, page: Int, provider: String = "moviebox"): List<CatalogItem> {
+    fun deviceSearch(query: String, page: Int, provider: String = Logic.FILM_PROVIDER): List<CatalogItem> {
         ensureToken(adult = false)
         val body = JSONObject()
             .put("page", page.coerceIn(1, 50))
@@ -917,7 +917,7 @@ class MovieBoxMobile(
         val items = if (resp.isSuccessful &&
             root?.optInt("code") == 0 && data != null
         ) {
-            subjectItems(deepSubjects(data), "moviebox", adult = false)
+            subjectItems(deepSubjects(data), Logic.FILM_PROVIDER, adult = false)
         } else {
             null
         }
@@ -950,7 +950,7 @@ class MovieBoxMobile(
         tabId: Int,
         adult: Boolean,
         page: Int,
-        provider: String = "moviebox",
+        provider: String = Logic.FILM_PROVIDER,
         sectionCode: String = ""
     ): List<CatalogItem> {
         val p = page.coerceIn(1, 50)
@@ -1052,18 +1052,18 @@ class MovieBoxMobile(
         }
     }
 
-    /** Katalog dewasa MovieBox (Midnight, tabId=9). */
+    /** Katalog dewasa upstream (Midnight, tabId=9). */
     fun adultCatalog(
         page: Int,
-        provider: String = "moviebox",
+        provider: String = Logic.FILM_PROVIDER,
         sectionCode: String = ""
     ): List<CatalogItem> =
         feedCatalog(9, true, page, provider, sectionCode)
 
-    /** Feed beranda normal MovieBox (tabId=0) dari perangkat. */
+    /** Feed beranda normal upstream (tabId=0) dari perangkat. */
     fun normalCatalog(
         page: Int,
-        provider: String = "moviebox",
+        provider: String = Logic.FILM_PROVIDER,
         sectionCode: String = ""
     ): List<CatalogItem> = feedCatalog(0, false, page, provider, sectionCode)
 
@@ -1435,10 +1435,10 @@ class MovieBoxMobile(
 
     /**
      * Pemulihan placeholder resource-position/v2
-     * (MovieBox-Tui, website 0.20.289): item terpilih
+     * (klien terminal upstream, website 0.20.289): item terpilih
      * yang URL-nya klip placeholder/notice dipulihkan
      * maks 2 per dub, bukan dibuang jadi sumber kosong.
-     * failUrl hanya dikirim ke API MovieBox, tidak ke
+     * failUrl hanya dikirim ke API upstream, tidak ke
      * log; hasil hanya diterima validasi
      * Logic.resourcePositionRecovered (id + se/ep
      * persis, https, bukan placeholder lagi).
@@ -1714,7 +1714,7 @@ class MovieBoxMobile(
                         .ifEmpty { d.optString("lan") }
                         .ifEmpty { d.optString("label") },
                     d.optString("detailPath"),
-                    "moviebox"
+                    Logic.FILM_PROVIDER
                 )
             }
         }.distinctBy { it.id }.take(MAX_DUBS)

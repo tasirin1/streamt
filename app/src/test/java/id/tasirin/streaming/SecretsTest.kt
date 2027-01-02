@@ -41,4 +41,28 @@ class SecretsTest {
         assertTrue(S.HOST4.startsWith("https://"))
         assertTrue(S.P_VISITOR.contains("visitor"))
     }
+
+    @Test
+    fun namaUpstreamTidakTertulisPolos078() {
+        // Id provider film utama tersamar di S: nilai kontrak
+        // server/data lama tetap sama tanpa nama polos di repo.
+        assertEquals(8, S.FILM_ID.length)
+        assertEquals(S.FILM_ID, Logic.FILM_PROVIDER)
+        assertTrue(Logic.isKnownProvider(Logic.FILM_PROVIDER))
+        assertEquals(
+            Logic.FILM_PROVIDER,
+            Logic.providerPathSegment(Logic.FILM_PROVIDER)
+        )
+        assertEquals("", Logic.providerInitial(Logic.FILM_PROVIDER))
+        assertEquals(12, S.FILM_ID_OLD.length)
+        assertTrue(S.FILM_ID_OLD.endsWith("-web"))
+        assertEquals(
+            Logic.FILM_PROVIDER,
+            Logic.normalizeProvider(Logic.FILM_PROVIDER_OLD)
+        )
+        assertEquals(
+            null,
+            Logic.providerPathSegment(Logic.FILM_PROVIDER_OLD)
+        )
+    }
 }

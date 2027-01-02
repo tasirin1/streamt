@@ -105,7 +105,7 @@ class LogicTest {
         assertFalse(Logic.shouldLoadMore(15, 16, loading = false, ended = true))
         assertFalse(Logic.shouldLoadMore(0, 0, loading = false, ended = false))
         // Halaman duplikat semua = habis, katalog tampil utuh.
-        fun item(t: String) = CatalogItem("1", t, "movie", "", "2024", "", "", t, "moviebox")
+        fun item(t: String) = CatalogItem("1", t, "movie", "", "2024", "", "", t, Logic.FILM_PROVIDER)
         val before = listOf(item("A"), item("B"))
         val dup = Logic.appendCatalog(before, listOf(listOf(item("A"), item("B"))))
         assertEquals(2, dup.size)
@@ -116,7 +116,7 @@ class LogicTest {
     }
 
     @Test fun riwayatTerbaruDiAtasTanpaDuplikat() {
-        fun item(t: String) = CatalogItem(t, t, "movie", "p$t", "2024", "", "", "d$t", "moviebox")
+        fun item(t: String) = CatalogItem(t, t, "movie", "p$t", "2024", "", "", "d$t", Logic.FILM_PROVIDER)
         var h = Logic.pushHistory(emptyList(), item("A"))
         h = Logic.pushHistory(h, item("B"))
         h = Logic.pushHistory(h, item("A"))
@@ -525,8 +525,8 @@ class LogicTest {
         )
         val merged = Logic.mergeCatalog(
             listOf(
-                listOf(item("Squid Game", "moviebox")),
-                listOf(item("Squid Game", "moviebox"), item("Lain", "moviebox"))
+                listOf(item("Squid Game", Logic.FILM_PROVIDER)),
+                listOf(item("Squid Game", Logic.FILM_PROVIDER), item("Lain", Logic.FILM_PROVIDER))
             )
         )
         assertEquals(listOf("Squid Game", "Lain"), merged.map { it.title })
@@ -551,7 +551,7 @@ class LogicTest {
             "",
             rating,
             "d$title$year",
-            "moviebox"
+            Logic.FILM_PROVIDER
         )
         val upstream = listOf(
             item("Attack on Titan", "movie", "2015", "5.0"),
@@ -621,7 +621,7 @@ class LogicTest {
         // menandai rentang season-nya.
         fun item(title: String, type: String, year: String, rating: String) = CatalogItem(
             title + year, title, type, "", year, "", rating,
-            "d$title$year", "moviebox"
+            "d$title$year", Logic.FILM_PROVIDER
         )
         val server = listOf(
             item("Attack on Titan [Indonesian]", "series", "2013", "6.6"),
@@ -651,7 +651,7 @@ class LogicTest {
             "",
             rating,
             "d$title$year",
-            "moviebox"
+            Logic.FILM_PROVIDER
         )
         val merged = Logic.mergeCatalog(
             listOf(
@@ -749,7 +749,7 @@ class LogicTest {
                 "",
                 "9.5",
                 "d1",
-                "moviebox"
+                Logic.FILM_PROVIDER
             )
         )
         assertEquals(items, Logic.rankSearchResults(items, ""))
@@ -804,7 +804,7 @@ class LogicTest {
             "",
             "8.0",
             "d$title$year",
-            "moviebox"
+            Logic.FILM_PROVIDER
         )
         val card = Logic.franchiseCard(
             listOf(
@@ -933,17 +933,17 @@ class LogicTest {
         assertFalse(Logic.adultEffective(saved = true, sessionConfirmed = false))
         assertTrue(Logic.adultEffective(saved = true, sessionConfirmed = true))
         assertFalse(Logic.adultEffective(saved = false, sessionConfirmed = true))
-        // Provider dewasa khusus thumbnail; MovieBox bukan.
+        // Provider dewasa khusus thumbnail; upstream bukan.
         assertTrue(Logic.isAdultProvider("xvideos"))
         assertTrue(Logic.isAdultProvider("rule34video"))
-        assertFalse(Logic.isAdultProvider("moviebox"))
-        assertFalse(Logic.isAdultProvider("moviebox-web"))
+        assertFalse(Logic.isAdultProvider(Logic.FILM_PROVIDER))
+        assertFalse(Logic.isAdultProvider(Logic.FILM_PROVIDER_OLD))
         fun item(t: String, provider: String, adult: Boolean = false) =
             CatalogItem(t, t, "movie", "", "2024", "", "", "d$t", provider, adult)
         val hist = listOf(
-            item("Film", "moviebox"),
+            item("Film", Logic.FILM_PROVIDER),
             item("Dewasa", "xvideos"),
-            item("Midnight", "moviebox", adult = true),
+            item("Midnight", Logic.FILM_PROVIDER, adult = true),
         )
         // Mode biasa: riwayat dewasa disaring keluar.
         assertEquals(
@@ -963,7 +963,7 @@ class LogicTest {
 
     @Test fun hentaiEcchiTidakLolosModeBiasa() {
         // Laporan pemilik 2026-12-31: anime hentai upstream
-        // MovieBox masuk mode biasa tanpa flag dewasa.
+        // upstream masuk mode biasa tanpa flag dewasa.
         // Genre Ecchi/Hentai judul polos terdeteksi.
         assertTrue(Logic.isAdultSubject("Judul Polos", "Animation, Ecchi"))
         assertTrue(Logic.isAdultSubject("Judul Polos", "Hentai"))
@@ -1062,7 +1062,7 @@ class LogicTest {
             genre,
             "",
             "d$t",
-            "moviebox"
+            Logic.FILM_PROVIDER
         )
         val items = listOf(
             item("Attack on Titan", "Animation, Action"),
@@ -1088,7 +1088,7 @@ class LogicTest {
     @Test fun katalogDewasaTampilDanChipPerMode() {
         fun item(t: String, provider: String) =
             CatalogItem(t, t, "movie", "", "2024", "", "", "d$t", provider)
-        val posters = (1..20).map { item("Film$it", "moviebox") }
+        val posters = (1..20).map { item("Film$it", Logic.FILM_PROVIDER) }
         val wide = listOf(item("Dewasa1", "xvideos"), item("Dewasa2", "xnxx"))
         val ordered = Logic.orderCatalog(posters + wide, adultMode = true)
         // Thumbnail dewasa sesudah 3 baris poster, bukan terkubur
@@ -1171,8 +1171,8 @@ class LogicTest {
 
     @Test fun resumeDanMenuSubtitle() {
         assertEquals(
-            "resume:moviebox|slug|1|2",
-            Logic.resumeKey("moviebox", "slug", 1, 2),
+            "resume:" + Logic.FILM_PROVIDER + "|slug|1|2",
+            Logic.resumeKey(Logic.FILM_PROVIDER, "slug", 1, 2),
         )
         assertFalse(Logic.shouldResume(5.0))
         assertTrue(Logic.shouldResume(754.0))
@@ -1209,7 +1209,7 @@ class LogicTest {
         // Judul film normal tidak diubah.
         assertEquals(
             "Squid Game",
-            Logic.cardTitle(item.copy(title = "Squid Game", provider = "moviebox")),
+            Logic.cardTitle(item.copy(title = "Squid Game", provider = Logic.FILM_PROVIDER)),
         )
         // Thumbnail lebar persis 16:9 dari lebar isi kartu.
         assertEquals(182, Logic.wideThumbHeightDp(324))
@@ -1222,7 +1222,7 @@ class LogicTest {
     @Test fun chipKategoriBergantiModeDewasa() {
         // Klarifikasi pemilik 2026-12-29 20:08 WIB: Mode Dewasa
         // aktif tapi chip masih Semua/Trending/Hollywood normal
-        // dan MovieBox tidak masuk katalog dewasa.
+        // dan upstream tidak masuk katalog dewasa.
         val chips = Logic.adultChips(
             listOf(
                 "trending" to "Trending Dunia",
@@ -1249,7 +1249,7 @@ class LogicTest {
         assertEquals("midnight", Logic.sectionForMode("midnight", adultMode = true))
         assertEquals("", Logic.sectionForMode("midnight", adultMode = false))
         assertEquals("", Logic.sectionForMode("adult:9", adultMode = false))
-        // Kategori kata-cari MovieBox dewasa dari perangkat.
+        // Kategori kata-cari upstream dewasa dari perangkat.
         assertEquals("midnight", Logic.adultKeyword("midnight"))
         assertEquals("anime hentai", Logic.adultKeyword("anime hentai"))
         assertEquals(null, Logic.adultKeyword("adult:9"))
@@ -1282,8 +1282,8 @@ class LogicTest {
         assertFalse(Logic.matchesAdultCategory(generic, "hentai"))
         assertTrue(Logic.matchesAdultCategory(item("Hentai Anime Girl", "xvideos"), "hentai"))
         assertTrue(Logic.matchesAdultCategory(item("Polos", "xnxx", "Anime, Ecchi"), "hentai"))
-        // MovieBox pencarian kategori tetap, tidak disaring.
-        assertTrue(Logic.matchesAdultCategory(item("Judul MovieBox", "moviebox"), "hentai"))
+        // upstream pencarian kategori tetap, tidak disaring.
+        assertTrue(Logic.matchesAdultCategory(item("Judul upstream", Logic.FILM_PROVIDER), "hentai"))
         // Semua/Midnight/section provider tidak disaring.
         assertTrue(Logic.matchesAdultCategory(generic, "adult:9"))
         assertTrue(Logic.matchesAdultCategory(generic, "midnight"))
@@ -1301,13 +1301,13 @@ class LogicTest {
         assertEquals(listOf("hentai", "anime hentai", "ecchi"), kueri)
         assertEquals(listOf(1, 2), Logic.adultCategoryPages(1))
         assertEquals(listOf(3, 4), Logic.adultCategoryPages(2))
-        // Cadangan Midnight disaring ketat termasuk MovieBox.
+        // Cadangan Midnight disaring ketat termasuk upstream.
         val cadangan = listOf(
-            item("Hentai MovieBox", "moviebox"),
-            item("Film Biasa", "moviebox")
+            item("Hentai upstream", Logic.FILM_PROVIDER),
+            item("Film Biasa", Logic.FILM_PROVIDER)
         )
         val ketat = Logic.filterAdultCategoryStrict(cadangan, "hentai")
-        assertEquals(listOf("Hentai MovieBox"), ketat.map { it.title })
+        assertEquals(listOf("Hentai upstream"), ketat.map { it.title })
         // Saring mengosongkan provider: tetap kosong.
         assertEquals(emptyList<CatalogItem>(), Logic.filterAdultCategory(listOf(generic), "hentai"))
     }
@@ -1323,7 +1323,7 @@ class LogicTest {
         // Pencarian dewasa: generik dibuang, film tetap.
         val generic = item("Bokep indo guruku", "xvideos")
         val hentai = item("Hentai Story", "xvideos")
-        val campuran = listOf(generic, hentai, item("Film Lain", "moviebox"))
+        val campuran = listOf(generic, hentai, item("Film Lain", Logic.FILM_PROVIDER))
         val hasil = Logic.filterAdultSearch(campuran, "hentai")
         assertEquals(listOf("Hentai Story", "Film Lain"), hasil.map { it.title })
         // Gagal sebagian tombol kecil, gagal total besar.
@@ -1452,7 +1452,7 @@ class LogicTest {
     @Test fun dedupeKatalogNonLatinDanTipe() {
         fun item(
             t: String, year: String = "2013", type: String = "movie",
-            provider: String = "moviebox",
+            provider: String = Logic.FILM_PROVIDER,
         ) = CatalogItem("1", t, type, "", year, "", "", t, provider)
         // Judul non-Latin tidak runtuh jadi satu kartu.
         val merged = Logic.mergeCatalog(
@@ -1548,7 +1548,7 @@ class LogicTest {
         // Cocok lintas-provider judul generik dewasa ditolak,
         // judul panjang spesifik diterima, film normal tetap.
         val detail = CatalogItem(
-            "1", "Video", "movie", "", "", "", "", "d", "moviebox",
+            "1", "Video", "movie", "", "", "", "", "d", Logic.FILM_PROVIDER,
             adult = true,
         )
         assertFalse(Logic.canCrossMatch(detail, adult("a")))
@@ -1665,12 +1665,12 @@ class LogicTest {
     }
 
     @Test fun indeksResumeDibatasiTerbaru() {
-        val lama = (1..70).map { "resume:moviebox|judul$it|0|0" }
+        val lama = (1..70).map { "resume:" + Logic.FILM_PROVIDER + "|judul$it|0|0" }
         val (kept, removed) = Logic.resumeIndexUpdate(
-            lama, "resume:moviebox|baru|1|2",
+            lama, "resume:" + Logic.FILM_PROVIDER + "|baru|1|2",
         )
         assertEquals(Logic.MAX_RESUME_KEYS, kept.size)
-        assertEquals("resume:moviebox|baru|1|2", kept.first())
+        assertEquals("resume:" + Logic.FILM_PROVIDER + "|baru|1|2", kept.first())
         assertEquals(11, removed.size)
         // Kunci yang disimpan lagi naik ke depan tanpa duplikat.
         val (kept2, removed2) = Logic.resumeIndexUpdate(
@@ -1732,7 +1732,7 @@ class LogicTest {
 
     @Test fun riwayatEpisodeDanKodeRoom() {
         val item = CatalogItem(
-            "1", "Series", "series", "", "2024", "", "", "dark", "moviebox",
+            "1", "Series", "series", "", "2024", "", "", "dark", Logic.FILM_PROVIDER,
         )
         val raw = Logic.encodeHistory(
             listOf(item), mapOf(Logic.historyKey(item) to Episode(2, 5, "")),
@@ -1778,7 +1778,7 @@ class LogicTest {
 
     @Test fun paginationDewasaMenggabungDariDaftarMentah() {
         fun poster(t: String) = CatalogItem(
-            t, t, "movie", "", "2024", "", "", t, "moviebox", true,
+            t, t, "movie", "", "2024", "", "", t, Logic.FILM_PROVIDER, true,
         )
         fun wide(t: String) = CatalogItem(
             t, t, "movie", "", "", "", "", t, "xvideos", true,
@@ -1982,7 +1982,7 @@ class LogicTest {
     }
 
     @Test fun preloadSatuSajaDedupeGagalDanHematData() {
-        val key = Logic.preloadKey("moviebox", "/detail/x", 1, 1)
+        val key = Logic.preloadKey(Logic.FILM_PROVIDER, "/detail/x", 1, 1)
         // due, hasNext, saveData, key, blockedKeys.
         assertTrue(Logic.shouldStartPreload(true, true, false, key, emptySet()))
         // Sedang jalan/siap/gagal: kunci sama tidak diulang.
@@ -2062,9 +2062,9 @@ class LogicTest {
         val merged = Logic.mergeCatalog(
             listOf(
                 listOf(
-                    item("Film A", "2020", "moviebox", "a1"),
-                    item("Film A", "", "moviebox", "a2"),
-                    item("Film A", "2021", "moviebox", "a3"),
+                    item("Film A", "2020", Logic.FILM_PROVIDER, "a1"),
+                    item("Film A", "", Logic.FILM_PROVIDER, "a2"),
+                    item("Film A", "2021", Logic.FILM_PROVIDER, "a3"),
                     item("Video", "", "xvideos", "x1"),
                     item("Video", "", "xvideos", "x2"),
                     item("Video", "", "xnxx", "x1"),
@@ -2460,19 +2460,19 @@ class LogicTest {
         )
     }
 
-    @Test fun movieBoxWebDihapusInisialTampilanHilang() {
+    @Test fun providerWebLamaDihapusInisialTampilanHilang() {
         // 0.1.76: MVW dihapus tuntas, inisial MVB/MVW tidak
         // tampil; inisial provider lain tetap.
-        assertFalse(Logic.isKnownProvider("moviebox-web"))
-        assertEquals("", Logic.providerInitial("moviebox"))
-        assertEquals("", Logic.providerInitial("moviebox-web"))
+        assertFalse(Logic.isKnownProvider(Logic.FILM_PROVIDER_OLD))
+        assertEquals("", Logic.providerInitial(Logic.FILM_PROVIDER))
+        assertEquals("", Logic.providerInitial(Logic.FILM_PROVIDER_OLD))
         assertEquals("XVD", Logic.providerInitial("xvideos"))
         assertEquals("NX", Logic.providerInitial("xnxx"))
         assertEquals("PNH", Logic.providerInitial("pornhub"))
         assertEquals("R34", Logic.providerInitial("rule34video"))
         assertEquals("CSM", Logic.providerInitial("custom"))
         // Log internal tetap enum aman MVB, bukan tampilan.
-        assertEquals("MVB", Logic.providerLogInitial("moviebox"))
+        assertEquals("MVB", Logic.providerLogInitial(Logic.FILM_PROVIDER))
         assertEquals(
             "20 judul",
             Logic.catalogStatusLabel(20, false)
@@ -2487,14 +2487,14 @@ class LogicTest {
         )
     }
 
-    @Test fun riwayatLamaMovieBoxWebAman() {
-        // Riwayat lama moviebox-web aman: dinormalisasi ke
-        // moviebox, episode lanjut tetap terbaca kuncinya.
-        val raw = "moviebox-web\tslug-a\tid-a\tFilm Lama\t" +
+    @Test fun riwayatLamaProviderWebAman() {
+        // Riwayat lama provider web aman: dinormalisasi ke
+        // provider film, episode lanjut tetap terbaca kuncinya.
+        val raw = Logic.FILM_PROVIDER_OLD + "\tslug-a\tid-a\tFilm Lama\t" +
             "\t2024\t0\t1\t3\tseries\t0"
         val hist = Logic.decodeHistory(raw)
         assertEquals(1, hist.size)
-        assertEquals("moviebox", hist[0].provider)
+        assertEquals(Logic.FILM_PROVIDER, hist[0].provider)
         assertEquals(
             Episode(1, 3, ""),
             Logic.decodeHistoryEpisodes(raw)[
@@ -2502,14 +2502,14 @@ class LogicTest {
             ]
         )
         assertEquals(
-            "moviebox",
-            Logic.knownProviderOr("moviebox-web", "xvideos")
+            Logic.FILM_PROVIDER,
+            Logic.knownProviderOr(Logic.FILM_PROVIDER_OLD, "xvideos")
         )
         assertEquals(
-            "moviebox",
-            Logic.normalizeProvider("moviebox-web")
+            Logic.FILM_PROVIDER,
+            Logic.normalizeProvider(Logic.FILM_PROVIDER_OLD)
         )
-        // Tombol sumber moviebox tidak kosong: dub+resolusi.
+        // Tombol sumber provider film tidak kosong: dub+resolusi.
         assertEquals(
             listOf("Dub Indonesia · 720p"),
             Logic.sourceButtonLabels(
@@ -2521,7 +2521,7 @@ class LogicTest {
                         codec = "",
                         ext = "mpd",
                         origin = "server",
-                        provider = "moviebox"
+                        provider = Logic.FILM_PROVIDER
                     )
                 )
             )
@@ -2529,17 +2529,17 @@ class LogicTest {
     }
 
     @Test fun providerPathAllowlistDanEncode() {
-        assertEquals("moviebox", Logic.providerPathSegment("moviebox"))
-        assertEquals(null, Logic.providerPathSegment("moviebox-web"))
+        assertEquals(Logic.FILM_PROVIDER, Logic.providerPathSegment(Logic.FILM_PROVIDER))
+        assertEquals(null, Logic.providerPathSegment(Logic.FILM_PROVIDER_OLD))
         assertEquals("custom", Logic.providerPathSegment("custom"))
         // Id asing / traversal / segmen sisipan ditolak mentah.
         assertEquals(null, Logic.providerPathSegment("asing"))
-        assertEquals(null, Logic.providerPathSegment("../moviebox"))
-        assertEquals(null, Logic.providerPathSegment("moviebox/sections"))
-        assertEquals(null, Logic.providerPathSegment("moviebox?adult=1"))
+        assertEquals(null, Logic.providerPathSegment("../" + Logic.FILM_PROVIDER))
+        assertEquals(null, Logic.providerPathSegment(Logic.FILM_PROVIDER + "/sections"))
+        assertEquals(null, Logic.providerPathSegment(Logic.FILM_PROVIDER + "?adult=1"))
         assertEquals(null, Logic.providerPathSegment(""))
-        assertEquals("xnxx", Logic.knownProviderOr("xnxx", "moviebox"))
-        assertEquals("moviebox", Logic.knownProviderOr("asing", "moviebox"))
+        assertEquals("xnxx", Logic.knownProviderOr("xnxx", Logic.FILM_PROVIDER))
+        assertEquals(Logic.FILM_PROVIDER, Logic.knownProviderOr("asing", Logic.FILM_PROVIDER))
     }
 
     @Test fun urlMediaServerAllowlistHttpsProksiSendiri() {
@@ -2666,7 +2666,7 @@ class LogicTest {
             val f = s.split("|")
             return CatalogItem(
                 f[0] + f[2], f[0], f[1], "", f[2], "", f[3],
-                "d" + f[0] + f[2], "moviebox"
+                "d" + f[0] + f[2], Logic.FILM_PROVIDER
             )
         }
         val server = listOf(
@@ -2681,7 +2681,7 @@ class LogicTest {
         val pelengkap = listOf(
             item("Attack on Titan [Indonesian]|series|2013|6.6")
         )
-        // Bukti aplikasi MovieBox pemilik 2026-12-31: yang
+        // Bukti aplikasi upstream pemilik 2026-12-31: yang
         // benar "Attack on Titan S1-S6" 2013 rating 9.1
         // dengan pemilih Indonesian dub, dari pencarian
         // perangkat/mobile; varian [Indonesian] 6.6 adalah
@@ -2718,7 +2718,7 @@ class LogicTest {
         year: String = "2013",
         rating: String = "9.0"
     ): CatalogItem = CatalogItem(
-        id, title, type, "", year, "", rating, "d$id", "moviebox",
+        id, title, type, "", year, "", rating, "d$id", Logic.FILM_PROVIDER,
         indonesianDub = Logic.isIndonesianVariant(title)
     )
 
@@ -3405,7 +3405,7 @@ class LogicTest {
                 0,
                 "sumber",
                 status = "kosong",
-                provider = "moviebox",
+                provider = Logic.FILM_PROVIDER,
                 se = 16,
                 ep = 1,
                 sebab = Logic.clientLogSumberKosongSebab(3, 0)
@@ -3426,7 +3426,7 @@ class LogicTest {
                 0,
                 "sumber",
                 status = "kosong",
-                provider = "moviebox",
+                provider = Logic.FILM_PROVIDER,
                 se = 16,
                 ep = 1,
                 sebab = diag
@@ -3445,7 +3445,7 @@ class LogicTest {
             "",
             rating,
             "d$id",
-            "moviebox",
+            Logic.FILM_PROVIDER,
             indonesianDub = Logic.isIndonesianVariant(title)
         )
         val s4Saja = DetailParts(
@@ -3474,7 +3474,7 @@ class LogicTest {
             },
             listOf(Dub("utama", "Original Audio", "dutama"))
         )
-        // Subject benar menurut aplikasi MovieBox pemilik:
+        // Subject benar menurut aplikasi upstream pemilik:
         // "Attack on Titan S1-S6" 2013 rating 9.1, pemilih
         // Indonesian dub, episode 01 dst (rata satu
         // season). Wakil detail harus subject itu, bukan
@@ -3565,7 +3565,7 @@ class LogicTest {
         // Riwayat: pemisah di semua kolom tidak menggeser flag.
         val item = CatalogItem(
             "id\t1", "Judul\nX", "movie", "poster\tx", "2024",
-            "Ecchi", "", "path\tjahat", "moviebox"
+            "Ecchi", "", "path\tjahat", Logic.FILM_PROVIDER
         )
         val round = Logic.decodeHistory(
             Logic.encodeHistory(
@@ -3609,7 +3609,7 @@ class LogicTest {
             "",
             "",
             "avengers",
-            "moviebox"
+            Logic.FILM_PROVIDER
         )
         val cachedOld = clicked.copy(id = "2", year = "1998")
         assertFalse(Logic.cachedDetailMatches(clicked, cachedOld, false))
@@ -3633,8 +3633,8 @@ class LogicTest {
         )
         // Film room dewasa terdeteksi walau meta tidak menandai.
         assertTrue(Logic.remoteAdult(false, "xvideos", "Judul"))
-        assertTrue(Logic.remoteAdult(false, "moviebox", "Chuhai Lips Ecchi"))
-        assertFalse(Logic.remoteAdult(false, "moviebox", "Sex Education"))
+        assertTrue(Logic.remoteAdult(false, Logic.FILM_PROVIDER, "Chuhai Lips Ecchi"))
+        assertFalse(Logic.remoteAdult(false, Logic.FILM_PROVIDER, "Sex Education"))
     }
 
     @Test
@@ -3675,7 +3675,7 @@ class LogicTest {
                 t = 1000L,
                 jenis = "play",
                 status = "https://cdn.contoh.invalid/film.mp4",
-                provider = "moviebox",
+                provider = Logic.FILM_PROVIDER,
                 jumlah = -5,
                 se = 2,
                 ep = 3,
@@ -3714,9 +3714,9 @@ class LogicTest {
     }
 
     @Test
-    fun clientLogMovieBoxWebDibuang() {
+    fun clientLogProviderWebLamaDibuang() {
         // MVW dibuang dari whitelist log; provider lama
-        // moviebox-web dinormalisasi jadi MVB internal saja.
+        // Provider web lama dinormalisasi jadi MVB internal saja.
         assertEquals(
             "",
             Logic.clientLogEvent(
@@ -3733,7 +3733,7 @@ class LogicTest {
                 ClientLogEvent(
                     t = 1L,
                     jenis = "sumber",
-                    provider = "moviebox-web"
+                    provider = Logic.FILM_PROVIDER_OLD
                 )
             )!!.provider
         )
@@ -4030,7 +4030,7 @@ class LogicTest {
         val film = CatalogItem(
             id = "1", title = "Avengers [Indonesian]", type = "movie",
             poster = "", year = "2012", genre = "", rating = "",
-            detailPath = "avengers", provider = "moviebox"
+            detailPath = "avengers", provider = Logic.FILM_PROVIDER
         )
         assertEquals("Avengers", Logic.playerTitle(film, Episode(0, 0, "Film")))
         assertEquals(

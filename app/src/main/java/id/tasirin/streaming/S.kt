@@ -2,7 +2,7 @@
 
 package id.tasirin.streaming
 
-// String sensitif (alamat server, host/endpoint MovieBox,
+// String sensitif (alamat server, host/endpoint upstream,
 // header token, kunci tanda tangan, profil perangkat)
 // tersimpan tersamar berlapis seed acak berbeda per string
 // dan dipecah dua potong yang baru digabung saat didekode
@@ -692,5 +692,25 @@ internal object S {
                 14, 73, 51, 82, 49, 79, 132, 184, 184, 130,
                 28, 16, 106, 169, 151, 147
             )
+        )
+
+    // Id provider film utama + id lama provider web-nya:
+    // kontrak server/data lama tetap sama, namanya tidak
+    // tertulis polos di repository/APK (pemilik 2027-01-02).
+    val FILM_ID: String
+        get() = d(
+            731904215,
+            intArrayOf(6, 132, 238, 167)
+        ) + d(
+            1492836074,
+            intArrayOf(0, 208, 202, 223)
+        )
+    val FILM_ID_OLD: String
+        get() = d(
+            987123450,
+            intArrayOf(19, 177, 143, 202, 211, 226)
+        ) + d(
+            213456789,
+            intArrayOf(201, 50, 255, 19, 136, 238)
         )
 }
