@@ -3777,13 +3777,19 @@ class LogicTest {
         // Judul wakil polos: tag season dub gabungan
         // pemilik chunk tetap menurunkan petunjuk.
         val dub = Dub(
-            "9", "Dub Indonesia", "dunia-terbalik",
-            seasonFrom = 16, seasonTo = 30
+            "9",
+            "Dub Indonesia",
+            "dunia-terbalik",
+            seasonFrom = 16,
+            seasonTo = 30,
         )
         assertEquals(
             1501,
             Logic.chunkAbsoluteEpisodeOf(
-                "Dunia Terbalik", listOf(dub), 16, 1
+                "Dunia Terbalik",
+                listOf(dub),
+                16,
+                1,
             )
         )
         // Tag dub rentang S1 / season lain tidak ditebak.
@@ -3791,7 +3797,10 @@ class LogicTest {
         assertEquals(
             0,
             Logic.chunkAbsoluteEpisodeOf(
-                "Dunia Terbalik", listOf(dubS1), 4, 1
+                "Dunia Terbalik",
+                listOf(dubS1),
+                4,
+                1,
             )
         )
     }

@@ -4628,18 +4628,23 @@ object Logic {
      * jalan bila belum ada sumber terbukti. 0 = tidak ada.
      */
     fun chunkAbsoluteEpisodeOf(
-        title: String, dubs: List<Dub>, se: Int, ep: Int
+        title: String,
+        dubs: List<Dub>,
+        se: Int,
+        ep: Int,
     ): Int {
-        if (se <= 1 || ep <= 0) return 0
         val markers = listOfNotNull(seasonMarker(title)) +
             dubs.filter { it.seasonFrom > 0 }
                 .map { it.seasonFrom..it.seasonTo }
-        val chunk = markers.any {
+        val chunk = se > 1 && ep > 0 && markers.any {
             it.first > 1 && se in it
         }
-        if (!chunk) return 0
         val abs = (se - 1) * EP_CODE_BASE + ep
-        return if (abs > ep && abs <= MAX_ABS_EP) abs else 0
+        return if (chunk && abs > ep && abs <= MAX_ABS_EP) {
+            abs
+        } else {
+            0
+        }
     }
 
     /**
@@ -4652,6 +4657,7 @@ object Logic {
      * terkunci penuh di perangkat pemilik.
      */
     fun needsNormalIdentityFallback(
-        vipLocked: List<Boolean>
-    ): Boolean = vipLocked.isEmpty() || vipLocked.all { it }
+        vipLocked: List<Boolean>,
+    ): Boolean =
+        vipLocked.isEmpty() || vipLocked.all { it }
 }

@@ -4384,7 +4384,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // 2027-01-02): label terbukti tetap menang,
         // turunan hanya dipakai saat petunjuk masih 0.
         val derivedAbsEp = Logic.chunkAbsoluteEpisodeOf(
-            sourceTitle, detail.dubs, ep.se, ep.ep
+            sourceTitle,
+            detail.dubs,
+            ep.se,
+            ep.ep,
         )
         fun effectiveAbsEp(): Int =
             absEpHint.get().takeIf { it > 0 } ?: derivedAbsEp
@@ -4413,9 +4416,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         waitSourceLanes(deviceFuture, serverFuture)
         if (synchronized(emitLock) { rawSources.isEmpty() }) {
-            retryEmptySources(
-                detail, ep, sourceTitle, absEpHint, derivedAbsEp
-            ) { sources, captions ->
+            retryEmptySources(detail, ep, sourceTitle, absEpHint) {
+                sources, captions ->
                 emit(sources, captions)
             }
         }
@@ -4491,9 +4493,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         ep: Episode,
         sourceTitle: String,
         absEpHint: java.util.concurrent.atomic.AtomicInteger,
-        derivedAbsEp: Int,
         emit: (List<PlaySource>, List<Caption>) -> Unit
     ) {
+        // Turunan penanda chunk dihitung di sini supaya
+        // parameter tidak bertambah; label tetap menang.
+        val derivedAbsEp = Logic.chunkAbsoluteEpisodeOf(
+            sourceTitle,
+            detail.dubs,
+            ep.se,
+            ep.ep,
+        )
         runCatching { Thread.sleep(SOURCE_RETRY_DELAY_MS) }
         mobile.clearTokens()
         val retryDevice = submitIo {
@@ -4518,8 +4527,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             // turunan penanda chunk, diteruskan supaya
             // tahap TV-BFF server jalan di ulang ini.
             serverLaneSources(
-                detail, ep,
-                absEpHint.get().takeIf { it > 0 } ?: derivedAbsEp
+                detail,
+                ep,
+                absEpHint.get().takeIf { it > 0 } ?: derivedAbsEp,
             ) { sources, captions ->
                 emit(sources, captions)
             }
