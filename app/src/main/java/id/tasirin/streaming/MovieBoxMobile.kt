@@ -1944,16 +1944,20 @@ class MovieBoxMobile(
         return results
     }
 
+    private data class SourceCallbacks(
+        val onDiag: (SourceDiag) -> Unit,
+        val onAbsEp: (Int) -> Unit,
+        val onPartial: (List<PlaySource>, List<Caption>) -> Unit
+    )
+
     /** Diag/absEp/caption hunt + urutan akhir sumber. */
     private fun finishSources(
         request: SourceRequest,
         results: List<DubResult>,
         resolverStartMs: Long,
-        onDiag: (SourceDiag) -> Unit,
-        onAbsEp: (Int) -> Unit,
-        onPartial: (List<PlaySource>, List<Caption>) -> Unit
+        callbacks: SourceCallbacks
     ): Pair<List<PlaySource>, List<Caption>> {
-        onDiag(
+        callbacks.onDiag(
             results.fold(SourceDiag()) { acc, result ->
                 acc + result.diag
             }
@@ -1962,7 +1966,7 @@ class MovieBoxMobile(
         // website (absEpByDub): diteruskan pemanggil ke
         // rute sources server buat tahap TV-BFF server.
         results.map { it.absEp }.filter { it > 0 }
-            .minOrNull()?.let(onAbsEp)
+            .minOrNull()?.let(callbacks.onAbsEp)
         val sources = results.flatMap { it.sources }
         var captions = results.flatMap { it.captions }
         // Caption Indonesia belum ada padahal sumber jalan
@@ -1977,7 +1981,7 @@ class MovieBoxMobile(
             }.getOrDefault(emptyList())
             if (hunted.isNotEmpty()) {
                 captions = captions + hunted
-                onPartial(emptyList(), hunted)
+                callbacks.onPartial(emptyList(), hunted)
             }
         }
         return Logic.sortSources(sources, request.hevcSupported) to
@@ -2057,9 +2061,7 @@ class MovieBoxMobile(
             request,
             results,
             resolverStartMs,
-            onDiag,
-            onAbsEp,
-            onPartial
+            SourceCallbacks(onDiag, onAbsEp, onPartial)
         )
     }
 }
