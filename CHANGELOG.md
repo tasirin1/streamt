@@ -4,6 +4,21 @@
 
 ### Fixed
 
+- Dunia Terbalik S16 sumber kosong (pemilik
+  2027-01-02, log rs0/pi0): resource isVip kosong
+  membuat label ep absolut tidak terbentuk sehingga
+  fallback TV-BFF server tidak pernah jalan. Kini
+  (0.1.73) ep absolut diturunkan dari penanda chunk
+  judul/tag dub (S16-S30 -> S16 E1 = 1501, label
+  resource terbukti tetap menang), resource isVip
+  kosong diulang parameter polos pra-0.1.72, dan
+  play-info identitas minimal yang semua stream-nya
+  vipLocked jatuh ke identitas normal (satu stream
+  bebas mempertahankan minimal terbukti penuh).
+  Tes epAbsolutChunkDariPenandaJudul +
+  identitasNormalBilaStreamMinimalVipLockedSemua.
+  Belum terbukti perangkat pemilik.
+
 - Pratinjau 15 menit walau token akun terpakai
   (pemilik 2027-01-02: akun sama penuh 1:45:33 di
   aplikasi resmi, 15:02 di sini): identitas penuh

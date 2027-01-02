@@ -4613,4 +4613,45 @@ object Logic {
                 it.ext.lowercase() == "mpd" ||
                 it.ext.lowercase() == "m3u8"
         }
+
+    /**
+     * Ep absolut chunk diturunkan dari penanda season
+     * judul/tag dub, cadangan bila label resource kosong
+     * sehingga [absoluteEpisodeOf] tidak terbentuk
+     * (Dunia Terbalik 2027-01-02: resource isVip kosong,
+     * fallback TV tidak pernah jalan). Hanya chunk
+     * mulai >S1 yang mencakup season tujuan: sinetron
+     * panjang 100 ep/season, S16 E1 = 1501 sama label
+     * resource terbukti. Rentang mulai S1 tidak ditebak.
+     * Tebakan salah aman: server memvalidasi item se/ep
+     * persis dan gerbang [needsTvServerFallback] hanya
+     * jalan bila belum ada sumber terbukti. 0 = tidak ada.
+     */
+    fun chunkAbsoluteEpisodeOf(
+        title: String, dubs: List<Dub>, se: Int, ep: Int
+    ): Int {
+        if (se <= 1 || ep <= 0) return 0
+        val markers = listOfNotNull(seasonMarker(title)) +
+            dubs.filter { it.seasonFrom > 0 }
+                .map { it.seasonFrom..it.seasonTo }
+        val chunk = markers.any {
+            it.first > 1 && se in it
+        }
+        if (!chunk) return 0
+        val abs = (se - 1) * EP_CODE_BASE + ep
+        return if (abs > ep && abs <= MAX_ABS_EP) abs else 0
+    }
+
+    /**
+     * Identitas normal play-info dicoba bila identitas
+     * minimal kosong/gagal ATAU semua stream-nya
+     * vipLocked (pratinjau tersaring habis): berhenti
+     * hanya karena stream ada membuang peluang identitas
+     * normal terbukti. Satu stream bebas mempertahankan
+     * identitas minimal yang terbukti membuka judul
+     * terkunci penuh di perangkat pemilik.
+     */
+    fun needsNormalIdentityFallback(
+        vipLocked: List<Boolean>
+    ): Boolean = vipLocked.isEmpty() || vipLocked.all { it }
 }

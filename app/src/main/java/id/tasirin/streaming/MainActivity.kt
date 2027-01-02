@@ -4379,6 +4379,15 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // Petunjuk ep absolut chunk dari label resource
         // perangkat, buat tahap TV-BFF server (0.20.277).
         val absEpHint = java.util.concurrent.atomic.AtomicInteger(0)
+        // Cadangan turunan penanda chunk judul/tag dub
+        // bila label resource kosong (Dunia Terbalik
+        // 2027-01-02): label terbukti tetap menang,
+        // turunan hanya dipakai saat petunjuk masih 0.
+        val derivedAbsEp = Logic.chunkAbsoluteEpisodeOf(
+            sourceTitle, detail.dubs, ep.se, ep.ep
+        )
+        fun effectiveAbsEp(): Int =
+            absEpHint.get().takeIf { it > 0 } ?: derivedAbsEp
         // Perangkat + server selalu digabung paralel: server
         // dilewati bila ada DASH dulu membuang dub/caption yang
         // hanya ada di server.
@@ -4404,15 +4413,16 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
         waitSourceLanes(deviceFuture, serverFuture)
         if (synchronized(emitLock) { rawSources.isEmpty() }) {
-            retryEmptySources(detail, ep, sourceTitle, absEpHint) {
-                sources, captions ->
+            retryEmptySources(
+                detail, ep, sourceTitle, absEpHint, derivedAbsEp
+            ) { sources, captions ->
                 emit(sources, captions)
             }
         }
         val current = synchronized(emitLock) {
             ArrayList(rawSources)
         }
-        maybeTvServerFallback(detail, ep, absEpHint.get(), current) {
+        maybeTvServerFallback(detail, ep, effectiveAbsEp(), current) {
             sources, captions -> emit(sources, captions)
         }
         synchronized(emitLock) {
@@ -4481,6 +4491,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         ep: Episode,
         sourceTitle: String,
         absEpHint: java.util.concurrent.atomic.AtomicInteger,
+        derivedAbsEp: Int,
         emit: (List<PlaySource>, List<Caption>) -> Unit
     ) {
         runCatching { Thread.sleep(SOURCE_RETRY_DELAY_MS) }
@@ -4503,8 +4514,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             }
         }
         val retryServer = submitIo {
+            // Sumber kosong terbukti: petunjuk label, atau
+            // turunan penanda chunk, diteruskan supaya
+            // tahap TV-BFF server jalan di ulang ini.
             serverLaneSources(
-                detail, ep, absEpHint.get()
+                detail, ep,
+                absEpHint.get().takeIf { it > 0 } ?: derivedAbsEp
             ) { sources, captions ->
                 emit(sources, captions)
             }

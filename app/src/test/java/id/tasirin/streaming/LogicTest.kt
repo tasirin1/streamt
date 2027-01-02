@@ -3753,6 +3753,71 @@ class LogicTest {
         assertFalse(need(listOf(mp4), 1))
     }
 
+    @Test
+    fun epAbsolutChunkDariPenandaJudul() {
+        // Dunia Terbalik 2027-01-02: resource kosong
+        // (isVip) -> label tidak ada -> petunjuk absolut
+        // tidak terbentuk -> fallback TV tidak jalan.
+        // Penanda chunk judul/detail yang aplikasi punya
+        // menurunkan ep absolut yang sama: S16 E1 = 1501.
+        fun absOf(title: String, se: Int, ep: Int) =
+            Logic.chunkAbsoluteEpisodeOf(title, emptyList(), se, ep)
+        assertEquals(1501, absOf("Dunia Terbalik S16-S30", 16, 1))
+        assertEquals(1502, absOf("Dunia Terbalik S16-S30", 16, 2))
+        assertEquals(1601, absOf("Dunia Terbalik S16-S30", 17, 1))
+        assertEquals(1501, absOf("Dunia Terbalik S16", 16, 1))
+        // Rentang mulai S1 bukan chunk sinetron panjang:
+        // nomor absolutnya tidak ditebak.
+        assertEquals(0, absOf("Attack on Titan S1-S6", 4, 1))
+        // Season di luar penanda / tanpa penanda / film.
+        assertEquals(0, absOf("Dunia Terbalik S16-S30", 15, 1))
+        assertEquals(0, absOf("Dunia Terbalik S16-S30", 31, 1))
+        assertEquals(0, absOf("Dunia Terbalik", 16, 1))
+        assertEquals(0, absOf("Dunia Terbalik S16-S30", 16, 0))
+        // Judul wakil polos: tag season dub gabungan
+        // pemilik chunk tetap menurunkan petunjuk.
+        val dub = Dub(
+            "9", "Dub Indonesia", "dunia-terbalik",
+            seasonFrom = 16, seasonTo = 30
+        )
+        assertEquals(
+            1501,
+            Logic.chunkAbsoluteEpisodeOf(
+                "Dunia Terbalik", listOf(dub), 16, 1
+            )
+        )
+        // Tag dub rentang S1 / season lain tidak ditebak.
+        val dubS1 = dub.copy(seasonFrom = 1, seasonTo = 6)
+        assertEquals(
+            0,
+            Logic.chunkAbsoluteEpisodeOf(
+                "Dunia Terbalik", listOf(dubS1), 4, 1
+            )
+        )
+    }
+
+    @Test
+    fun identitasNormalBilaStreamMinimalVipLockedSemua() {
+        // Stream minimal ada tapi semua vipLocked
+        // (pratinjau tersaring): jangan berhenti di situ,
+        // identitas normal terbukti dicoba. Satu stream
+        // bebas saja cukup mempertahankan identitas
+        // minimal yang terbukti membuka judul terkunci
+        // penuh di perangkat pemilik.
+        assertTrue(
+            Logic.needsNormalIdentityFallback(emptyList())
+        )
+        assertTrue(
+            Logic.needsNormalIdentityFallback(listOf(true, true))
+        )
+        assertFalse(
+            Logic.needsNormalIdentityFallback(listOf(true, false))
+        )
+        assertFalse(
+            Logic.needsNormalIdentityFallback(listOf(false))
+        )
+    }
+
     @Test fun auditTampilanPlayerChatDanRiwayatCari() {
         // Langkah seek D-pad ~10 detik di durasi berapa pun.
         assertEquals(10, Logic.seekKeyIncrement(0))

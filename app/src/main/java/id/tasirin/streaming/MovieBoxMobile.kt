@@ -980,15 +980,18 @@ class MovieBoxMobile(
         }
     }
 
+    /** Stream vipLocked pratinjau tersaring: false. */
+    private fun streamVipLocked(stream: JSONObject): Boolean =
+        stream.optBoolean("vipLocked") ||
+            stream.optString("vipLocked") == "true"
+
     private fun addStream(req: Req, sink: Sink, stream: JSONObject) {
         // Stream vipLocked = pratinjau 15 menit (referensi
         // AllForU membaca field ini; pemilik 2027-01-02
         // akun sama penuh di resmi, 15:02 di sini). Jangan
         // tampilkan sebagai film penuh: resource isVip/H5
         // yang membawa versi penuh.
-        if (stream.optBoolean("vipLocked") ||
-            stream.optString("vipLocked") == "true"
-        ) {
+        if (streamVipLocked(stream)) {
             return
         }
         rememberId(sink.streamIds, stream)
@@ -1087,25 +1090,41 @@ class MovieBoxMobile(
         // Identitas minimal + alamat ditahan lebih dulu:
         // identitas penuh dijawab pratinjau 15 menit untuk
         // sebagian judul walau token akun valid (pemilik
-        // 2027-01-02). Kosong/gagal jatuh ke identitas
-        // normal terbukti, judul yang jalan tidak berubah.
-        var play = request(
-            path, adult = req.adult, minimalIdentity = true
+        // 2027-01-02; minimal terbukti penuh di perangkat
+        // pemilik). Kosong/gagal ATAU semua stream minimal
+        // vipLocked jatuh ke identitas normal terbukti:
+        // stream pratinjau tersaring habis bukan bukti
+        // identitas minimal menang. Normal hanya dipakai
+        // bila membawa stream bebas; judul yang jalan
+        // dengan minimal tidak berubah.
+        fun streamsOf(play: JSONObject?): List<JSONObject> {
+            val arr = play?.optJSONArray("streams")
+                ?: return emptyList()
+            return (0 until arr.length())
+                .mapNotNull { arr.optJSONObject(it) }
+        }
+        var streams = streamsOf(
+            request(path, adult = req.adult, minimalIdentity = true)
         )
-        if ((play?.optJSONArray("streams")?.length() ?: 0) == 0) {
-            play = request(path, adult = req.adult)
+        if (Logic.needsNormalIdentityFallback(
+                streams.map { streamVipLocked(it) }
+            )
+        ) {
+            val normal = streamsOf(request(path, adult = req.adult))
+            if (normal.any { !streamVipLocked(it) } ||
+                streams.isEmpty()
+            ) {
+                streams = normal
+            }
         }
         var h264 = false
-        val streams = play?.optJSONArray("streams")
-        if (streams != null) {
-            sink.diag += SourceDiag(playInfo = streams.length())
-            for (i in 0 until streams.length()) {
-                val stream = streams.optJSONObject(i) ?: continue
-                addStream(req, sink, stream)
-                val codec = stream.optString("codecName")
-                if (codec.contains("h264", true) || codec.contains("avc", true)) {
-                    h264 = true
-                }
+        sink.diag += SourceDiag(playInfo = streams.size)
+        for (stream in streams) {
+            addStream(req, sink, stream)
+            if (streamVipLocked(stream)) continue
+            val codec = stream.optString("codecName")
+            if (codec.contains("h264", true) || codec.contains("avc", true)) {
+                h264 = true
             }
         }
         return h264
@@ -1117,12 +1136,22 @@ class MovieBoxMobile(
         // tanpa ini resource judul terkunci kosong/
         // pratinjau, dengan ini file penuh (akun gratis
         // resmi terbukti penuh di aplikasi resmi).
-        val path = S.P_RES +
-            "?subjectId=${enc(req.dub.id)}&se=${req.se}&ep=${req.ep}" +
+        val base = S.P_RES +
+            "?subjectId=${enc(req.dub.id)}&se=${req.se}&ep=${req.ep}"
+        val path = base +
             "&page=1&perPage=8&all=0&startPosition=1" +
             "&endPosition=1&pagerMode=2&resolution=" +
             "&epFrom=&epTo=&isVip=true"
-        val res = request(path, adult = req.adult)
+        var res = request(path, adult = req.adult)
+        if ((res?.optJSONArray("list")?.length() ?: 0) == 0) {
+            // Parameter isVip/pagerMode mengosongkan
+            // resource sebagian judul chunk (Dunia
+            // Terbalik 2027-01-02 rs0: label ep absolut
+            // + mp4/caption hilang). Ulang bentuk polos
+            // terbukti pra-0.1.72; judul terkunci yang
+            // terisi isVip tidak berubah.
+            res = request(base, adult = req.adult)
+        }
         val list = res?.optJSONArray("list")
         if (list != null) {
             sink.diag += SourceDiag(resource = list.length())

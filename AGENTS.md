@@ -123,7 +123,11 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   (Logic.absoluteEpisodeOf, paritas website) dan
   meneruskannya sebagai absEp ke rute sources server
   hanya bila belum ada DASH/HLS/sumber server. Server
-  memvalidasi item se/ep persis.
+  memvalidasi item se/ep persis. Label kosong (resource
+  isVip Dunia Terbalik rs0, 2027-01-02): ep absolut
+  diturunkan penanda chunk judul/tag dub mulai >S1
+  (Logic.chunkAbsoluteEpisodeOf, S16 E1 = 1501), label
+  terbukti tetap menang; rentang mulai S1 tidak ditebak.
 - Identitas minimal play-info (0.1.71, website
   0.20.286): pemilik membuktikan akun sama penuh di
   aplikasi resmi tetapi pratinjau 15:02 di sini walau
@@ -132,8 +136,17 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   mencoba identitas minimal (device/gaid/build sama,
   tidak diacak) + UA kecil + cloudfront-viewer-address
   0.0.0.0:443 lebih dulu, fallback normal bila kosong/
-  gagal. Katalog/detail/search/resource tetap normal.
-  Belum terbukti perangkat pemilik.
+  gagal/semua stream minimal vipLocked (0.1.73; normal
+  hanya dipakai bila membawa stream bebas).
+  Katalog/detail/search/resource tetap normal.
+  Terbukti perangkat pemilik 0.1.72: judul terkunci
+  penuh (Harusnya Horror 1:45:32, Yang Lain Boleh
+  Hilang 1:52:38) — jangan rusak.
+- Resource isVip/pagerMode (0.1.72) kosong -> ulang
+  parameter polos pra-0.1.72 (0.1.73): parameter baru
+  mengosongkan resource chunk Dunia Terbalik (label
+  ep absolut/mp4/caption hilang), judul terkunci yang
+  terisi isVip tidak berubah.
 
 ## Closed-source / anti-bocor
 
