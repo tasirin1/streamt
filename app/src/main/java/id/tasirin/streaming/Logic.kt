@@ -1071,6 +1071,7 @@ object Logic {
      * search/resource tetap identitas normal terbukti.
      * Gaid/build tidak diacak (0.1.31 ditolak upstream).
      */
+    @Suppress("LongParameterList")
     fun minimalPlayClientInfo(
         packageName: String,
         versionCode: Int,
