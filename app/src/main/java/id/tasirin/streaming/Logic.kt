@@ -82,24 +82,24 @@ data class Caption(
 
 /** Kandidat respons resource-position/v2 (0.1.74). */
 data class ResourceCandidate(
-        val id: String,
-        val se: Int?,
-        val ep: Int?,
-        val url: String,
-        val quality: Int,
-        val signCookie: String = ""
+    val id: String,
+    val se: Int?,
+    val ep: Int?,
+    val url: String,
+    val quality: Int,
+    val signCookie: String = ""
 )
 
 /** Resource placeholder yang hendak dipulihkan. */
 data class ResourceWant(
-        val id: String,
-        val se: Int,
-        val ep: Int,
-        val altSe: Int = 0,
-        val altEp: Int = 0,
-        val quality: Int = 0,
-        val signCookie: String = "",
-        val cdnBlock: String = ""
+    val id: String,
+    val se: Int,
+    val ep: Int,
+    val altSe: Int = 0,
+    val altEp: Int = 0,
+    val quality: Int = 0,
+    val signCookie: String = "",
+    val cdnBlock: String = ""
 )
 
 /** Hasil pemulihan resource-position yang lolos validasi. */
