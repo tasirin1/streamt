@@ -4412,18 +4412,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 }
             }
         }
-        val serverFuture = submitIo {
-            serverLaneSources(detail, ep) { sources, captions ->
-                emit(sources, captions)
-            }
-        }
-        val tvFuture = earlyTvFuture(detail, ep, earlyTvAbsEp) {
-            sources, captions -> emit(sources, captions)
-        }
-        waitSourceLanes(
-            deviceFuture,
-            listOfNotNull(serverFuture, tvFuture)
-        )
+        val serverFutures = serverFutures(
+            detail, ep, earlyTvAbsEp
+        ) { sources, captions -> emit(sources, captions) }
+        waitSourceLanes(deviceFuture, serverFutures)
         if (synchronized(emitLock) { rawSources.isEmpty() }) {
             retryEmptySources(detail, ep, sourceTitle, absEpHint) {
                 sources, captions ->
@@ -4502,6 +4494,20 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
      * sumber dobel jalur server polos disaring dedupe
      * sortSources/mergePartialSources. Null = non-chunk.
      */
+    /** Jalur server polos + TV awal chunk, paralel. */
+    private fun serverFutures(
+        detail: Api.Detail,
+        ep: Episode,
+        earlyTvAbsEp: Int,
+        emit: (List<PlaySource>, List<Caption>) -> Unit
+    ): List<Future<*>> {
+        val plain = submitIo {
+            serverLaneSources(detail, ep, emit = emit)
+        }
+        val tv = earlyTvFuture(detail, ep, earlyTvAbsEp, emit)
+        return listOfNotNull(plain, tv)
+    }
+
     private fun earlyTvFuture(
         detail: Api.Detail,
         ep: Episode,
