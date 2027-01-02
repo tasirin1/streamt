@@ -81,33 +81,16 @@ data class Caption(
 )
 
 /** Kandidat respons resource-position/v2 (0.1.74). */
-data class ResourceCandidate(
-    val id: String,
-    val se: Int?,
-    val ep: Int?,
-    val url: String,
-    val quality: Int,
-    val signCookie: String = "",
-)
+data class ResourceCandidate(val id: String, val se: Int?, val ep: Int?, val url: String, val quality: Int, val signCookie: String = "")
 
 /** Resource placeholder yang hendak dipulihkan. */
 data class ResourceWant(
-    val id: String,
-    val se: Int,
-    val ep: Int,
-    val altSe: Int = 0,
-    val altEp: Int = 0,
-    val quality: Int = 0,
-    val signCookie: String = "",
-    val cdnBlock: String = "",
+    val id: String, val se: Int, val ep: Int, val altSe: Int = 0, val altEp: Int = 0,
+    val quality: Int = 0, val signCookie: String = "", val cdnBlock: String = ""
 )
 
 /** Hasil pemulihan resource-position yang lolos validasi. */
-data class RecoveredResource(
-    val url: String,
-    val quality: Int,
-    val signCookie: String,
-)
+data class RecoveredResource(val url: String, val quality: Int, val signCookie: String)
 
 /**
  * Satu kejadian log aplikasi ke server. Hanya field
@@ -134,6 +117,9 @@ object Logic {
 
     /** Batas episode absolut chunk yang diterima server. */
     const val MAX_ABS_EP = 10000
+
+    /** Caption <= batas ini dummy upstream, bukan subtitle. */
+    const val CAPTION_DUMMY_MAX_BYTES = 50L
 
     // Satu-satunya alamat server aplikasi: asal Koyeb langsung
     // (keputusan pemilik 2026-12-29; alamat perantara dibuang total
@@ -4697,14 +4683,9 @@ object Logic {
      * Indonesia. Tanpa field ukuran = bukan dummy;
      * ukuran 0/negatif juga bukan dummy.
      */
-    fun captionDummy(
-        size: Long?,
-        fileSize: Long? = null,
-        captionSize: Long? = null,
-    ): Boolean {
-        val bytes = size ?: fileSize ?: captionSize
-            ?: return false
-        return bytes in 1..50
+    fun captionDummy(size: Long?, fileSize: Long? = null, captionSize: Long? = null): Boolean {
+        val bytes = size ?: fileSize ?: captionSize ?: return false
+        return bytes in 1..CAPTION_DUMMY_MAX_BYTES
     }
 
     /**
@@ -4716,14 +4697,21 @@ object Logic {
      */
     fun isBlockedSourceUrl(url: String, cdnBlock: String): Boolean {
         val u = url.lowercase()
-        return u.contains("placeholder") ||
-            u.contains("deprecation") ||
-            u.contains("anti_piracy") ||
-            u.contains("antipiracy") ||
-            u.contains("/ad/") ||
+        val blocked = listOf("placeholder", "deprecation", "anti_piracy", "antipiracy", "/ad/")
+        return blocked.any { u.contains(it) } ||
             (cdnBlock.isNotEmpty() && u.contains(cdnBlock)) ||
             Regex("/notice\\.mp4(\\?|$)").containsMatchIn(u) ||
             u.contains("b164fbfb4347792950bdfbfb563d39d9")
+    }
+
+    /** Kandidat pemulihan cocok id + se/ep yang diminta. */
+    private fun candidateMatches(c: ResourceCandidate, want: ResourceWant): Boolean {
+        val url = c.url.trim()
+        val urlOk = url.startsWith("https://", ignoreCase = true) && !isBlockedSourceUrl(url, want.cdnBlock)
+        val idOk = want.id.isEmpty() || c.id.isEmpty() || c.id == want.id
+        val seOk = c.se == null || c.se == want.se || (want.altSe > 0 && c.se == want.altSe)
+        val epOk = c.ep == null || c.ep == want.ep || (want.altEp > 0 && c.ep == want.altEp)
+        return urlOk && idOk && seOk && epOk
     }
 
     /**
@@ -4737,38 +4725,9 @@ object Logic {
      * pencocokan episode resource. Kualitas/signCookie
      * kandidat kosong mewarisi item asal.
      */
-    fun resourcePositionRecovered(
-        candidates: List<ResourceCandidate>,
-        want: ResourceWant,
-    ): RecoveredResource? {
-        for (c in candidates) {
-            val url = c.url.trim()
-            if (!url.startsWith("https://", ignoreCase = true) ||
-                isBlockedSourceUrl(url, want.cdnBlock)
-            ) {
-                continue
-            }
-            if (want.id.isNotEmpty() && c.id.isNotEmpty() &&
-                c.id != want.id
-            ) {
-                continue
-            }
-            if (c.se != null && c.se != want.se &&
-                !(want.altSe > 0 && c.se == want.altSe)
-            ) {
-                continue
-            }
-            if (c.ep != null && c.ep != want.ep &&
-                !(want.altEp > 0 && c.ep == want.altEp)
-            ) {
-                continue
-            }
-            return RecoveredResource(
-                url,
-                if (c.quality > 0) c.quality else want.quality,
-                c.signCookie.ifEmpty { want.signCookie },
-            )
-        }
-        return null
+    fun resourcePositionRecovered(candidates: List<ResourceCandidate>, want: ResourceWant): RecoveredResource? {
+        val c = candidates.firstOrNull { candidateMatches(it, want) } ?: return null
+        val quality = if (c.quality > 0) c.quality else want.quality
+        return RecoveredResource(c.url.trim(), quality, c.signCookie.ifEmpty { want.signCookie })
     }
 }

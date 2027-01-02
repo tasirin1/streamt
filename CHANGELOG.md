@@ -15,7 +15,9 @@
   klip notice dikenali sempit (/notice.mp4 + hash
   dikenal, judul sah mengandung notice tidak ikut
   tersaring). Tes
-  teknikTuiResourcePositionCaptionNotice.
+  captionDummyTuiDisaring +
+  noticeSempitTuiTidakMembuangJudulSah +
+  resourcePositionTuiMemulihkanPlaceholder.
   Belum terbukti perangkat pemilik.
 
 - Dunia Terbalik S16 sumber kosong (pemilik

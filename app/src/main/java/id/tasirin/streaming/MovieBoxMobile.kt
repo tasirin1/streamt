@@ -455,8 +455,7 @@ class MovieBoxMobile(
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
     /** Angka JSON (Number/String), null bila tidak ada. */
-    private fun longOf(node: JSONObject, key: String): Long? =
-        when (val v = node.opt(key)) {
+    private fun longOf(node: JSONObject, key: String): Long? = when (val v = node.opt(key)) {
             is Number -> v.toLong()
             is String -> v.trim().toLongOrNull()
             else -> null
@@ -487,14 +486,8 @@ class MovieBoxMobile(
             // Caption dummy <=50 byte (MovieBox-Tui,
             // website 0.20.289) tidak menempati pilihan
             // subtitle Indonesia.
-            if (Logic.captionDummy(
-                    longOf(c, "size"),
-                    longOf(c, "fileSize"),
-                    longOf(c, "captionSize"),
-                )
-            ) {
-                continue
-            }
+            val dummy = Logic.captionDummy(longOf(c, "size"), longOf(c, "fileSize"), longOf(c, "captionSize"))
+            if (dummy) continue
             val url = c.optString("url")
             if (!Logic.isHttpUrl(url)) continue
             val lang = c.optString("language")
@@ -1214,13 +1207,8 @@ class MovieBoxMobile(
                         .ifEmpty { item.optString("url") }
                     // signCookie item diteruskan sama server/
                     // web: register-source proksi membutuhkannya.
-                    addSource(
-                        req, sink,
-                        Raw(
-                            url, item.optInt("resolution"), "",
-                            item.optString("signCookie"),
-                        ),
-                    )
+                    val raw = Raw(url, item.optInt("resolution"), "", item.optString("signCookie"))
+                    addSource(req, sink, raw)
                     addCaptions(item.optJSONArray("extCaptions"), sink.caps)
                     rememberId(sink.resourceIds, item)
                 }
@@ -1239,11 +1227,7 @@ class MovieBoxMobile(
      * Logic.resourcePositionRecovered (id + se/ep
      * persis, https, bukan placeholder lagi).
      */
-    private fun recoverPlaceholder(
-        req: Req,
-        sink: Sink,
-        chosen: List<JSONObject>,
-    ) {
+    private fun recoverPlaceholder(req: Req, sink: Sink, chosen: List<JSONObject>) {
         var tried = 0
         for (item in chosen) {
             if (tried >= 2) break
@@ -1251,11 +1235,8 @@ class MovieBoxMobile(
                 .ifEmpty { item.optString("downloadUrl") }
                 .ifEmpty { item.optString("url") }
             val resourceId = idOf(item, "resourceId", "id")
-            if (failUrl.isEmpty() || resourceId.isEmpty() ||
-                !Logic.isBlockedSourceUrl(failUrl, S.CDN_BLOCK)
-            ) {
-                continue
-            }
+            val blocked = Logic.isBlockedSourceUrl(failUrl, S.CDN_BLOCK)
+            if (failUrl.isEmpty() || resourceId.isEmpty() || !blocked) continue
             tried++
             val path = S.P_RES_POS +
                 "?subjectId=${enc(req.dub.id)}" +
@@ -1265,20 +1246,18 @@ class MovieBoxMobile(
             val data = request(path, adult = req.adult) ?: continue
             val nodes = resourceNodesOf(data)
             val candidates = nodes.map { candidateOf(it) }
-            val got = Logic.resourcePositionRecovered(
-                candidates,
-                ResourceWant(
-                    resourceId, req.se, req.ep,
-                    altSe = req.altSe, altEp = sink.absEp,
-                    quality = item.optInt("resolution"),
-                    signCookie = item.optString("signCookie"),
-                    cdnBlock = S.CDN_BLOCK,
-                ),
-            ) ?: continue
-            addSource(
-                req, sink,
-                Raw(got.url, got.quality, "", got.signCookie),
+            val want = ResourceWant(
+                resourceId,
+                req.se,
+                req.ep,
+                altSe = req.altSe,
+                altEp = sink.absEp,
+                quality = item.optInt("resolution"),
+                signCookie = item.optString("signCookie"),
+                cdnBlock = S.CDN_BLOCK
             )
+            val got = Logic.resourcePositionRecovered(candidates, want) ?: continue
+            addSource(req, sink, Raw(got.url, got.quality, "", got.signCookie))
             val node = nodes.firstOrNull { candidate ->
                 candidate.optString("resourceLink") == got.url ||
                     candidate.optString("downloadUrl") == got.url ||
@@ -1304,17 +1283,13 @@ class MovieBoxMobile(
         return nodes
     }
 
-    private fun candidateOf(node: JSONObject): ResourceCandidate =
-        ResourceCandidate(
-            idOf(node, "resourceId", "id"),
-            intOf(node, "se", "season"),
-            intOf(node, "ep", "episode"),
-            node.optString("resourceLink")
-                .ifEmpty { node.optString("downloadUrl") }
-                .ifEmpty { node.optString("url") },
-            node.optInt("resolution"),
-            node.optString("signCookie"),
-        )
+    private fun candidateOf(node: JSONObject): ResourceCandidate {
+        val url = node.optString("resourceLink").ifEmpty { node.optString("downloadUrl") }
+            .ifEmpty { node.optString("url") }
+        val id = idOf(node, "resourceId", "id")
+        return ResourceCandidate(id, intOf(node, "se", "season"), intOf(node, "ep", "episode"), url,
+            node.optInt("resolution"), node.optString("signCookie"))
+    }
 
     private fun dubSources(
         req: Req,
