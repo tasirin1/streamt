@@ -3771,21 +3771,23 @@ class LogicTest {
         )
         // Jalur awal sudah jalan: fallback akhir tidak
         // mengulang TV walau baru mp4 perangkat / kosong.
+        assertEquals(0, Logic.finalTvAbsEp(1501, true))
         assertFalse(
             Logic.needsTvServerFallback(
-                listOf(mp4), 1, 1501, earlyTvRan = true
+                listOf(mp4), 1, Logic.finalTvAbsEp(1501, true)
             )
         )
         assertFalse(
             Logic.needsTvServerFallback(
-                emptyList(), 1, 1501, earlyTvRan = true
+                emptyList(), 1, Logic.finalTvAbsEp(1501, true)
             )
         )
         // Turunan 0 tapi label resource belakangan memberi
         // petunjuk: fallback akhir tetap jalan (lama).
+        assertEquals(1501, Logic.finalTvAbsEp(1501, false))
         assertTrue(
             Logic.needsTvServerFallback(
-                listOf(mp4), 1, 1501, earlyTvRan = false
+                listOf(mp4), 1, Logic.finalTvAbsEp(1501, false)
             )
         )
     }

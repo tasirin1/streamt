@@ -4391,11 +4391,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         )
         fun effectiveAbsEp(): Int =
             absEpHint.get().takeIf { it > 0 } ?: derivedAbsEp
-        // Chunk banyak episode (0.1.75): ep absolut turunan
-        // penanda judul sudah diketahui di awal, jalur TV
-        // server jalan paralel sejak awal bersama perangkat
-        // + server dan emit parsial begitu tiba, bukan
-        // antre sesudah retry kosong. Non-chunk = 0, lama.
+        // Chunk (0.1.75): turunan ep absolut diketahui di
+        // awal, jalur TV jalan paralel sejak awal.
         val earlyTvAbsEp = Logic.earlyTvAbsEp(derivedAbsEp, ep.ep)
         // Perangkat + server selalu digabung paralel: server
         // dilewati bila ada DASH dulu membuang dub/caption yang
@@ -4420,18 +4417,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 emit(sources, captions)
             }
         }
-        // Jalur TV awal chunk: sumber server dobel dengan
-        // jalur server polos disaring dedupe sortSources /
-        // mergePartialSources, urutan akhir tidak berubah.
-        val tvFuture = if (earlyTvAbsEp > 0) {
-            submitIo {
-                serverLaneSources(detail, ep, earlyTvAbsEp) {
-                    sources, captions ->
-                    emit(sources, captions)
-                }
-            }
-        } else {
-            null
+        val tvFuture = earlyTvFuture(detail, ep, earlyTvAbsEp) {
+            sources, captions -> emit(sources, captions)
         }
         waitSourceLanes(
             deviceFuture,
@@ -4446,12 +4433,14 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val current = synchronized(emitLock) {
             ArrayList(rawSources)
         }
-        // Jalur TV awal sudah jalan = tidak diulang di
-        // akhir; turunan 0 + petunjuk label belakangan
-        // tetap memicu fallback akhir seperti lama.
+        // TV awal sudah jalan = akhir tidak mengulang.
         maybeTvServerFallback(
-            detail, ep, effectiveAbsEp(), current,
-            earlyTvRan = earlyTvAbsEp > 0
+            detail,
+            ep,
+            Logic.finalTvAbsEp(
+                effectiveAbsEp(), earlyTvAbsEp > 0
+            ),
+            current
         ) { sources, captions -> emit(sources, captions) }
         synchronized(emitLock) {
             return Logic.sortSources(rawSources, hevcSupported) to
@@ -4500,15 +4489,28 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun maybeTvServerFallback(
         detail: Api.Detail, ep: Episode, absEp: Int,
         current: List<PlaySource>,
-        earlyTvRan: Boolean = false,
         emit: (List<PlaySource>, List<Caption>) -> Unit
     ) {
-        if (Logic.needsTvServerFallback(
-                current, ep.ep, absEp, earlyTvRan
-            )
-        ) {
+        if (Logic.needsTvServerFallback(current, ep.ep, absEp)) {
             serverLaneSources(detail, ep, absEp, emit)
         }
+    }
+
+    /**
+     * Jalur TV server awal chunk (0.1.75): jalan paralel
+     * bersama perangkat+server, emit parsial begitu tiba;
+     * sumber dobel jalur server polos disaring dedupe
+     * sortSources/mergePartialSources. Null = non-chunk.
+     */
+    private fun earlyTvFuture(
+        detail: Api.Detail,
+        ep: Episode,
+        absEp: Int,
+        emit: (List<PlaySource>, List<Caption>) -> Unit
+    ): Future<*>? = if (absEp > 0) {
+        submitIo { serverLaneSources(detail, ep, absEp, emit) }
+    } else {
+        null
     }
 
     /**

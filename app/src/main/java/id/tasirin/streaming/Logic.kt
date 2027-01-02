@@ -4634,10 +4634,9 @@ object Logic {
      * resources TV terputar proksi server).
      */
     fun needsTvServerFallback(
-        sources: List<PlaySource>, ep: Int, absEp: Int,
-        earlyTvRan: Boolean = false
+        sources: List<PlaySource>, ep: Int, absEp: Int
     ): Boolean =
-        !earlyTvRan && absEp > ep && ep > 0 && sources.none {
+        absEp > ep && ep > 0 && sources.none {
             it.origin == "server" ||
                 it.ext.lowercase() == "mpd" ||
                 it.ext.lowercase() == "m3u8"
@@ -4656,6 +4655,15 @@ object Logic {
      */
     fun earlyTvAbsEp(derivedAbsEp: Int, ep: Int): Int =
         if (ep > 0 && derivedAbsEp > ep) derivedAbsEp else 0
+
+    /**
+     * Ep absolut buat fallback TV akhir: 0 (tidak jalan)
+     * bila jalur TV awal sudah jalan, supaya TV tidak
+     * dobel; turunan 0 + petunjuk label belakangan tetap
+     * diteruskan apa adanya seperti perilaku lama.
+     */
+    fun finalTvAbsEp(absEp: Int, earlyTvRan: Boolean): Int =
+        if (earlyTvRan) 0 else absEp
 
     /**
      * Ep absolut chunk diturunkan dari penanda season
