@@ -2556,6 +2556,30 @@ object Logic {
         durationSec > 0 && positionSec >= durationSec - 2
 
     /**
+     * Gerbang transisi antrean episode berikut: posisi akhir
+     * episode lama yang ditangkap dari discontinuity
+     * AUTO_TRANSITION (oldPosition) adalah bukti utama.
+     * lastPos tick bisa sudah tertimpa posisi 0 episode baru
+     * sebelum handler transisi jalan; memakai lastPos saja
+     * menolak tamat asli, lalu revert seek 0 + pause
+     * (pemilik 2027-01-02, STB seek 0/pause 07:06 WIB).
+     * Captured <=0 = belum tertangkap, jatuh ke lastPos.
+     */
+    fun queuedTransitionReallyEnded(
+        capturedPosSec: Double,
+        capturedDurSec: Double,
+        lastPosSec: Double,
+        lastDurSec: Double
+    ): Boolean = if (capturedPosSec > 0) {
+        isReallyEnded(
+            capturedPosSec,
+            if (capturedDurSec > 0) capturedDurSec else lastDurSec
+        )
+    } else {
+        isReallyEnded(lastPosSec, lastDurSec)
+    }
+
+    /**
      * Seek sync tidak melewati durasi sumber sendiri:
      * posisi host bisa melebihi durasi sumber penonton,
      * seek lewat akhir memicu ended palsu lalu loncat.

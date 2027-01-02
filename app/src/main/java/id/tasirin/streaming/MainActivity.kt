@@ -411,6 +411,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private var lastPosSec = 0.0
     private var lastDurSec = 0.0
 
+    // Posisi/durasi akhir episode lama dari discontinuity
+    // AUTO_TRANSITION: bukti tamat transisi antrean, tidak
+    // tertimpa posisi 0 episode baru oleh tick/handler.
+    private var queuedEndedPosSec = -1.0
+    private var queuedEndedDurSec = 0.0
+
     // Keadaan putar
     private var player: ExoPlayer? = null
     private var playerView: PlayerView? = null
@@ -6009,8 +6015,17 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             override fun run() {
                 if (screenKind != "player" || player == null) return
                 player?.let {
-                    lastPosSec = it.currentPosition / 1000.0
-                    lastDurSec = it.duration / 1000.0
+                    // Transisi antrean sudah pindah item tapi
+                    // handler belum jalan: posisi 0 episode
+                    // baru jangan menimpa bukti tamat episode
+                    // lama (revert seek 0 + pause pemilik
+                    // 2027-01-02).
+                    if (queuedNext == null ||
+                        it.currentMediaItemIndex == 0
+                    ) {
+                        lastPosSec = it.currentPosition / 1000.0
+                        lastDurSec = it.duration / 1000.0
+                    }
                 }
                 if (controllerVisible) updatePlayerControls()
                 main.postDelayed(this, PLAYER_TICK_MS)
@@ -6760,8 +6775,19 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 reason: Int,
             ) {
                 if (exo !== player) return
-                lastPosSec = newPosition.positionMs / 1000.0
-                lastDurSec = exo.duration / 1000.0
+                if (reason ==
+                    Player.DISCONTINUITY_REASON_AUTO_TRANSITION
+                ) {
+                    // Tangkap akhir episode lama; posisi baru
+                    // (0 episode berikut) jangan menimpa
+                    // lastPos sebelum gerbang transisi jalan.
+                    queuedEndedPosSec =
+                        oldPosition.positionMs / 1000.0
+                    queuedEndedDurSec = lastDurSec
+                } else {
+                    lastPosSec = newPosition.positionMs / 1000.0
+                    lastDurSec = exo.duration / 1000.0
+                }
                 Log.i(
                     "TasirinPlayer",
                     "event=discontinuity reason=" +
@@ -7560,6 +7586,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 )
             )
             queuedNext = ready
+            queuedEndedPosSec = -1.0
+            queuedEndedDurSec = 0.0
             Log.i("TasirinPlayer", "event=antre-episode-berikut")
         }
     }
@@ -7574,8 +7602,21 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     private fun applyQueuedTransition(exo: ExoPlayer) {
         val ready = queuedNext ?: return
         queuedNext = null
-        if (!Logic.isReallyEnded(lastPosSec, lastDurSec)) {
-            revertQueuedTransition(exo, ready)
+        val endedPosSec = if (queuedEndedPosSec > 0) {
+            queuedEndedPosSec
+        } else {
+            lastPosSec
+        }
+        val reallyEnded = Logic.queuedTransitionReallyEnded(
+            queuedEndedPosSec,
+            queuedEndedDurSec,
+            lastPosSec,
+            lastDurSec
+        )
+        queuedEndedPosSec = -1.0
+        queuedEndedDurSec = 0.0
+        if (!reallyEnded) {
+            revertQueuedTransition(exo, ready, endedPosSec)
             return
         }
         val detail = ready.detail
@@ -7638,22 +7679,31 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         clogError("player", error.errorCode)
     }
 
-    /** Ended palsu: balik episode kini, antrean dibuang. */
+    /**
+     * Ended palsu: balik episode kini di posisi akhir yang
+     * tertangkap, antrean dibuang, tetap memutar. Pause di
+     * sini membuat ganti episode terasa auto-pause (pemilik
+     * 2027-01-02); episode yang benar-benar tamat sesudahnya
+     * jatuh ke auto-next biasa. Seek/pause koreksi lokal ini
+     * tidak disiarkan: penonton belum pindah episode.
+     */
     private fun revertQueuedTransition(
         exo: ExoPlayer,
-        ready: PreloadedNext
+        ready: PreloadedNext,
+        endedPosSec: Double
     ) {
         Log.i(
             "TasirinPlayer",
-            "event=ended-rejected posSec=${lastPosSec.toInt()} " +
+            "event=ended-rejected posSec=${endedPosSec.toInt()} " +
                 "durSec=${lastDurSec.toInt()}"
         )
         preloadedNext = null
         preloadFailedKey = ready.forKey
-        exo.seekTo(0, (lastPosSec * 1000).toLong())
+        applyingRemote = true
+        exo.seekTo(0, (endedPosSec * 1000).toLong())
         if (exo.mediaItemCount > 1) exo.removeMediaItem(1)
-        exo.playWhenReady = false
-        showPlayerControlsAfterError()
+        exo.playWhenReady = true
+        postUiDelayed({ applyingRemote = false }, 800)
     }
 
     /** Tampilan + sync room sesudah transisi antrean. */
@@ -7737,6 +7787,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         preloadedNext = null
         pendingPreloadedPlay = null
         preloadFailedKey = ""
+        queuedEndedPosSec = -1.0
+        queuedEndedDurSec = 0.0
     }
 
     /** Kunci episode yang sedang diputar (host lokal/meta). */

@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.1.69] - 2027-01-02
+
+### Fixed
+
+- Ganti episode auto-pause (pemilik 2027-01-02; log STB
+  07:06 WIB seek 0 + pause sesudah transisi antrean):
+  gerbang tamat transisi antrean memakai lastPos tick
+  yang bisa sudah tertimpa posisi 0 episode baru sebelum
+  handler transisi jalan, jadi tamat asli ditolak sebagai
+  ended palsu lalu revert seek 0 dan pause. Kini posisi
+  akhir episode lama ditangkap dari discontinuity
+  AUTO_TRANSITION (oldPosition), tick tidak menimpa bukti
+  tamat selagi transisi belum diterapkan, dan revert
+  ended palsu sungguhan kembali ke posisi tertangkap
+  tetap memutar tanpa menyiarkan seek/pause ke room.
+  Tes regresi queuedTransitionReallyEnded.
+
 ## [0.1.68] - 2027-01-02
 
 ### Fixed
