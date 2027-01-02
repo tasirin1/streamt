@@ -724,6 +724,20 @@ object Logic {
     }
 
     /**
+     * Token akun MovieBox dari server (login env Koyeb pemilik):
+     * hanya bentuk token wajar yang diterima, kosong/aneh =
+     * kosong supaya jalur visitor fallback. Token hanya memori
+     * proses di pemanggil, tidak pernah prefs/log.
+     */
+    fun acceptedAccountToken(raw: String?): String {
+        val token = raw?.trim().orEmpty()
+        val shapeOk = token.length in 1..4096 && token.all {
+            it.isLetterOrDigit() || it in "-._~+/="
+        }
+        return if (shapeOk) token else ""
+    }
+
+    /**
      * URL media/subtitle dari server hanya boleh proksi server
      * sendiri: path relatif API server atau https host server
      * persis. http, host asing, protocol-relative, userinfo,

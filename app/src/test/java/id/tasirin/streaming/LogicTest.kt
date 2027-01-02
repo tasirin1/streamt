@@ -2417,6 +2417,17 @@ class LogicTest {
         )
     }
 
+    @Test fun tokenAkunHanyaBentukWajar() {
+        assertEquals(
+            "abc.DEF-123_~+/=",
+            Logic.acceptedAccountToken(" abc.DEF-123_~+/= ")
+        )
+        assertEquals("", Logic.acceptedAccountToken(""))
+        assertEquals("", Logic.acceptedAccountToken(null))
+        assertEquals("", Logic.acceptedAccountToken("ada spasi"))
+        assertEquals("", Logic.acceptedAccountToken("a".repeat(4097)))
+    }
+
     @Test fun providerPathAllowlistDanEncode() {
         assertEquals("moviebox", Logic.providerPathSegment("moviebox"))
         assertEquals("moviebox-web", Logic.providerPathSegment("moviebox-web"))

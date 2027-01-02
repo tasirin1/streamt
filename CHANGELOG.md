@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added
+
+- Login akun MovieBox dari env Koyeb pemilik (website
+  0.20.280): server login dengan MOVIEBOX_ACCOUNT +
+  MOVIEBOX_PASSWORD di env, APK mengambil token akun
+  saja lewat endpoint ber-token room dan memakainya
+  sebagai Bearer API mobile menggantikan visitor-login;
+  password tidak pernah ada di APK/prefs/log, token
+  hanya memori proses dan dibuang saat keluar room/
+  ganti mode. Env kosong/login gagal = visitor fallback
+  persis lama. Belum terbukti membuka pratinjau
+  15 menit; perlu uji perangkat pemilik sesudah env
+  diisi. Tes acceptedAccountToken.
+
 ### Security
 
 - Semua GitHub Action di workflow dipin ke SHA commit

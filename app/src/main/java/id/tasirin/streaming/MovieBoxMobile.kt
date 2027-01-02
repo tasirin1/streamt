@@ -43,7 +43,12 @@ class MovieBoxMobile(
     // acak per instalasi (0.1.31) ditolak upstream dan
     // sumber kosong semua judul di perangkat pemilik.
     private val gaid: String = S.GAID,
-    private val clientBuild: String = S.CLIENT_BUILD
+    private val clientBuild: String = S.CLIENT_BUILD,
+    // Token akun MovieBox dari server (login env Koyeb
+    // pemilik): (adult, refresh) -> token/kosong. Password
+    // tidak pernah ada di APK; kosong = visitor fallback.
+    private val accountTokenProvider: (Boolean, Boolean) -> String =
+        { _, _ -> "" }
 ) {
 
     companion object {
@@ -106,6 +111,17 @@ class MovieBoxMobile(
 
     @Volatile private var bearerAdult: String = ""
 
+    // Bearer <redacted> ini token akun (server) atau visitor: token
+    // akun tidak ditimpa x-user/data.token visitor, invalid
+    // mengambil token akun segar sekali baru visitor.
+    @Volatile private var bearerIsAccount: Boolean = false
+
+    @Volatile private var bearerAdultIsAccount: Boolean = false
+
+    @Volatile private var accountEmptyUntil: Long = 0
+
+    @Volatile private var accountAdultEmptyUntil: Long = 0
+
     @Volatile private var hostIndex: Int = 0
 
     // Generasi token: request yang masih jalan saat
@@ -119,11 +135,28 @@ class MovieBoxMobile(
         tokenGeneration++
         bearer = ""
         bearerAdult = ""
+        bearerIsAccount = false
+        bearerAdultIsAccount = false
+        accountEmptyUntil = 0
+        accountAdultEmptyUntil = 0
         h5Bearer = ""
     }
 
+    private fun isAccountBearer(adult: Boolean): Boolean =
+        if (adult) bearerAdultIsAccount else bearerIsAccount
+
+    private fun setAccountBearer(adult: Boolean, token: String) {
+        setBearer(adult, token)
+        if (adult) bearerAdultIsAccount = token.isNotEmpty()
+        else bearerIsAccount = token.isNotEmpty()
+    }
+
     private fun setBearerIfCurrent(adult: Boolean, token: String, generation: Int) {
-        if (generation == tokenGeneration) setBearer(adult, token)
+        // Token visitor dari x-user/data.token tidak menimpa
+        // token akun yang sedang berlaku.
+        if (generation == tokenGeneration && !isAccountBearer(adult)) {
+            setBearer(adult, token)
+        }
     }
 
     private fun bearerOf(adult: Boolean): String =
@@ -291,10 +324,34 @@ class MovieBoxMobile(
                             message.contains("token", true) ||
                             message.contains("unauthorized", true))
                     ) {
+                        val wasAccount = isAccountBearer(adult) &&
+                            bearerOf(adult) == usedBearer
                         if (bearerOf(adult) == usedBearer) {
                             setBearer(adult, "")
+                            setAccountBearer(adult, "")
                         }
-                        ensureToken(adult)
+                        if (wasAccount) {
+                            val segar = runCatching {
+                                accountTokenProvider(adult, true)
+                            }.getOrDefault("")
+                            if (segar.isNotEmpty() &&
+                                segar != usedBearer &&
+                                generation == tokenGeneration
+                            ) {
+                                setAccountBearer(adult, segar)
+                            } else {
+                                if (adult) {
+                                    accountAdultEmptyUntil =
+                                        System.currentTimeMillis() + 60000
+                                } else {
+                                    accountEmptyUntil =
+                                        System.currentTimeMillis() + 60000
+                                }
+                                ensureToken(adult)
+                            }
+                        } else {
+                            ensureToken(adult)
+                        }
                         return request(
                             path,
                             method,
@@ -314,6 +371,27 @@ class MovieBoxMobile(
 
     private fun ensureToken(adult: Boolean = false) {
         if (bearerOf(adult).isNotEmpty()) return
+        // Token akun server dulu (login env Koyeb pemilik);
+        // kosong/gagal = visitor persis perilaku lama.
+        val emptyUntil =
+            if (adult) accountAdultEmptyUntil else accountEmptyUntil
+        if (System.currentTimeMillis() >= emptyUntil) {
+            val generation = tokenGeneration
+            val akun = runCatching {
+                accountTokenProvider(adult, false)
+            }.getOrDefault("")
+            if (akun.isNotEmpty() && generation == tokenGeneration) {
+                setAccountBearer(adult, akun)
+                return
+            }
+            if (adult) {
+                accountAdultEmptyUntil =
+                    System.currentTimeMillis() + 60000
+            } else {
+                accountEmptyUntil =
+                    System.currentTimeMillis() + 60000
+            }
+        }
         request(S.P_VISITOR, "POST", "{}", adult = adult)
         if (bearerOf(adult).isEmpty()) {
             request(

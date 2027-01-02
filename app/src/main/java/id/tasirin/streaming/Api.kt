@@ -464,6 +464,32 @@ class Api {
     // (rumus publik), bukan dari server ke host pihak ketiga.
 
     /**
+     * Token akun MovieBox dari server (login env Koyeb
+     * pemilik di server, password tidak pernah ke APK):
+     * wajib token room, kosong bila env mati/login gagal.
+     * Gagal apa pun = kosong senyap, jalur visitor fallback.
+     * refresh=true meminta server login ulang sekali
+     * (dibatasi server) sesudah token akun invalid.
+     */
+    fun accountToken(adult: Boolean, refresh: Boolean): String {
+        if (roomToken.isEmpty()) return ""
+        return try {
+            val suffix = S.E_ACCOUNT_TOKEN +
+                if (refresh) "?refresh=1" else ""
+            val token = requireRoomToken()
+            val req = Request.Builder()
+                .url(BASE + providerPath("moviebox", suffix))
+                .header(S.H_ROOM, token)
+                .apply { if (adult) header(S.H_ADULT, "1") }
+                .build()
+            val o = apiHttp.newCall(req).execute().use { readJson(it) }
+            Logic.acceptedAccountToken(o.optString("token"))
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    /**
      * Daftarkan sumber hasil resolve perangkat ke proksi server
      * room. Selalu membawa header token room: tanpa token tidak
      * dikirim sama sekali, menunggu token terbit (join/reconnect

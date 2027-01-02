@@ -76,7 +76,12 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     private val api = Api()
 
-    private val mobile = MovieBoxMobile(api.http)
+    private val mobile = MovieBoxMobile(
+        api.http,
+        accountTokenProvider = { adult, refresh ->
+            api.accountToken(adult, refresh)
+        }
+    )
     private val io = Executors.newCachedThreadPool()
 
     // Kandidat varian judul sama per judul (detail gabungan

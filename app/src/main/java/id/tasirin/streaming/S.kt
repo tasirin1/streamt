@@ -485,6 +485,14 @@ internal object S {
             878333515,
             intArrayOf(20, 218, 112, 221, 96, 238, 143)
         )
+    val E_ACCOUNT_TOKEN: String
+        get() = d(
+            2132900402,
+            intArrayOf(28, 7, 96, 16, 63, 83, 91, 186)
+        ) + d(
+            1475020369,
+            intArrayOf(87, 227, 138, 204, 77, 85)
+        )
     val E_REGISTER: String
         get() = d(
             1215593167,

@@ -226,3 +226,13 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   jeda per aksi cermin server. Kode Acak SecureRandom
   8 karakter. Body respons cap terbukti, page/se/ep
   negatif dilipat, double-encode path media ditolak.
+
+- Login akun MovieBox env server (0.1.70, website
+  0.20.280): MOVIEBOX_ACCOUNT/MOVIEBOX_PASSWORD hanya
+  env Koyeb server, APK/browser mengambil token akun
+  lewat account-token ber-token room, Bearer mengganti
+  visitor, token hanya memori dibuang clearTokens,
+  env kosong/gagal = visitor fallback. Token akun
+  terlihat anggota room yang mengambilnya (batas
+  desain pilihan pemilik); password tidak ke klien.
+  Belum terbukti membuka pratinjau 15 menit.
