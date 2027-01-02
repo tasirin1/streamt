@@ -125,9 +125,15 @@ class Api {
         return token
     }
 
-    /** Path provider: id wajib dikenal dan ter-encode satu segmen. */
+    /**
+     * Path provider: id wajib dikenal dan ter-encode satu
+     * segmen. Provider lama MovieBox Web dari data lama
+     * dinormalisasi ke moviebox di batas ini saja;
+     * providerPathSegment sendiri menolak id itu.
+     */
     private fun providerPath(provider: String, suffix: String): String {
-        val segment = Logic.providerPathSegment(provider)
+        val normalized = Logic.normalizeProvider(provider)
+        val segment = Logic.providerPathSegment(normalized)
             ?: throw IllegalStateException(Logic.GENERIC_ERROR)
         return S.E_PROVIDER + segment + suffix
     }
@@ -436,7 +442,7 @@ class Api {
                     ext = s.optString("ext")
                         .ifEmpty { s.optString("kind") },
                     origin = "server",
-                    provider = provider
+                    provider = Logic.normalizeProvider(provider)
                 )
             }
         }

@@ -8,7 +8,9 @@ Aturan kerja repo ini (owner: tasirin1):
   **Bukan WebView** — UI native, isi dari server
   streamt-server pemilik.
 - UI dan komentar kode Bahasa Indonesia. Label sumber hanya
-  dub + resolusi; inisial sumber MVB/MVW/XVD/NX/PNH/R34.
+  dub + resolusi; inisial sumber tampil XVD/NX/PNH/R34/CSM
+  saja — MovieBox tanpa inisial (MVB/MVW hilang dari
+  tampilan 0.1.76, MVB hanya enum log internal).
   Urutan sumber: Dub Indonesia, Sub Indonesia, Original,
   baru dub/sub bahasa lain.
 - Sumber tidak bocor: penonton hanya menerima alamat proksi
@@ -162,6 +164,17 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   (/notice.mp4 + hash dikenal, bukan substring luas).
   Endpoint tersamar S.P_RES_POS. Belum terbukti
   perangkat pemilik.
+
+- MovieBox Web dihapus (0.1.76): provider `moviebox-web`
+  tidak dikenal lagi (path null), katalog/search/detail/
+  varian hanya `moviebox` + provider dewasa/custom; jalur
+  H5 internal MovieBoxMobile tetap dipakai provider
+  moviebox. Data lama ber-provider moviebox-web (riwayat,
+  sesi detail, meta host versi lama) dinormalisasi ke
+  moviebox di batas baca, bukan kartu mati. Label status
+  katalog normal "N judul", dewasa tetap
+  XVD/NX/PNH/R34 + Mode Dewasa; log internal provider
+  hanya inisial whitelist tanpa MVW (MVB internal tetap).
 
 ## Closed-source / anti-bocor
 

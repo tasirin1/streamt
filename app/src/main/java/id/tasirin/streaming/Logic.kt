@@ -707,7 +707,6 @@ object Logic {
     /** Provider yang dikenal aplikasi; di luar ini ditolak. */
     val KNOWN_PROVIDERS = setOf(
         "moviebox",
-        "moviebox-web",
         "xvideos",
         "xnxx",
         "pornhub",
@@ -716,6 +715,19 @@ object Logic {
     )
 
     fun isKnownProvider(provider: String): Boolean = provider.trim() in KNOWN_PROVIDERS
+
+    /**
+     * Provider lama MovieBox Web (dihapus 0.1.76) dinormalisasi
+     * ke moviebox hanya untuk data lama (riwayat/sesi/meta
+     * host versi lama); id itu sendiri tidak lagi dikenal
+     * sebagai provider/path (providerPathSegment null).
+     */
+    fun normalizeProvider(provider: String): String =
+        if (provider.trim() == "moviebox-web") {
+            "moviebox"
+        } else {
+            provider.trim()
+        }
 
     /**
      * Segmen path provider: hanya id dikenal, di-encode sebagai
@@ -730,8 +742,14 @@ object Logic {
     }
 
     /** Provider dari respons server; asing jatuh ke provider asal. */
-    fun knownProviderOr(raw: String, fallback: String): String =
-        if (isKnownProvider(raw)) raw.trim() else fallback
+    fun knownProviderOr(raw: String, fallback: String): String {
+        val normalized = normalizeProvider(raw)
+        return if (isKnownProvider(normalized)) {
+            normalized
+        } else {
+            normalizeProvider(fallback)
+        }
+    }
 
     /**
      * Token poster hanya diterima dari respons sukses dan hanya
@@ -1479,7 +1497,7 @@ object Logic {
      * Kandidat mp4 langsung dari perangkat yang me-resolve:
      * mp4 resource MovieBox terikat IP peminta, proksi server
      * ditolak CDN 428, sedangkan perangkat ini diberi URL
-     * untuk IP-nya sendiri. Hanya mp4 browser MovieBox/MVW
+     * untuk IP-nya sendiri. Hanya mp4 browser MovieBox
      * https publik tanpa signCookie. URL hanya diputar lokal;
      * sync tetap id proksi + meta, tidak disiarkan ke penonton.
      */
@@ -1498,8 +1516,8 @@ object Logic {
             (port.isEmpty() || port == HTTPS_PORT)
         val host = authority.substringBefore(":").lowercase()
             .trimEnd('.')
-        val providerOk = source.provider in
-            setOf("moviebox", "moviebox-web")
+        val providerOk = normalizeProvider(source.provider) ==
+            "moviebox"
         val formatOk = source.ext.lowercase() == "mp4"
         val eligible = source.origin == "browser" &&
             providerOk &&
@@ -1615,15 +1633,35 @@ object Logic {
         }
     }
 
-    fun providerInitial(provider: String): String = when (provider) {
-        "moviebox" -> "MVB"
-        "moviebox-web" -> "MVW"
-        "xvideos" -> "XVD"
-        "xnxx" -> "NX"
-        "pornhub" -> "PNH"
-        "rule34video" -> "R34"
-        else -> "CSM"
-    }
+    /**
+     * Inisial sumber untuk TAMPILAN (0.1.76): MovieBox tanpa
+     * inisial (kosong, pemanggil menyaring pemisah), provider
+     * lain tetap XVD/NX/PNH/R34/CSM.
+     */
+    fun providerInitial(provider: String): String =
+        when (normalizeProvider(provider)) {
+            "moviebox" -> ""
+            "xvideos" -> "XVD"
+            "xnxx" -> "NX"
+            "pornhub" -> "PNH"
+            "rule34video" -> "R34"
+            else -> "CSM"
+        }
+
+    /**
+     * Inisial provider untuk log internal saja (whitelist
+     * enum, tidak tampil): MovieBox tetap MVB supaya log
+     * server bisa membedakan sumber; MVW sudah dibuang.
+     */
+    fun providerLogInitial(provider: String): String =
+        when (normalizeProvider(provider)) {
+            "moviebox" -> "MVB"
+            "xvideos" -> "XVD"
+            "xnxx" -> "NX"
+            "pornhub" -> "PNH"
+            "rule34video" -> "R34"
+            else -> "CSM"
+        }
 
     /** Auto muat halaman berikut saat scroll mendekati bawah. */
     fun shouldLoadMore(
@@ -1645,7 +1683,7 @@ object Logic {
     /**
      * Urutan katalog Mode Dewasa: poster film 3 baris pertama,
      * lalu thumbnail lebar dewasa, lalu sisa poster. Sebelumnya
-     * thumbnail dewasa terkubur sesudah semua poster MVB+MVW
+     * thumbnail dewasa terkubur sesudah semua poster film
      * (±33 judul) sehingga layar atas terlihat tidak berubah
      * walau mode aktif dan data dewasa sudah termuat (log server
      * 2026-12-29 19:48-19:55 WIB membuktikan fetch 200 semua).
@@ -1665,19 +1703,20 @@ object Logic {
         return posters.take(12) + wide + posters.drop(12)
     }
 
-    /** Label status katalog menyebut semua sumber gabungan. */
+    /**
+     * Label status katalog: normal cukup jumlah judul
+     * (inisial MovieBox tidak tampil, 0.1.76), dewasa tetap
+     * menyebut inisial provider dewasa + Mode Dewasa.
+     */
     fun catalogStatusLabel(
         count: Int, adultMode: Boolean, section: String = "",
     ): String =
         if (adultMode) {
-            "$count judul · MVB/XVD/NX/PNH/R34 · Mode Dewasa"
-        } else if (section.isEmpty()) {
-            "$count judul · MVB/MVW"
+            "$count judul · XVD/NX/PNH/R34 · Mode Dewasa"
         } else if (isFranchiseSection(section)) {
             "$count judul · urutan cerita"
         } else {
-            // Kategori normal hanya dari MVB, label jujur.
-            "$count judul · MVB"
+            "$count judul"
         }
 
     /** Kunci kategori tersimpan per mode, sama website browse:*:1/0. */
@@ -2202,7 +2241,7 @@ object Logic {
                 .replace("\t", " ").replace("\n", " ")
                 .replace("\r", " ")
             listOf(
-                clean(item.provider),
+                clean(normalizeProvider(item.provider)),
                 clean(item.detailPath),
                 clean(item.id),
                 clean(item.title),
@@ -2217,12 +2256,13 @@ object Logic {
         }
 
     fun historyKey(item: CatalogItem): String =
-        "${item.provider}|${item.detailPath}"
+        "${normalizeProvider(item.provider)}|${item.detailPath}"
 
     fun decodeHistoryEpisodes(raw: String): Map<String, Episode> =
         raw.lines().mapNotNull { line ->
             val c = line.split("\t")
-            if (c.size < 9 || !isKnownProvider(c[0])) {
+            val provider = normalizeProvider(c[0])
+            if (c.size < 9 || !isKnownProvider(provider)) {
                 null
             } else {
                 val se = c[7].toIntOrNull() ?: 0
@@ -2230,7 +2270,7 @@ object Logic {
                 if (se == 0 && ep == 0) {
                     null
                 } else {
-                    "${c[0]}|${c[1]}" to Episode(se, ep, "")
+                    "$provider|${c[1]}" to Episode(se, ep, "")
                 }
             }
         }.toMap()
@@ -2238,12 +2278,15 @@ object Logic {
     fun decodeHistory(raw: String): List<CatalogItem> =
         raw.lines().mapNotNull { line ->
             val c = line.split("\t")
-            // Riwayat lama berprovider yang sudah dihapus
-            // disaring, tidak jadi kartu mati.
+            // Riwayat lama MovieBox Web dinormalisasi ke
+            // moviebox (judul sama, detailPath sama); provider
+            // asing yang sudah dihapus disaring, bukan kartu
+            // mati.
+            val provider = normalizeProvider(c[0])
             val shapeOk = c.size >= 4 &&
                 c[1].isNotEmpty() &&
                 c[3].isNotEmpty()
-            if (!shapeOk || !isKnownProvider(c[0])) {
+            if (!shapeOk || !isKnownProvider(provider)) {
                 null
             } else {
                 CatalogItem(
@@ -2251,7 +2294,7 @@ object Logic {
                     poster = c.getOrElse(4) { "" },
                     year = c.getOrElse(5) { "" },
                     genre = "", rating = "",
-                    detailPath = c[1], provider = c[0],
+                    detailPath = c[1], provider = provider,
                     adult = c.getOrElse(6) { "0" } == "1",
                     type = c.getOrElse(9) { "movie" }
                         .ifEmpty { "movie" },
@@ -2265,8 +2308,12 @@ object Logic {
     fun pushHistory(
         existing: List<CatalogItem>, item: CatalogItem,
     ): List<CatalogItem> =
-        (listOf(item) + existing.filter {
-            it.detailPath != item.detailPath || it.provider != item.provider
+        (listOf(
+            item.copy(provider = normalizeProvider(item.provider))
+        ) + existing.filter {
+            it.detailPath != item.detailPath ||
+                normalizeProvider(it.provider) !=
+                normalizeProvider(item.provider)
         }).take(30)
 
     // Mode Dewasa: provider dewasa khusus thumbnail lebar
@@ -2427,7 +2474,8 @@ object Logic {
      * Dewasa menyeberang ke mode biasa dari cache.
      */
     fun detailCacheKey(item: CatalogItem, adultMode: Boolean): String =
-        item.provider + "|" + item.detailPath + "|" + item.id +
+        normalizeProvider(item.provider) + "|" + item.detailPath +
+            "|" + item.id +
             "|" + if (adultMode) "1" else "0"
 
     /**
@@ -2598,7 +2646,7 @@ object Logic {
 
     /** Kunci identitas episode asal untuk dedupe preload. */
     fun preloadKey(provider: String, detailPath: String, se: Int, ep: Int): String =
-        "$provider|$detailPath|$se|$ep"
+        "${normalizeProvider(provider)}|$detailPath|$se|$ep"
 
     /** Hemat data: metered/hemat latar/hemat baterai = lewati. */
     fun preloadSaveData(metered: Boolean, restrictBackground: Boolean, powerSave: Boolean) =
@@ -3856,7 +3904,7 @@ object Logic {
 
     /** Kunci resume per judul+episode di penyimpanan lokal. */
     fun resumeKey(provider: String, detailPath: String, se: Int, ep: Int): String =
-        "resume:$provider|$detailPath|$se|$ep"
+        "resume:${normalizeProvider(provider)}|$detailPath|$se|$ep"
 
     // Resume dibatasi judul/episode terbaru: kunci per episode
     // dulu menumpuk selamanya di SharedPreferences (dimuat
@@ -4394,7 +4442,7 @@ object Logic {
     private val clientLogExt =
         setOf("", "mpd", "m3u8", "mp4", "mkv", "webm", "ts")
     private val clientLogProvider =
-        setOf("", "MVB", "MVW", "XVD", "NX", "PNH", "R34", "CSM")
+        setOf("", "MVB", "XVD", "NX", "PNH", "R34", "CSM")
     private val clientLogKelasRegex =
         Regex("[A-Za-z][A-Za-z0-9]{0,39}(Exception|Error)")
     private val clientLogSumberKosongRegex = Regex(
@@ -4411,8 +4459,8 @@ object Logic {
     fun clientLogEvent(raw: ClientLogEvent): ClientLogEvent? {
         val providerBersih = when {
             raw.provider in clientLogProvider -> raw.provider
-            isKnownProvider(raw.provider) ->
-                providerInitial(raw.provider.trim())
+            isKnownProvider(normalizeProvider(raw.provider)) ->
+                providerLogInitial(raw.provider)
             else -> ""
         }
         val sebabBersih = when {

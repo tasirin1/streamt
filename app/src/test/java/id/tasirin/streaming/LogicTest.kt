@@ -526,7 +526,7 @@ class LogicTest {
         val merged = Logic.mergeCatalog(
             listOf(
                 listOf(item("Squid Game", "moviebox")),
-                listOf(item("Squid Game", "moviebox-web"), item("Lain", "moviebox-web")),
+                listOf(item("Squid Game", "moviebox"), item("Lain", "moviebox")),
             ),
         )
         assertEquals(listOf("Squid Game", "Lain"), merged.map { it.title })
@@ -913,9 +913,9 @@ class LogicTest {
     @Test fun errorLamaBersihBegituSukses() {
         // Bug screenshot 0.1.3: katalog 20 poster tampil tapi
         // banner gagal tertinggal + toast tersambung lagi.
-        assertEquals("20 judul · MVB/MVW", Logic.statusAfterSuccess("20 judul · MVB/MVW"))
+        assertEquals("20 judul", Logic.statusAfterSuccess("20 judul"))
         assertEquals(
-            "20 judul · MVB/MVW",
+            "20 judul",
             Logic.statusAfterRejoin(Logic.NETWORK_ERROR, 20),
         )
         assertEquals("", Logic.statusAfterRejoin(Logic.NETWORK_ERROR, 0))
@@ -1100,8 +1100,11 @@ class LogicTest {
         // Mode biasa urutan tidak disentuh.
         assertEquals(posters, Logic.orderCatalog(posters, adultMode = false))
         // Label status menyebut sumber dewasa saat mode aktif.
-        assertTrue(Logic.catalogStatusLabel(133, true).contains("XVD/NX/PNH/R34"))
-        assertEquals("20 judul · MVB/MVW", Logic.catalogStatusLabel(20, false))
+        assertEquals(
+            "133 judul · XVD/NX/PNH/R34 · Mode Dewasa",
+            Logic.catalogStatusLabel(133, true)
+        )
+        assertEquals("20 judul", Logic.catalogStatusLabel(20, false))
         // Provider yang dihapus tidak dikenal lagi; riwayat
         // lamanya disaring decodeHistory, bukan kartu mati.
         assertFalse(Logic.isKnownProvider("provider-dihapus"))
@@ -1573,9 +1576,9 @@ class LogicTest {
         assertEquals("retry", Logic.paginationOutcome(10, 10, true))
         assertEquals("ended", Logic.paginationOutcome(10, 10, false))
         // Label sesudah rejoin mengikuti mode/kategori, bukan
-        // selalu MVB/MVW.
+        // selalu label polos.
         assertEquals(
-            "20 judul · MVB",
+            "20 judul",
             Logic.statusAfterRejoin(Logic.NETWORK_ERROR, 20, false, "genre:1"),
         )
         assertTrue(
@@ -2060,8 +2063,8 @@ class LogicTest {
             listOf(
                 listOf(
                     item("Film A", "2020", "moviebox", "a1"),
-                    item("Film A", "", "moviebox-web", "a2"),
-                    item("Film A", "2021", "moviebox-web", "a3"),
+                    item("Film A", "", "moviebox", "a2"),
+                    item("Film A", "2021", "moviebox", "a3"),
                     item("Video", "", "xvideos", "x1"),
                     item("Video", "", "xvideos", "x2"),
                     item("Video", "", "xnxx", "x1"),
@@ -2457,9 +2460,77 @@ class LogicTest {
         )
     }
 
+    @Test fun movieBoxWebDihapusInisialTampilanHilang() {
+        // 0.1.76: MVW dihapus tuntas, inisial MVB/MVW tidak
+        // tampil; inisial provider lain tetap.
+        assertFalse(Logic.isKnownProvider("moviebox-web"))
+        assertEquals("", Logic.providerInitial("moviebox"))
+        assertEquals("", Logic.providerInitial("moviebox-web"))
+        assertEquals("XVD", Logic.providerInitial("xvideos"))
+        assertEquals("NX", Logic.providerInitial("xnxx"))
+        assertEquals("PNH", Logic.providerInitial("pornhub"))
+        assertEquals("R34", Logic.providerInitial("rule34video"))
+        assertEquals("CSM", Logic.providerInitial("custom"))
+        // Log internal tetap enum aman MVB, bukan tampilan.
+        assertEquals("MVB", Logic.providerLogInitial("moviebox"))
+        assertEquals(
+            "20 judul",
+            Logic.catalogStatusLabel(20, false)
+        )
+        assertEquals(
+            "20 judul",
+            Logic.catalogStatusLabel(20, false, "genre:1")
+        )
+        assertEquals(
+            "20 judul · XVD/NX/PNH/R34 · Mode Dewasa",
+            Logic.catalogStatusLabel(20, true)
+        )
+    }
+
+    @Test fun riwayatLamaMovieBoxWebAman() {
+        // Riwayat lama moviebox-web aman: dinormalisasi ke
+        // moviebox, episode lanjut tetap terbaca kuncinya.
+        val raw = "moviebox-web\tslug-a\tid-a\tFilm Lama\t" +
+            "\t2024\t0\t1\t3\tseries\t0"
+        val hist = Logic.decodeHistory(raw)
+        assertEquals(1, hist.size)
+        assertEquals("moviebox", hist[0].provider)
+        assertEquals(
+            Episode(1, 3, ""),
+            Logic.decodeHistoryEpisodes(raw)[
+                Logic.historyKey(hist[0])
+            ]
+        )
+        assertEquals(
+            "moviebox",
+            Logic.knownProviderOr("moviebox-web", "xvideos")
+        )
+        assertEquals(
+            "moviebox",
+            Logic.normalizeProvider("moviebox-web")
+        )
+        // Tombol sumber moviebox tidak kosong: dub+resolusi.
+        assertEquals(
+            listOf("Dub Indonesia · 720p"),
+            Logic.sourceButtonLabels(
+                listOf(
+                    PlaySource(
+                        url = "/api/stream/x",
+                        label = "Dub Indonesia",
+                        quality = 720,
+                        codec = "",
+                        ext = "mpd",
+                        origin = "server",
+                        provider = "moviebox"
+                    )
+                )
+            )
+        )
+    }
+
     @Test fun providerPathAllowlistDanEncode() {
         assertEquals("moviebox", Logic.providerPathSegment("moviebox"))
-        assertEquals("moviebox-web", Logic.providerPathSegment("moviebox-web"))
+        assertEquals(null, Logic.providerPathSegment("moviebox-web"))
         assertEquals("custom", Logic.providerPathSegment("custom"))
         // Id asing / traversal / segmen sisipan ditolak mentah.
         assertEquals(null, Logic.providerPathSegment("asing"))
@@ -3637,6 +3708,22 @@ class LogicTest {
             Logic.clientLogEvent(
                 ClientLogEvent(
                     1L, "sumber", provider = "rule34video"
+                )
+            )!!.provider
+        )
+        // MVW dibuang dari whitelist log; provider lama
+        // moviebox-web dinormalisasi jadi MVB internal saja.
+        assertEquals(
+            "",
+            Logic.clientLogEvent(
+                ClientLogEvent(1L, "sumber", provider = "MVW")
+            )!!.provider
+        )
+        assertEquals(
+            "MVB",
+            Logic.clientLogEvent(
+                ClientLogEvent(
+                    1L, "sumber", provider = "moviebox-web"
                 )
             )!!.provider
         )

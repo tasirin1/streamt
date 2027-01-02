@@ -615,8 +615,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     poster = prefs.getString("detailPoster", "") ?: "",
                     year = prefs.getString("detailYear", "") ?: "",
                     genre = "", rating = "", detailPath = detailPath,
-                    provider = prefs.getString("detailProvider", "moviebox")
-                        ?: "moviebox",
+                    provider = Logic.normalizeProvider(
+                        prefs.getString("detailProvider", "moviebox")
+                            ?: "moviebox"
+                    ),
                     adult = prefs.getBoolean("detailAdult", false),
                 )
             }
@@ -1445,14 +1447,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         // baru di tengah fetch tidak mengubah fetch berjalan.
         fun fetch(pg: Int, adult: Boolean, q: String): FetchResult {
             val jobs = ArrayList<() -> List<CatalogItem>>()
-            // Pencarian dewasa MovieBox dari perangkat cukup
-            // sekali (MVB): jalur MVW identik persis dan hanya
-            // ter-dedupe, membuang waktu muat dua kali lipat.
-            val filmProviders = if (adult) {
-                listOf("moviebox")
-            } else {
-                listOf("moviebox", "moviebox-web")
-            }
+            // Pencarian film hanya provider moviebox
+            // (MovieBox Web dihapus 0.1.76).
+            val filmProviders = listOf("moviebox")
             for (provider in filmProviders) {
                 jobs.add {
                     if (adult) mobile.adultSearch(q, pg, provider)
@@ -1636,7 +1633,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             runIo {
                 val result = fetch(1, adult, q)
                 // Relevansi judul menentukan urutan, bukan
-                // urutan mentah upstream gabungan MVB+MVW.
+                // urutan mentah upstream gabungan.
                 val merged = Logic.rankSearchResults(
                     Logic.mergeCatalog(result.pages),
                     q
@@ -2400,7 +2397,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
     /**
      * Pekerjaan kategori waralaba: judul dicari satu-satu
      * menurut urutan cerita, dikelompokkan 6 judul per
-     * pekerjaan supaya tidak membanjiri server. Server MVB
+     * pekerjaan supaya tidak membanjiri server. Server moviebox
      * + perangkat (varian [Indonesian] menyatu bertanda
      * Dub Indonesia); judul tak ditemukan dilewati, bukan
      * kartu mati.
@@ -2667,9 +2664,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 val parsedSection = Logic.parseAdultSection(section)
                 val keyword = Logic.adultKeyword(section)
                 val adultFeedCode = Logic.feedSectionCode(section)
-                // Sekali saja dari perangkat (MVB): katalog MVW
-                // dewasa jalur identik, dulu ter-fetch dobel lalu
-                // ter-dedupe judul sama.
+                // Sekali saja dari perangkat: katalog dewasa
+                // moviebox (MovieBox Web dihapus 0.1.76).
                 for (provider in if (parsedSection == null) {
                     listOf("moviebox")
                 } else emptyList()) {
@@ -2716,9 +2712,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 // Feed beranda langsung provider dari perangkat
                 // (etalase MovieBox hari ini, sinkron harian):
                 // Semua/modul feed:* dulu, kosong/gagal jatuh
-                // server. MVW tidak lagi di-fetch dobel katalog
-                // identik (web sudah men-dedupe, aplikasi kini
-                // sama); section genre/negara tetap server.
+                // server; section genre/negara tetap server.
                 val feedCode = Logic.feedSectionCode(section)
                 jobs.add {
                     if (section.isEmpty() || feedCode.isNotEmpty()) {
@@ -3028,7 +3022,11 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                     Logic.ADULT_PROVIDERS.flatMap { provider ->
                         byProvider[provider].orEmpty().map { (key, name) ->
                             Logic.adultSectionKey(provider, key) to
-                                "${Logic.providerInitial(provider)} $name"
+                                listOf(
+                                    Logic.providerInitial(provider),
+                                    name,
+                                ).filter { it.isNotEmpty() }
+                                    .joinToString(" ")
                         }
                     }
                 val merged = Logic.adultChips(
@@ -3364,7 +3362,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /**
      * Kandidat varian judul sama dari semua jalur: provider
-     * sendiri + lain (moviebox/moviebox-web), kata polos +
+     * moviebox, kata polos +
      * "[indonesian]", server + pencarian perangkat. Bukti
      * 2026-12-31: pencarian polos server tidak memuat series
      * utama Attack on Titan dan varian provider sendiri
@@ -3391,7 +3389,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         val queries = listOf(stripped, plain, indoQuery)
             .distinct()
         val jobs = ArrayList<() -> List<CatalogItem>>()
-        for (provider in listOf("moviebox", "moviebox-web")) {
+        for (provider in listOf("moviebox")) {
             for (query in queries) {
                 jobs.add { api.search(provider, query, 1) }
             }
@@ -4762,7 +4760,7 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         coveredIds: Set<String>,
         onPartial: (List<PlaySource>, List<Caption>) -> Unit
     ): List<() -> Pair<List<PlaySource>, List<Caption>>> {
-        val allProviders = listOf("moviebox", "moviebox-web") +
+        val allProviders = listOf("moviebox") +
             Logic.ADULT_PROVIDERS
         val providers = allProviders
             .filter { it != detail.item.provider }
@@ -4784,25 +4782,18 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
     }
 
-    // Pencarian varian judul dewasa satu provider; jalur
-    // perangkat MVB/MVW dewasa identik, cukup moviebox.
-    private fun adultVariantSearch(provider: String, detail: Api.Detail): List<CatalogItem> {
-        val movieBoxProvider = provider == "moviebox" ||
-            provider == "moviebox-web"
-        return if (adultMode && movieBoxProvider) {
-            if (provider == "moviebox-web") {
-                emptyList()
-            } else {
-                mobile.adultSearch(
-                    Logic.cardTitle(detail.item),
-                    1,
-                    provider
-                )
-            }
+    // Pencarian varian judul dewasa satu provider; moviebox
+    // dari perangkat, provider dewasa dari server.
+    private fun adultVariantSearch(provider: String, detail: Api.Detail): List<CatalogItem> =
+        if (adultMode && provider == "moviebox") {
+            mobile.adultSearch(
+                Logic.cardTitle(detail.item),
+                1,
+                provider
+            )
         } else {
             api.search(provider, Logic.cardTitle(detail.item), 1)
         }
-    }
 
     /**
      * Semua varian judul sama di satu provider yang belum
@@ -5661,7 +5652,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
 
     /** Resolve mp4 penonton sendiri; label/kualitas host didahulukan. */
     private fun resolveViewerDirectMp4(meta: JSONObject): Pair<PlaySource, String>? = runCatching {
-        val provider = meta.optString("provider", "moviebox")
+        val provider = Logic.normalizeProvider(
+            meta.optString("provider", "moviebox")
+        )
         val detail = enrichDetail(
             api.detail(
                 provider,
@@ -5879,8 +5872,10 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             genre = "",
             rating = "",
             detailPath = detailPath,
-            provider = meta?.optString("provider")
-                ?.ifEmpty { "moviebox" } ?: "moviebox",
+            provider = Logic.normalizeProvider(
+                meta?.optString("provider")
+                    ?.ifEmpty { "moviebox" } ?: "moviebox"
+            ),
             adult = nowAdult
         )
         val instance = screenInstance
@@ -7885,7 +7880,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
                 ep.ep
             )
             meta != null -> Logic.preloadKey(
-                meta.optString("provider", "moviebox"),
+                Logic.normalizeProvider(
+                    meta.optString("provider", "moviebox")
+                ),
                 meta.optString("detailPath"),
                 meta.optInt("se"),
                 meta.optInt("ep")
@@ -7998,7 +7995,9 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
             // berikut dari judul yang sama, tidak mendahului.
             targetDetail = enrichDetail(
                 api.detail(
-                    meta.optString("provider", "moviebox"),
+                    Logic.normalizeProvider(
+                        meta.optString("provider", "moviebox")
+                    ),
                     meta.optString("detailPath"),
                     knownAdult = meta.optBoolean("adult"),
                     id = meta.optString("id"),

@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Removed
+
+- MovieBox Web (MVW) dihapus tuntas + inisial MVB/MVW
+  hilang dari tampilan (0.1.76, pemilik 2027-01-02):
+  provider `moviebox-web` tidak dikenal lagi
+  (providerPathSegment null), katalog/pencarian/detail/
+  varian hanya moviebox (+ provider dewasa/custom),
+  jalur H5 internal MovieBoxMobile tetap untuk moviebox.
+  Kartu/detail/status katalog tidak menampilkan MVB/MVW
+  dan tidak menyisakan pemisah kosong; status normal
+  "N judul", Mode Dewasa tetap XVD/NX/PNH/R34 + Mode
+  Dewasa; inisial XVD/NX/PNH/R34/CSM tetap, tombol
+  sumber tetap dub + resolusi. Log internal: MVW dibuang
+  dari whitelist, MVB hanya enum log (bukan tampilan).
+  Riwayat/sesi/meta lama ber-provider moviebox-web
+  dinormalisasi ke moviebox. Tes
+  movieBoxWebDihapusInisialTampilanHilang. Belum terbukti
+  perangkat pemilik.
+
 ### Fixed
 
 - Muat sumber series chunk banyak episode dipercepat
