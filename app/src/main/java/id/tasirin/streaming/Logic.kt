@@ -646,6 +646,7 @@ object Logic {
     const val HTTP_SUCCESS_MAX = 299
     const val POSTER_TOKEN_MIN_LENGTH = 16
     const val POSTER_TOKEN_MAX_LENGTH = 512
+    const val ACCOUNT_TOKEN_MAX_LENGTH = 4096
     const val HTTPS_PORT = "443"
     const val HOST_LABEL_MAX = 63
     const val IPV4_PARTS = 4
@@ -731,7 +732,7 @@ object Logic {
      */
     fun acceptedAccountToken(raw: String?): String {
         val token = raw?.trim().orEmpty()
-        val shapeOk = token.length in 1..4096 && token.all {
+        val shapeOk = token.length in 1..ACCOUNT_TOKEN_MAX_LENGTH && token.all {
             it.isLetterOrDigit() || it in "-._~+/="
         }
         return if (shapeOk) token else ""

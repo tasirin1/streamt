@@ -64,6 +64,7 @@ class MovieBoxMobile(
         private const val MAX_SOURCES_PER_DUB = 200
         private const val MAX_CAPTIONS = 100
         private const val MILLIS_PER_SECOND = 1000L
+        private const val ACCOUNT_EMPTY_COOLDOWN_MS = 60000L
     }
 
     // Host didekode sesaat per request dari S (pecah dua
@@ -342,10 +343,12 @@ class MovieBoxMobile(
                             } else {
                                 if (adult) {
                                     accountAdultEmptyUntil =
-                                        System.currentTimeMillis() + 60000
+                                        System.currentTimeMillis() +
+                        ACCOUNT_EMPTY_COOLDOWN_MS
                                 } else {
                                     accountEmptyUntil =
-                                        System.currentTimeMillis() + 60000
+                                        System.currentTimeMillis() +
+                        ACCOUNT_EMPTY_COOLDOWN_MS
                                 }
                                 ensureToken(adult)
                             }
@@ -386,10 +389,12 @@ class MovieBoxMobile(
             }
             if (adult) {
                 accountAdultEmptyUntil =
-                    System.currentTimeMillis() + 60000
+                    System.currentTimeMillis() +
+                        ACCOUNT_EMPTY_COOLDOWN_MS
             } else {
                 accountEmptyUntil =
-                    System.currentTimeMillis() + 60000
+                    System.currentTimeMillis() +
+                        ACCOUNT_EMPTY_COOLDOWN_MS
             }
         }
         request(S.P_VISITOR, "POST", "{}", adult = adult)
