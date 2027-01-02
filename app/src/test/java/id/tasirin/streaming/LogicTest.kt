@@ -3857,8 +3857,8 @@ class LogicTest {
         // placeholder lagi; kualitas/signCookie kosong
         // mewarisi item asal.
         val want = ResourceWant("r1", 1, 2, quality = 720, signCookie = "tanda=1")
-        val ok = Logic.resourcePositionRecovered(
-            listOf(ResourceCandidate("r1", 1, 2, "https://cdn.example.com/film-720.mp4", 0)), want)
+        val candidate = ResourceCandidate("r1", 1, 2, "https://cdn.example.com/film-720.mp4", 0)
+        val ok = Logic.resourcePositionRecovered(listOf(candidate), want)
         assertEquals("https://cdn.example.com/film-720.mp4", ok?.url)
         assertEquals(720, ok?.quality)
         assertEquals("tanda=1", ok?.signCookie)

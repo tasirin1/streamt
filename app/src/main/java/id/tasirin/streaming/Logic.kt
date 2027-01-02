@@ -81,12 +81,25 @@ data class Caption(
 )
 
 /** Kandidat respons resource-position/v2 (0.1.74). */
-data class ResourceCandidate(val id: String, val se: Int?, val ep: Int?, val url: String, val quality: Int, val signCookie: String = "")
+data class ResourceCandidate(
+        val id: String,
+        val se: Int?,
+        val ep: Int?,
+        val url: String,
+        val quality: Int,
+        val signCookie: String = ""
+)
 
 /** Resource placeholder yang hendak dipulihkan. */
 data class ResourceWant(
-    val id: String, val se: Int, val ep: Int, val altSe: Int = 0, val altEp: Int = 0,
-    val quality: Int = 0, val signCookie: String = "", val cdnBlock: String = ""
+        val id: String,
+        val se: Int,
+        val ep: Int,
+        val altSe: Int = 0,
+        val altEp: Int = 0,
+        val quality: Int = 0,
+        val signCookie: String = "",
+        val cdnBlock: String = ""
 )
 
 /** Hasil pemulihan resource-position yang lolos validasi. */
@@ -4707,7 +4720,8 @@ object Logic {
     /** Kandidat pemulihan cocok id + se/ep yang diminta. */
     private fun candidateMatches(c: ResourceCandidate, want: ResourceWant): Boolean {
         val url = c.url.trim()
-        val urlOk = url.startsWith("https://", ignoreCase = true) && !isBlockedSourceUrl(url, want.cdnBlock)
+        val https = url.startsWith("https://", ignoreCase = true)
+        val urlOk = https && !isBlockedSourceUrl(url, want.cdnBlock)
         val idOk = want.id.isEmpty() || c.id.isEmpty() || c.id == want.id
         val seOk = c.se == null || c.se == want.se || (want.altSe > 0 && c.se == want.altSe)
         val epOk = c.ep == null || c.ep == want.ep || (want.altEp > 0 && c.ep == want.altEp)
@@ -4725,7 +4739,10 @@ object Logic {
      * pencocokan episode resource. Kualitas/signCookie
      * kandidat kosong mewarisi item asal.
      */
-    fun resourcePositionRecovered(candidates: List<ResourceCandidate>, want: ResourceWant): RecoveredResource? {
+    fun resourcePositionRecovered(
+        candidates: List<ResourceCandidate>,
+        want: ResourceWant
+    ): RecoveredResource? {
         val c = candidates.firstOrNull { candidateMatches(it, want) } ?: return null
         val quality = if (c.quality > 0) c.quality else want.quality
         return RecoveredResource(c.url.trim(), quality, c.signCookie.ifEmpty { want.signCookie })

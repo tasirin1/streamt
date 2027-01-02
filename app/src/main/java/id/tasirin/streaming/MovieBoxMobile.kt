@@ -456,10 +456,10 @@ class MovieBoxMobile(
 
     /** Angka JSON (Number/String), null bila tidak ada. */
     private fun longOf(node: JSONObject, key: String): Long? = when (val v = node.opt(key)) {
-            is Number -> v.toLong()
-            is String -> v.trim().toLongOrNull()
-            else -> null
-        }
+        is Number -> v.toLong()
+        is String -> v.trim().toLongOrNull()
+        else -> null
+    }
 
     private fun intOf(node: JSONObject, vararg keys: String): Int? {
         for (key in keys) {
@@ -486,7 +486,11 @@ class MovieBoxMobile(
             // Caption dummy <=50 byte (MovieBox-Tui,
             // website 0.20.289) tidak menempati pilihan
             // subtitle Indonesia.
-            val dummy = Logic.captionDummy(longOf(c, "size"), longOf(c, "fileSize"), longOf(c, "captionSize"))
+            val dummy = Logic.captionDummy(
+                longOf(c, "size"),
+                longOf(c, "fileSize"),
+                longOf(c, "captionSize")
+            )
             if (dummy) continue
             val url = c.optString("url")
             if (!Logic.isHttpUrl(url)) continue
@@ -1287,8 +1291,14 @@ class MovieBoxMobile(
         val url = node.optString("resourceLink").ifEmpty { node.optString("downloadUrl") }
             .ifEmpty { node.optString("url") }
         val id = idOf(node, "resourceId", "id")
-        return ResourceCandidate(id, intOf(node, "se", "season"), intOf(node, "ep", "episode"), url,
-            node.optInt("resolution"), node.optString("signCookie"))
+        return ResourceCandidate(
+            id,
+            intOf(node, "se", "season"),
+            intOf(node, "ep", "episode"),
+            url,
+            node.optInt("resolution"),
+            node.optString("signCookie")
+        )
     }
 
     private fun dubSources(
