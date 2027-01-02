@@ -4095,14 +4095,17 @@ class LogicTest {
         assertEquals(
             listOf(1, 3, 4, 0, 2),
             Logic.hostFailoverOrder(
-                2, 5,
-                listOf(9000L, 0L, 20000L, 0L, 0L), 1000L
+                2,
+                5,
+                listOf(9000L, 0L, 20000L, 0L, 0L),
+                1000L
             )
         )
         assertEquals(
             listOf(1, 0, 2, 3, 4),
             Logic.hostFailoverOrder(
-                0, 5,
+                0,
+                5,
                 listOf(5000L, 2000L, 9000L, 7000L, 8000L),
                 1000L
             )
@@ -4136,6 +4139,9 @@ class LogicTest {
         assertTrue(Logic.hostAttemptAllowed(0L, 999999L, 0))
         assertTrue(Logic.hostAttemptAllowed(0L, 89999L, 4))
         assertFalse(Logic.hostAttemptAllowed(0L, 90000L, 1))
+    }
+
+    @Test fun ketahananResolverTokenDeadline077() {
         // 3) Single-flight token: refresh hanya bila
         // bearer masih yang basi/kosong; bearer segar
         // hasil thread lain tidak di-refresh ulang.

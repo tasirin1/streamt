@@ -33,7 +33,8 @@
   sortSources, non-chunk dan jalur TV paralel chunk
   Dunia Terbalik tidak berubah. Identitas terbukti
   termasuk X-Client-Build tidak diubah/diacak.
-  Tes ketahananResolverTui077. Belum terbukti
+  Tes ketahananResolverTui077 +
+  ketahananResolverTokenDeadline077. Belum terbukti
   perangkat pemilik.
 
 ### Removed

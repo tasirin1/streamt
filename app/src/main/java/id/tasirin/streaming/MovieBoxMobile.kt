@@ -184,7 +184,7 @@ class MovieBoxMobile(
             System.currentTimeMillis() >= deadline
     }
 
-    private fun <T> withTrackedCall(
+    private inline fun <T> withTrackedCall(
         call: Call,
         block: (okhttp3.Response) -> T
     ): T {
@@ -439,10 +439,10 @@ class MovieBoxMobile(
                             }
                         } catch (_: Exception) { /* abaikan */ }
                     }
-                    val text = HttpGuard.readBodyCapped(resp, Api.MAX_BODY_BYTES) ?: return@use null
-                    if (text.isEmpty()) return@use null
+                    val text = HttpGuard.readBodyCapped(resp, Api.MAX_BODY_BYTES) ?: return@withTrackedCall null
+                    if (text.isEmpty()) return@withTrackedCall null
                     val root = try { JSONObject(text) } catch (_: Exception) { null }
-                        ?: return@use null
+                        ?: return@withTrackedCall null
                     val data = root.optJSONObject("data")
                     data?.optString("token")?.let {
                         if (it.isNotEmpty()) {
@@ -456,7 +456,7 @@ class MovieBoxMobile(
                     }
                     val message = root.optString("message")
                     if (message.contains("not available in current region", true)) {
-                        return@use null
+                        return@withTrackedCall null
                     }
                     // Token tamu kedaluwarsa: buang + login ulang
                     // sekali, jangan sumber kosong selamanya.
@@ -881,20 +881,21 @@ class MovieBoxMobile(
                 h5SearchParse(resp, generation)
             }
         } catch (_: Exception) {
-            return null
+            null to 0
         }
         // Bearer H5 basi: kosongkan, ulangi sekali tanpa
         // bearer (client-token lokal), budget sekali.
-        if (items == null && Logic.h5StaleBearerRetry(
-                code,
-                usedBearer.isNotEmpty(),
-                withoutBearer
-            )
-        ) {
-            if (h5Bearer == usedBearer) h5Bearer = ""
-            return h5SearchAttempt(host, body, withoutBearer = true)
+        val stale = items == null && Logic.h5StaleBearerRetry(
+            code,
+            usedBearer.isNotEmpty(),
+            withoutBearer
+        )
+        if (stale && h5Bearer == usedBearer) h5Bearer = ""
+        return if (stale) {
+            h5SearchAttempt(host, body, withoutBearer = true)
+        } else {
+            items
         }
-        return items
     }
 
     private fun h5SearchParse(
@@ -1880,6 +1881,69 @@ class MovieBoxMobile(
             .filter { (it.first.id to it.second) !in tried }
     }
 
+    private fun runPass(
+        request: SourceRequest,
+        targets: List<Triple<Dub, Int, Int>>,
+        deadlineMs: Long,
+        onPartial: (List<PlaySource>, List<Caption>) -> Unit
+    ): List<DubResult> {
+        if (targets.isEmpty()) return emptyList()
+        val generation = resolverGenerationSeq.incrementAndGet()
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        val done = java.util.concurrent
+            .ExecutorCompletionService<DubResult>(pool)
+        val futures = targets.map { (dub, seUse, altSe) ->
+            done.submit {
+                resolverGeneration.set(generation)
+                resolverDeadlineMs.set(deadlineMs)
+                try {
+                    val req = Req(
+                        dub,
+                        Logic.clampSeEp(seUse),
+                        Logic.clampSeEp(request.ep),
+                        request.adult,
+                        request.provider,
+                        request.detailPath,
+                        altSe
+                    )
+                    dubSources(req, onPartial)
+                } finally {
+                    resolverGeneration.remove()
+                    resolverDeadlineMs.remove()
+                }
+            }
+        }
+        val results = ArrayList<DubResult>()
+        var remaining = futures.size
+        var polling = true
+        while (remaining > 0 && polling) {
+            val waitMs = deadlineMs - System.currentTimeMillis()
+            val future = if (waitMs <= 0L) {
+                null
+            } else {
+                runCatching {
+                    done.poll(
+                        waitMs,
+                        java.util.concurrent.TimeUnit.MILLISECONDS
+                    )
+                }.getOrNull()
+            }
+            if (future == null) {
+                polling = false
+            } else {
+                remaining--
+                runCatching { future.get() }.getOrNull()
+                    ?.let { results.add(it) }
+            }
+        }
+        if (remaining > 0) {
+            cancelResolverGeneration(generation)
+            futures.forEach { it.cancel(true) }
+        }
+        pool.shutdownNow()
+        return results
+    }
+
     fun sourcesProgressive(
         request: SourceRequest,
         onDiag: (SourceDiag) -> Unit = {},
@@ -1900,64 +1964,13 @@ class MovieBoxMobile(
         // generasi pass itu dibatalkan, urutan/dedupe
         // sortSources tidak berubah.
         val resolverStartMs = System.currentTimeMillis()
-        fun runPass(
-            targets: List<Triple<Dub, Int, Int>>,
-            deadlineMs: Long
-        ): List<DubResult> {
-            if (targets.isEmpty()) return emptyList()
-            val generation = resolverGenerationSeq.incrementAndGet()
-            val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
-            val done = java.util.concurrent
-                .ExecutorCompletionService<DubResult>(pool)
-            val futures = targets.map { (dub, seUse, altSe) ->
-                done.submit {
-                    resolverGeneration.set(generation)
-                    resolverDeadlineMs.set(deadlineMs)
-                    try {
-                        val req = Req(
-                            dub,
-                            Logic.clampSeEp(seUse),
-                            Logic.clampSeEp(request.ep),
-                            request.adult,
-                            request.provider,
-                            request.detailPath,
-                            altSe
-                        )
-                        dubSources(req, onPartial)
-                    } finally {
-                        resolverGeneration.remove()
-                        resolverDeadlineMs.remove()
-                    }
-                }
-            }
-            val results = ArrayList<DubResult>()
-            var remaining = futures.size
-            while (remaining > 0) {
-                val waitMs = deadlineMs - System.currentTimeMillis()
-                if (waitMs <= 0L) break
-                val future = runCatching {
-                    done.poll(
-                        waitMs,
-                        java.util.concurrent.TimeUnit.MILLISECONDS
-                    )
-                }.getOrNull() ?: break
-                remaining--
-                runCatching { future.get() }.getOrNull()
-                    ?.let { results.add(it) }
-            }
-            if (remaining > 0) {
-                cancelResolverGeneration(generation)
-                futures.forEach { it.cancel(true) }
-            }
-            pool.shutdownNow()
-            return results
-        }
         // Jalur utama minta nomor absolut, tapi label
         // episode chunk relatif (S16 -> S1E1) diterima
         // untuk dub bertag/wakil berjudul chunk: stream
         // resource/detector ada tapi tersaring label saja
         // (log v0.1.54 rs9/dt8, play-info kosong).
         var results = runPass(
+            request,
             wanted.map { dub ->
                 Triple(
                     dub,
@@ -1974,7 +1987,8 @@ class MovieBoxMobile(
                 resolverStartMs,
                 resolverStartMs,
                 firstPass = true
-            )
+            ),
+            onPartial
         )
         // Jalur nomor tujuan kosong semua: coba subject
         // wakil sendiri (belum tentu ada di daftar dub;
@@ -1988,12 +2002,14 @@ class MovieBoxMobile(
             val targets = retryTargets(request, wanted)
             if (targets.isNotEmpty()) {
                 results = results + runPass(
+                    request,
                     targets,
                     Logic.resolverPassDeadlineMs(
                         resolverStartMs,
                         System.currentTimeMillis(),
                         firstPass = false
-                    )
+                    ),
+                    onPartial
                 )
             }
         }
