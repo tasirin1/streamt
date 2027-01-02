@@ -264,7 +264,8 @@ class MovieBoxMobile(
     /** Satu request mobile; kembalikan data atau null. */
     @Suppress(
         "LongParameterList", "LongMethod",
-        "CyclomaticComplexMethod", "NestedBlockDepth"
+        "CyclomaticComplexMethod", "NestedBlockDepth",
+        "ReturnCount"
     )
     private fun request(
         path: String, method: String = "GET", body: String? = null,
