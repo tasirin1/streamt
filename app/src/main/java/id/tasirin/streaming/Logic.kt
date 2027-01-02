@@ -1056,6 +1056,56 @@ object Logic {
     const val DECODER_ERROR_MIN = 4000
     const val DECODER_ERROR_MAX = 4999
 
+    /**
+     * Identitas minimal khusus play-info (pemilik
+     * 2027-01-02: akun sama penuh di aplikasi resmi,
+     * pratinjau 15:02 di sini walau token akun terpakai).
+     * Referensi publik MovieBox-Tui PR #294 membuktikan
+     * live: identitas penuh (version_name/model/region/
+     * timezone/dll) dijawab stream pratinjau 900 detik
+     * untuk sebagian judul; identitas kecil ini (package,
+     * version_code, os_version, device_id + gaid yang
+     * sama, tag build) + alamat penonton ditahan
+     * (cloudfront-viewer-address 0.0.0.0:443) dijawab
+     * stream penuh. Hanya play-info; katalog/detail/
+     * search/resource tetap identitas normal terbukti.
+     * Gaid/build tidak diacak (0.1.31 ditolak upstream).
+     */
+    fun minimalPlayClientInfo(
+        packageName: String,
+        versionCode: Int,
+        osVersion: String,
+        deviceId: String,
+        gaid: String,
+        clientBuild: String
+    ): List<Pair<String, Any>> = listOf(
+        "package_name" to packageName,
+        "version_code" to versionCode,
+        "os_version" to osVersion,
+        "device_id" to deviceId,
+        "gaid" to gaid,
+        "X-Client-Build" to clientBuild
+    )
+
+    /** User-Agent pasangan identitas minimal play-info. */
+    fun minimalPlayUserAgent(
+        packageName: String,
+        versionCode: Int,
+        osVersion: String,
+        model: String
+    ): String {
+        val build = when (osVersion) {
+            "9" -> "PQ3A.190605.03081104"
+            "10" -> "QP1A.191005.007.A3"
+            "11" -> "RP1A.200720.011"
+            "12" -> "S1B.220414.015"
+            else -> "TQ2A.230405.003"
+        }
+        return "$packageName/$versionCode (Linux; U; " +
+            "Android $osVersion; en_US; $model; " +
+            "Build/$build; Cronet/135.0.7012.3)"
+    }
+
     fun isDecoderErrorCode(errorCode: Int): Boolean =
         errorCode in DECODER_ERROR_MIN..DECODER_ERROR_MAX
 

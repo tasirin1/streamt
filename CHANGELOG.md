@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Pratinjau 15 menit walau token akun terpakai
+  (pemilik 2027-01-02: akun sama penuh 1:45:33 di
+  aplikasi resmi, 15:02 di sini): identitas penuh
+  play-info dijawab stream pratinjau sebagian judul.
+  Kini play-info mencoba identitas minimal (package,
+  version_code, os_version, device_id + gaid sama,
+  tag build) + User-Agent kecil + header
+  cloudfront-viewer-address 0.0.0.0:443 lebih dulu,
+  fallback identitas normal bila kosong/gagal
+  (MovieBox-Tui PR #294 terbukti live judul lain).
+  Katalog/detail/search/resource tidak berubah,
+  gaid/build tidak diacak. Tes
+  identitasMinimalPlayInfo. Belum terbukti perangkat
+  pemilik sampai judul yang sama diuji ulang.
+
+## [0.1.70] - 2027-01-02
+
 ### Added
 
 - Login akun MovieBox dari env Koyeb pemilik (website

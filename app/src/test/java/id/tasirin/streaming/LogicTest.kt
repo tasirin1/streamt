@@ -2428,6 +2428,35 @@ class LogicTest {
         assertEquals("", Logic.acceptedAccountToken("a".repeat(4097)))
     }
 
+    @Test fun identitasMinimalPlayInfo() {
+        // Pratinjau 15 menit pemilik 2027-01-02: identitas
+        // penuh dijawab pratinjau, identitas kecil ini
+        // (device/gaid/build sama) dijawab penuh.
+        val fields = Logic.minimalPlayClientInfo(
+            "com.community.oneroom", 50020133, "14",
+            "0123456789abcdef0123456789abcdef",
+            "123e4567-e89b-12d3-a456-426614174000",
+            "build-tag"
+        )
+        assertEquals(
+            listOf(
+                "package_name", "version_code", "os_version",
+                "device_id", "gaid", "X-Client-Build"
+            ),
+            fields.map { it.first }
+        )
+        assertEquals(50020133, fields[1].second)
+        assertEquals(
+            "com.community.oneroom/50020133 (Linux; U; " +
+                "Android 14; en_US; Pixel 8; " +
+                "Build/TQ2A.230405.003; Cronet/135.0.7012.3)",
+            Logic.minimalPlayUserAgent(
+                "com.community.oneroom", 50020133, "14",
+                "Pixel 8"
+            )
+        )
+    }
+
     @Test fun providerPathAllowlistDanEncode() {
         assertEquals("moviebox", Logic.providerPathSegment("moviebox"))
         assertEquals("moviebox-web", Logic.providerPathSegment("moviebox-web"))

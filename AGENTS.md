@@ -124,6 +124,16 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   meneruskannya sebagai absEp ke rute sources server
   hanya bila belum ada DASH/HLS/sumber server. Server
   memvalidasi item se/ep persis.
+- Identitas minimal play-info (0.1.71, website
+  0.20.286): pemilik membuktikan akun sama penuh di
+  aplikasi resmi tetapi pratinjau 15:02 di sini walau
+  token akun titipan terpakai; identitas penuh
+  play-info dijawab pratinjau sebagian judul. Play-info
+  mencoba identitas minimal (device/gaid/build sama,
+  tidak diacak) + UA kecil + cloudfront-viewer-address
+  0.0.0.0:443 lebih dulu, fallback normal bila kosong/
+  gagal. Katalog/detail/search/resource tetap normal.
+  Belum terbukti perangkat pemilik.
 
 ## Closed-source / anti-bocor
 

@@ -101,6 +101,27 @@ class MovieBoxMobile(
         .put("sp_code", "")
         .toString()
 
+    // Identitas minimal khusus play-info: identitas penuh
+    // dijawab pratinjau 15 menit untuk sebagian judul
+    // walau bearer akun valid (pemilik 2027-01-02, akun
+    // sama penuh di aplikasi resmi); bentuk kecil ini +
+    // cloudfront-viewer-address ditahan terbukti live
+    // dijawab penuh (MovieBox-Tui PR #294). Device/gaid/
+    // build sama persis identitas normal, tidak diacak.
+    private val clientInfoMinimal = JSONObject().apply {
+        for ((key, value) in Logic.minimalPlayClientInfo(
+            S.PKG, S.PR_VERSION_CODE.toInt(), S.PR_OS_VERSION,
+            deviceId, gaid, clientBuild
+        )) {
+            put(key, value)
+        }
+    }.toString()
+
+    private val userAgentMinimal = Logic.minimalPlayUserAgent(
+        S.PKG, S.PR_VERSION_CODE.toInt(), S.PR_OS_VERSION,
+        S.PR_MODEL
+    )
+
     // Bearer normal dan dewasa terpisah, sama website: token
     // mode satu tidak dipakai mode lain.
     // Token visitor hanya di memori proses: tidak pernah
@@ -244,6 +265,7 @@ class MovieBoxMobile(
     private fun request(
         path: String, method: String = "GET", body: String? = null,
         authRetry: Boolean = true, adult: Boolean = false,
+        minimalIdentity: Boolean = false,
     ): JSONObject? {
         val generation = tokenGeneration
         val order = listOf(hostIndex) +
@@ -258,9 +280,27 @@ class MovieBoxMobile(
                 .header("Content-Type", contentType)
                 .header("x-client-token", "$ts,${md5Hex(ts.toString().reversed())}")
                 .header("x-tr-signature", signature(method, url, body, ts))
-                .header("x-client-info", clientInfo)
+                .header(
+                    "x-client-info",
+                    if (minimalIdentity) clientInfoMinimal else clientInfo
+                )
                 .header("x-client-status", "0")
-                .header("x-play-mode", "2")
+                .apply {
+                    if (minimalIdentity) {
+                        // Pasangan identitas minimal play-info:
+                        // UA kecil + alamat penonton ditahan
+                        // lebih dulu; tanpa ini alamat asli
+                        // tetap dijawab pratinjau (PR #294).
+                        // x-play-mode tidak dikirim bentuk ini.
+                        header("User-Agent", userAgentMinimal)
+                        header(
+                            "cloudfront-viewer-address",
+                            "0.0.0.0:443"
+                        )
+                    } else {
+                        header("x-play-mode", "2")
+                    }
+                }
                 // Header mode hanya untuk dewasa (0 = Midnight,
                 // terbukti katalog perangkat). Mode normal website
                 // tidak mengirimnya sama sekali dan play-info DASH
@@ -360,7 +400,8 @@ class MovieBoxMobile(
                             method,
                             body,
                             authRetry = false,
-                            adult = adult
+                            adult = adult,
+                            minimalIdentity = minimalIdentity
                         )
                     }
                     null
@@ -1028,7 +1069,17 @@ class MovieBoxMobile(
     private fun playInfoSources(req: Req, sink: Sink, extra: String): Boolean {
         val path = S.P_PLAY +
             "?subjectId=${enc(req.dub.id)}&se=${req.se}&ep=${req.ep}$extra"
-        val play = request(path, adult = req.adult)
+        // Identitas minimal + alamat ditahan lebih dulu:
+        // identitas penuh dijawab pratinjau 15 menit untuk
+        // sebagian judul walau token akun valid (pemilik
+        // 2027-01-02). Kosong/gagal jatuh ke identitas
+        // normal terbukti, judul yang jalan tidak berubah.
+        var play = request(
+            path, adult = req.adult, minimalIdentity = true
+        )
+        if ((play?.optJSONArray("streams")?.length() ?: 0) == 0) {
+            play = request(path, adult = req.adult)
+        }
         var h264 = false
         val streams = play?.optJSONArray("streams")
         if (streams != null) {
