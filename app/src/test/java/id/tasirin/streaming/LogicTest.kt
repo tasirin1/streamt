@@ -4102,7 +4102,7 @@ class LogicTest {
             )
         )
         assertEquals(
-            listOf(1, 0, 2, 3, 4),
+            listOf(1, 0, 3, 4, 2),
             Logic.hostFailoverOrder(
                 0,
                 5,

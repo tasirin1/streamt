@@ -1944,6 +1944,46 @@ class MovieBoxMobile(
         return results
     }
 
+    /** Diag/absEp/caption hunt + urutan akhir sumber. */
+    private fun finishSources(
+        request: SourceRequest,
+        results: List<DubResult>,
+        resolverStartMs: Long,
+        onDiag: (SourceDiag) -> Unit,
+        onAbsEp: (Int) -> Unit,
+        onPartial: (List<PlaySource>, List<Caption>) -> Unit
+    ): Pair<List<PlaySource>, List<Caption>> {
+        onDiag(
+            results.fold(SourceDiag()) { acc, result ->
+                acc + result.diag
+            }
+        )
+        // Petunjuk ep absolut terkecil antar dub, sama
+        // website (absEpByDub): diteruskan pemanggil ke
+        // rute sources server buat tahap TV-BFF server.
+        results.map { it.absEp }.filter { it > 0 }
+            .minOrNull()?.let(onAbsEp)
+        val sources = results.flatMap { it.sources }
+        var captions = results.flatMap { it.captions }
+        // Caption Indonesia belum ada padahal sumber jalan
+        // (kasus Original Audio pemilik): buru menyusul
+        // lintas dub sebelum hasil akhir dinyatakan.
+        if (Logic.needsCaptionHunt(captions, sources.isNotEmpty()) &&
+            System.currentTimeMillis() <
+            resolverStartMs + Logic.RESOLVER_TOTAL_BUDGET_MS
+        ) {
+            val hunted = runCatching {
+                huntCaptions(request, results, captions)
+            }.getOrDefault(emptyList())
+            if (hunted.isNotEmpty()) {
+                captions = captions + hunted
+                onPartial(emptyList(), hunted)
+            }
+        }
+        return Logic.sortSources(sources, request.hevcSupported) to
+            Logic.sortCaptions(captions)
+    }
+
     fun sourcesProgressive(
         request: SourceRequest,
         onDiag: (SourceDiag) -> Unit = {},
@@ -2013,34 +2053,13 @@ class MovieBoxMobile(
                 )
             }
         }
-        onDiag(
-            results.fold(SourceDiag()) { acc, result ->
-                acc + result.diag
-            }
+        return finishSources(
+            request,
+            results,
+            resolverStartMs,
+            onDiag,
+            onAbsEp,
+            onPartial
         )
-        // Petunjuk ep absolut terkecil antar dub, sama
-        // website (absEpByDub): diteruskan pemanggil ke
-        // rute sources server buat tahap TV-BFF server.
-        results.map { it.absEp }.filter { it > 0 }
-            .minOrNull()?.let(onAbsEp)
-        val sources = results.flatMap { it.sources }
-        var captions = results.flatMap { it.captions }
-        // Caption Indonesia belum ada padahal sumber jalan
-        // (kasus Original Audio pemilik): buru menyusul
-        // lintas dub sebelum hasil akhir dinyatakan.
-        if (Logic.needsCaptionHunt(captions, sources.isNotEmpty()) &&
-            System.currentTimeMillis() <
-            resolverStartMs + Logic.RESOLVER_TOTAL_BUDGET_MS
-        ) {
-            val hunted = runCatching {
-                huntCaptions(request, results, captions)
-            }.getOrDefault(emptyList())
-            if (hunted.isNotEmpty()) {
-                captions = captions + hunted
-                onPartial(emptyList(), hunted)
-            }
-        }
-        return Logic.sortSources(sources, request.hevcSupported) to
-            Logic.sortCaptions(captions)
     }
 }
