@@ -454,11 +454,47 @@ class MovieBoxMobile(
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
+    /** Angka JSON (Number/String), null bila tidak ada. */
+    private fun longOf(node: JSONObject, key: String): Long? =
+        when (val v = node.opt(key)) {
+            is Number -> v.toLong()
+            is String -> v.trim().toLongOrNull()
+            else -> null
+        }
+
+    private fun intOf(node: JSONObject, vararg keys: String): Int? {
+        for (key in keys) {
+            longOf(node, key)?.let { return it.toInt() }
+        }
+        return null
+    }
+
+    /** Id JSON (resourceId/id), kosong bila tidak ada. */
+    private fun idOf(node: JSONObject, vararg keys: String): String {
+        for (key in keys) {
+            val text = node.optString(key)
+                .ifEmpty { node.opt(key)?.toString().orEmpty() }
+            if (text.isNotEmpty() && text != "null") return text
+        }
+        return ""
+    }
+
     private fun addCaptions(arr: JSONArray?, out: MutableList<Caption>) {
         if (arr == null) return
         for (i in 0 until arr.length()) {
             if (out.size >= MAX_CAPTIONS) return
             val c = arr.optJSONObject(i) ?: continue
+            // Caption dummy <=50 byte (MovieBox-Tui,
+            // website 0.20.289) tidak menempati pilihan
+            // subtitle Indonesia.
+            if (Logic.captionDummy(
+                    longOf(c, "size"),
+                    longOf(c, "fileSize"),
+                    longOf(c, "captionSize"),
+                )
+            ) {
+                continue
+            }
             val url = c.optString("url")
             if (!Logic.isHttpUrl(url)) continue
             val lang = c.optString("language")
@@ -1014,9 +1050,9 @@ class MovieBoxMobile(
 
     private fun addSource(req: Req, sink: Sink, raw: Raw) {
         val lower = raw.url.lowercase()
-        val blocked = lower.contains("placeholder") ||
-            lower.contains("anti_piracy") ||
-            lower.contains(S.CDN_BLOCK)
+        // Saringan placeholder/notice sempit satu helper
+        // dengan website 0.20.289 (Logic.isBlockedSourceUrl).
+        val blocked = Logic.isBlockedSourceUrl(raw.url, S.CDN_BLOCK)
         if (sink.out.size < MAX_SOURCES_PER_DUB &&
             Logic.isHttpUrl(raw.url) &&
             !blocked
@@ -1169,18 +1205,116 @@ class MovieBoxMobile(
             if (abs > 0 && (sink.absEp == 0 || abs < sink.absEp)) {
                 sink.absEp = abs
             }
+            val chosen = ArrayList<JSONObject>()
             for (i in 0 until list.length()) {
                 val item = list.optJSONObject(i) ?: continue
                 if (episodeOk(item, req)) {
+                    chosen.add(item)
                     val url = item.optString("resourceLink")
                         .ifEmpty { item.optString("url") }
-                    addSource(req, sink, Raw(url, item.optInt("resolution"), "", ""))
+                    // signCookie item diteruskan sama server/
+                    // web: register-source proksi membutuhkannya.
+                    addSource(
+                        req, sink,
+                        Raw(
+                            url, item.optInt("resolution"), "",
+                            item.optString("signCookie"),
+                        ),
+                    )
                     addCaptions(item.optJSONArray("extCaptions"), sink.caps)
                     rememberId(sink.resourceIds, item)
                 }
             }
+            recoverPlaceholder(req, sink, chosen)
         }
     }
+
+    /**
+     * Pemulihan placeholder resource-position/v2
+     * (MovieBox-Tui, website 0.20.289): item terpilih
+     * yang URL-nya klip placeholder/notice dipulihkan
+     * maks 2 per dub, bukan dibuang jadi sumber kosong.
+     * failUrl hanya dikirim ke API MovieBox, tidak ke
+     * log; hasil hanya diterima validasi
+     * Logic.resourcePositionRecovered (id + se/ep
+     * persis, https, bukan placeholder lagi).
+     */
+    private fun recoverPlaceholder(
+        req: Req,
+        sink: Sink,
+        chosen: List<JSONObject>,
+    ) {
+        var tried = 0
+        for (item in chosen) {
+            if (tried >= 2) break
+            val failUrl = item.optString("resourceLink")
+                .ifEmpty { item.optString("downloadUrl") }
+                .ifEmpty { item.optString("url") }
+            val resourceId = idOf(item, "resourceId", "id")
+            if (failUrl.isEmpty() || resourceId.isEmpty() ||
+                !Logic.isBlockedSourceUrl(failUrl, S.CDN_BLOCK)
+            ) {
+                continue
+            }
+            tried++
+            val path = S.P_RES_POS +
+                "?subjectId=${enc(req.dub.id)}" +
+                "&resourceId=${enc(resourceId)}" +
+                "&failUrl=${enc(failUrl)}" +
+                "&failCode=404&resourceNum=0&isVip=true"
+            val data = request(path, adult = req.adult) ?: continue
+            val nodes = resourceNodesOf(data)
+            val candidates = nodes.map { candidateOf(it) }
+            val got = Logic.resourcePositionRecovered(
+                candidates,
+                ResourceWant(
+                    resourceId, req.se, req.ep,
+                    altSe = req.altSe, altEp = sink.absEp,
+                    quality = item.optInt("resolution"),
+                    signCookie = item.optString("signCookie"),
+                    cdnBlock = S.CDN_BLOCK,
+                ),
+            ) ?: continue
+            addSource(
+                req, sink,
+                Raw(got.url, got.quality, "", got.signCookie),
+            )
+            val node = nodes.firstOrNull { candidate ->
+                candidate.optString("resourceLink") == got.url ||
+                    candidate.optString("downloadUrl") == got.url ||
+                    candidate.optString("url") == got.url
+            }
+            addCaptions(node?.optJSONArray("extCaptions"), sink.caps)
+            addCaptions(node?.optJSONArray("captions"), sink.caps)
+        }
+    }
+
+    /** Node kandidat respons resource-position (objek/list). */
+    private fun resourceNodesOf(data: JSONObject): List<JSONObject> {
+        val nodes = ArrayList<JSONObject>()
+        nodes.add(data)
+        data.optJSONObject("resource")?.let { nodes.add(it) }
+        data.optJSONObject("data")?.let { nodes.add(it) }
+        for (key in listOf("list", "resources")) {
+            val arr = data.optJSONArray(key) ?: continue
+            for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.let { nodes.add(it) }
+            }
+        }
+        return nodes
+    }
+
+    private fun candidateOf(node: JSONObject): ResourceCandidate =
+        ResourceCandidate(
+            idOf(node, "resourceId", "id"),
+            intOf(node, "se", "season"),
+            intOf(node, "ep", "episode"),
+            node.optString("resourceLink")
+                .ifEmpty { node.optString("downloadUrl") }
+                .ifEmpty { node.optString("url") },
+            node.optInt("resolution"),
+            node.optString("signCookie"),
+        )
 
     private fun dubSources(
         req: Req,

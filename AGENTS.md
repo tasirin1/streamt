@@ -147,6 +147,15 @@ ubah kedua dokumen + kedua sisi kode dalam rilis sama.
   mengosongkan resource chunk Dunia Terbalik (label
   ep absolut/mp4/caption hilang), judul terkunci yang
   terisi isVip tidak berubah.
+- Teknik MovieBox-Tui (0.1.74, website 0.20.289):
+  resource placeholder dipulihkan resource-position/v2
+  maks 2/dub (id + se/ep persis, label chunk
+  relatif/absolut dua arah, https, bukan placeholder
+  lagi; failUrl hanya ke API, tidak ke log), caption
+  dummy <=50 byte disaring, klip notice sempit
+  (/notice.mp4 + hash dikenal, bukan substring luas).
+  Endpoint tersamar S.P_RES_POS. Belum terbukti
+  perangkat pemilik.
 
 ## Closed-source / anti-bocor
 

@@ -14,6 +14,7 @@ class SecretsTest {
         assertTrue(S.P_CAP_STREAM.contains("get-stream-captions"))
         assertTrue(S.P_CAP_EXT.contains("get-ext-captions"))
         assertTrue(S.P_SEASON.contains("season-info"))
+        assertTrue(S.P_RES_POS.contains("resource" + "-position"))
         assertEquals(Logic.SERVER_BASE, S.SERVER_BASE)
         // Kunci tanda tangan: base64 luar terdekode utuh.
         assertTrue(S.SIGN_B64.endsWith("=="))

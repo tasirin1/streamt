@@ -3827,6 +3827,115 @@ class LogicTest {
         )
     }
 
+    @Test
+    fun teknikTuiResourcePositionCaptionNotice() {
+        // Tiga teknik MovieBox-Tui website 0.20.289
+        // diterapkan APK (pemilik 2027-01-02).
+        // 1. Caption dummy <=50 byte disaring, tanpa
+        // ukuran / 0 / >50 bukan dummy.
+        assertTrue(Logic.captionDummy(34))
+        assertTrue(Logic.captionDummy(50))
+        assertTrue(Logic.captionDummy(null, fileSize = 20))
+        assertTrue(Logic.captionDummy(null, captionSize = 20))
+        assertFalse(Logic.captionDummy(51))
+        assertFalse(Logic.captionDummy(0))
+        assertFalse(Logic.captionDummy(null))
+        // 2. Notice sempit: /notice.mp4 + hash dikenal
+        // terblokir, judul sah mengandung notice lolos.
+        assertTrue(
+            Logic.isBlockedSourceUrl(
+                "https://macdn.aoneroom.com/other/notice.mp4",
+                "macdn.aoneroom.com/other/",
+            )
+        )
+        assertTrue(
+            Logic.isBlockedSourceUrl(
+                "https://cdn.example.com/notice.mp4?x=1", "",
+            )
+        )
+        assertTrue(
+            Logic.isBlockedSourceUrl(
+                "https://cdn.example.com/" +
+                    "b164fbfb4347792950bdfbfb563d39d9.mp4",
+                "",
+            )
+        )
+        assertFalse(
+            Logic.isBlockedSourceUrl(
+                "https://cdn.example.com/red-notice-720.mp4", "",
+            )
+        )
+        assertFalse(
+            Logic.isBlockedSourceUrl(
+                "https://cdn.example.com/film-720.mp4", "",
+            )
+        )
+        // 3. Resource-position: hanya id + se/ep persis,
+        // https, bukan placeholder lagi yang diterima;
+        // kualitas/signCookie kosong mewarisi item asal.
+        val want = ResourceWant(
+            "r1", 1, 2, quality = 720,
+            signCookie = "tanda=1",
+        )
+        val ok = Logic.resourcePositionRecovered(
+            listOf(
+                ResourceCandidate(
+                    "r1", 1, 2,
+                    "https://cdn.example.com/film-720.mp4", 0,
+                ),
+            ),
+            want,
+        )
+        assertEquals(
+            "https://cdn.example.com/film-720.mp4", ok?.url,
+        )
+        assertEquals(720, ok?.quality)
+        assertEquals("tanda=1", ok?.signCookie)
+        for (bad in listOf(
+            ResourceCandidate(
+                "r1", 1, 3, "https://cdn.example.com/x.mp4", 720,
+            ),
+            ResourceCandidate(
+                "lain", 1, 2, "https://cdn.example.com/x.mp4", 720,
+            ),
+            ResourceCandidate(
+                "r1", 1, 2,
+                "https://macdn.aoneroom.com/other/notice.mp4", 720,
+            ),
+            ResourceCandidate(
+                "r1", 1, 2, "http://cdn.example.com/x.mp4", 720,
+            ),
+            ResourceCandidate(
+                "r1", 0, 2, "https://cdn.example.com/x.mp4", 720,
+            ),
+        )) {
+            assertEquals(
+                null,
+                Logic.resourcePositionRecovered(listOf(bad), want),
+            )
+        }
+        assertEquals(
+            null,
+            Logic.resourcePositionRecovered(emptyList(), want),
+        )
+        // Label chunk alternatif diterima dua arah:
+        // se relatif + ep absolut Dunia Terbalik.
+        val chunk = ResourceWant(
+            "r9", 16, 1, altSe = 1, altEp = 1501,
+        )
+        assertTrue(
+            Logic.resourcePositionRecovered(
+                listOf(
+                    ResourceCandidate(
+                        "r9", 1, 1501,
+                        "https://cdn.example.com/dt.mp4", 480,
+                    ),
+                ),
+                chunk,
+            ) != null
+        )
+    }
+
     @Test fun auditTampilanPlayerChatDanRiwayatCari() {
         // Langkah seek D-pad ~10 detik di durasi berapa pun.
         assertEquals(10, Logic.seekKeyIncrement(0))

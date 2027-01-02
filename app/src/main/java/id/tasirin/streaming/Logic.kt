@@ -80,6 +80,35 @@ data class Caption(
     val lang: String, val url: String, val ext: String = "",
 )
 
+/** Kandidat respons resource-position/v2 (0.1.74). */
+data class ResourceCandidate(
+    val id: String,
+    val se: Int?,
+    val ep: Int?,
+    val url: String,
+    val quality: Int,
+    val signCookie: String = "",
+)
+
+/** Resource placeholder yang hendak dipulihkan. */
+data class ResourceWant(
+    val id: String,
+    val se: Int,
+    val ep: Int,
+    val altSe: Int = 0,
+    val altEp: Int = 0,
+    val quality: Int = 0,
+    val signCookie: String = "",
+    val cdnBlock: String = "",
+)
+
+/** Hasil pemulihan resource-position yang lolos validasi. */
+data class RecoveredResource(
+    val url: String,
+    val quality: Int,
+    val signCookie: String,
+)
+
 /**
  * Satu kejadian log aplikasi ke server. Hanya field
  * whitelist enum/angka: tidak ada judul, kata cari, nama,
@@ -4660,4 +4689,86 @@ object Logic {
         vipLocked: List<Boolean>,
     ): Boolean =
         vipLocked.isEmpty() || vipLocked.all { it }
+
+    /**
+     * Caption dummy upstream (MovieBox-Tui, website
+     * 0.20.289): berkas <=50 byte bukan subtitle
+     * sungguhan dan tidak boleh menempati pilihan
+     * Indonesia. Tanpa field ukuran = bukan dummy;
+     * ukuran 0/negatif juga bukan dummy.
+     */
+    fun captionDummy(
+        size: Long?,
+        fileSize: Long? = null,
+        captionSize: Long? = null,
+    ): Boolean {
+        val bytes = size ?: fileSize ?: captionSize
+            ?: return false
+        return bytes in 1..50
+    }
+
+    /**
+     * URL klip placeholder/iklan yang tidak boleh tampil
+     * sebagai sumber. Klip notice dikenali sempit
+     * (MovieBox-Tui, website 0.20.289): path /notice.mp4
+     * + hash klip dikenal, bukan substring "notice"
+     * luas yang membuang judul sah seperti Red Notice.
+     */
+    fun isBlockedSourceUrl(url: String, cdnBlock: String): Boolean {
+        val u = url.lowercase()
+        return u.contains("placeholder") ||
+            u.contains("deprecation") ||
+            u.contains("anti_piracy") ||
+            u.contains("antipiracy") ||
+            u.contains("/ad/") ||
+            (cdnBlock.isNotEmpty() && u.contains(cdnBlock)) ||
+            Regex("/notice\\.mp4(\\?|$)").containsMatchIn(u) ||
+            u.contains("b164fbfb4347792950bdfbfb563d39d9")
+    }
+
+    /**
+     * Pemulihan resource-position/v2 (MovieBox-Tui,
+     * website 0.20.289): resource/v2 kadang memberi
+     * klip placeholder, bukan file asli. Kandidat hanya
+     * diterima bila https, bukan placeholder lagi, dan
+     * resourceId + se/ep (bila ada) persis sama dengan
+     * yang diminta; label season/episode alternatif
+     * chunk (relatif/absolut) diterima dua arah sama
+     * pencocokan episode resource. Kualitas/signCookie
+     * kandidat kosong mewarisi item asal.
+     */
+    fun resourcePositionRecovered(
+        candidates: List<ResourceCandidate>,
+        want: ResourceWant,
+    ): RecoveredResource? {
+        for (c in candidates) {
+            val url = c.url.trim()
+            if (!url.startsWith("https://", ignoreCase = true) ||
+                isBlockedSourceUrl(url, want.cdnBlock)
+            ) {
+                continue
+            }
+            if (want.id.isNotEmpty() && c.id.isNotEmpty() &&
+                c.id != want.id
+            ) {
+                continue
+            }
+            if (c.se != null && c.se != want.se &&
+                !(want.altSe > 0 && c.se == want.altSe)
+            ) {
+                continue
+            }
+            if (c.ep != null && c.ep != want.ep &&
+                !(want.altEp > 0 && c.ep == want.altEp)
+            ) {
+                continue
+            }
+            return RecoveredResource(
+                url,
+                if (c.quality > 0) c.quality else want.quality,
+                c.signCookie.ifEmpty { want.signCookie },
+            )
+        }
+        return null
+    }
 }

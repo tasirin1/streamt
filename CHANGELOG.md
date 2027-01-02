@@ -4,6 +4,20 @@
 
 ### Fixed
 
+- Tiga teknik MovieBox-Tui website 0.20.289
+  diterapkan APK (0.1.74, pemilik 2027-01-02):
+  resource placeholder dipulihkan lewat
+  resource-position/v2 (maks 2/dub, hanya id +
+  se/ep persis termasuk label chunk relatif/absolut,
+  https, bukan placeholder lagi; signCookie item
+  resource kini diteruskan), caption dummy
+  <=50 byte disaring dari pilihan subtitle, dan
+  klip notice dikenali sempit (/notice.mp4 + hash
+  dikenal, judul sah mengandung notice tidak ikut
+  tersaring). Tes
+  teknikTuiResourcePositionCaptionNotice.
+  Belum terbukti perangkat pemilik.
+
 - Dunia Terbalik S16 sumber kosong (pemilik
   2027-01-02, log rs0/pi0): resource isVip kosong
   membuat label ep absolut tidak terbentuk sehingga
