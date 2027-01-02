@@ -1901,31 +1901,11 @@ class LogicTest {
         // Regresi auto-pause pemilik 2027-01-02: tick sudah
         // menimpa lastPos jadi 0 episode baru, tetapi posisi
         // akhir tertangkap discontinuity membuktikan tamat.
-        assertTrue(
-            Logic.queuedTransitionReallyEnded(
-                1799.0, 1800.0, 0.0, 1800.0
-            )
-        )
-        assertFalse(
-            Logic.queuedTransitionReallyEnded(
-                900.0, 1800.0, 0.0, 1800.0
-            )
-        )
-        assertTrue(
-            Logic.queuedTransitionReallyEnded(
-                -1.0, 0.0, 1799.0, 1800.0
-            )
-        )
-        assertFalse(
-            Logic.queuedTransitionReallyEnded(
-                -1.0, 0.0, 0.0, 1800.0
-            )
-        )
-        assertTrue(
-            Logic.queuedTransitionReallyEnded(
-                1799.0, 0.0, 0.0, 1800.0
-            )
-        )
+        assertTrue(Logic.queuedTransitionReallyEnded(1799.0, 1800.0, 0.0, 1800.0))
+        assertFalse(Logic.queuedTransitionReallyEnded(900.0, 1800.0, 0.0, 1800.0))
+        assertTrue(Logic.queuedTransitionReallyEnded(-1.0, 0.0, 1799.0, 1800.0))
+        assertFalse(Logic.queuedTransitionReallyEnded(-1.0, 0.0, 0.0, 1800.0))
+        assertTrue(Logic.queuedTransitionReallyEnded(1799.0, 0.0, 0.0, 1800.0))
     }
 
     @Test fun transisiEpisodeTanpaKontrolMunculSendiri() {

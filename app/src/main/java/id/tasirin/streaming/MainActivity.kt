@@ -7592,16 +7592,8 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         }
     }
 
-    /**
-     * Transisi playlist ke episode berikut terjadi: terapkan
-     * keadaan episode baru + siarkan sync host, sama seperti
-     * playSource, tanpa menyentuh media yang sudah jalan.
-     * Ended palsu (posisi terakhir belum mepet durasi)
-     * dibatalkan: balik episode kini, antrean dibuang.
-     */
-    private fun applyQueuedTransition(exo: ExoPlayer) {
-        val ready = queuedNext ?: return
-        queuedNext = null
+    /** Gerbang tamat transisi antrean + posisi akhir lama. */
+    private fun queuedEndedGate(): Pair<Boolean, Double> {
         val endedPosSec = if (queuedEndedPosSec > 0) {
             queuedEndedPosSec
         } else {
@@ -7615,6 +7607,20 @@ class MainActivity : AppCompatActivity(), Api.RoomListener {
         )
         queuedEndedPosSec = -1.0
         queuedEndedDurSec = 0.0
+        return reallyEnded to endedPosSec
+    }
+
+    /**
+     * Transisi playlist ke episode berikut terjadi: terapkan
+     * keadaan episode baru + siarkan sync host, sama seperti
+     * playSource, tanpa menyentuh media yang sudah jalan.
+     * Ended palsu (posisi terakhir belum mepet durasi)
+     * dibatalkan: balik episode kini, antrean dibuang.
+     */
+    private fun applyQueuedTransition(exo: ExoPlayer) {
+        val ready = queuedNext ?: return
+        queuedNext = null
+        val (reallyEnded, endedPosSec) = queuedEndedGate()
         if (!reallyEnded) {
             revertQueuedTransition(exo, ready, endedPosSec)
             return
