@@ -14,12 +14,12 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           gradle-version: "8.13"
       # Lockfile Gradle dibuat di CI saja (dependency locking
@@ -42,12 +42,12 @@ jobs:
       - name: Pindai CVE dependensi (tabel di log)
         id: osv
         continue-on-error: true
-        uses: google/osv-scanner-action/osv-scanner-action@v2.8.1
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
         with:
           scan-args: |-
             --lockfile=app/gradle.lockfile
       - name: Pindai CVE dependensi (SARIF)
-        uses: google/osv-scanner-action/osv-scanner-action@v2.8.1
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
         with:
           scan-args: |-
             --lockfile=app/gradle.lockfile
@@ -59,7 +59,7 @@ jobs:
       # gerbangnya langkah pindai di atas (gagal bila CVE).
       - name: Simpan SARIF OSV sebagai artefak
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: osv-sarif
           path: results.sarif

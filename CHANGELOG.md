@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Security
+
+- Semua GitHub Action di workflow dipin ke SHA commit
+  penuh (versi sama, tag dicatat sebagai komentar)
+  supaya tag yang digeser pemilik action tidak bisa
+  menyuntikkan kode ke CI.
+
 ## [0.1.69] - 2027-01-02
 
 ### Fixed
