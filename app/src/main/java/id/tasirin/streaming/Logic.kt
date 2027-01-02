@@ -2310,13 +2310,17 @@ object Logic {
     /** Judul yang baru diputar naik ke atas riwayat, tanpa duplikat. */
     fun pushHistory(
         existing: List<CatalogItem>, item: CatalogItem,
-    ): List<CatalogItem> = (listOf(
-        item.copy(provider = normalizeProvider(item.provider))
-    ) + existing.filter {
-        it.detailPath != item.detailPath ||
-            normalizeProvider(it.provider) !=
-            normalizeProvider(item.provider)
-    }).take(30)
+    ): List<CatalogItem> {
+        val normalized = item.copy(
+            provider = normalizeProvider(item.provider)
+        )
+        val rest = existing.filter {
+            it.detailPath != item.detailPath ||
+                normalizeProvider(it.provider) !=
+                normalized.provider
+        }
+        return (listOf(normalized) + rest).take(30)
+    }
 
     // Mode Dewasa: provider dewasa khusus thumbnail lebar
     // 1 kolom + direct-play, dikunci jenis provider (bukan flag
